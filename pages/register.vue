@@ -1,5 +1,5 @@
 <template>
-  <view class="normal-login-container">
+  <view class="normal-login-container" :class="{'dark-mode': $isDark}">
     <view class="logo-content align-center justify-center flex">
       <image style="width: 100rpx;height: 100rpx;" :src="globalConfig.appInfo.logo" mode="widthFix">
       </image>

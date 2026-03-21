@@ -1,0 +1,50 @@
+{
+  "id": "uts-gps-tracker",
+  "displayName": "UTS GPS Tracker",
+  "version": "1.0.6",
+  "description": "UTS GPS tracking and batch upload (Android foreground service)",
+  "keywords": [
+    "gps",
+    "location",
+    "foreground-service",
+    "attendance",
+    "uts"
+  ],
+  "engines": {
+    "HBuilderX": "4.27"
+  },
+  "dcloudext": {
+    "type": "uts-api",
+    "sale": {
+      "regular": {
+        "price": "0.00"
+      },
+      "sourcecode": {
+        "price": "0.00"
+      }
+    },
+    "contact": {
+      "qq": ""
+    },
+    "declaration": {
+      "ads": "无",
+      "data": "仅上传业务所需定位字段",
+      "permissions": "定位、前台服务、网络"
+    }
+  },
+  "uni_modules": {
+    "dependencies": [],
+    "platforms": {
+      "client": {
+        "App": {
+          "app-vue": "y",
+          "app-nvue": "y"
+        },
+        "Vue": {
+          "vue2": "y",
+          "vue3": "y"
+        }
+      }
+    }
+  }
+}

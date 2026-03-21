@@ -39,3 +39,11 @@ export function uploadAvatar(data) {
     filePath: data.filePath
   })
 }
+
+// 查询角色列表（用于信息完善页面）
+export function roleListSelect() {
+  return request({
+    url: '/system/user/roleList',
+    method: 'get'
+  })
+}

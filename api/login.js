@@ -1,12 +1,13 @@
 import request from '@/utils/request'
 
 // 登录方法
-export function login(username, password, code, uuid) {
+export function login(username, password, code, uuid, rememberMe = false) {
   const data = {
     username,
     password,
     code,
-    uuid
+    uuid,
+    rememberMe
   }
   return request({
     'url': '/login',
@@ -15,6 +16,21 @@ export function login(username, password, code, uuid) {
     },
     'method': 'post',
     'data': data
+  })
+}
+
+// 刷新令牌
+export function refreshToken(refreshTokenValue) {
+  return request({
+    url: '/refreshToken',
+    headers: {
+      isToken: false
+    },
+    method: 'post',
+    data: {
+      refreshToken: refreshTokenValue
+    },
+    skipAuthRefresh: true
   })
 }
 

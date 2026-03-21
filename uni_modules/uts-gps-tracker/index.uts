@@ -1,0 +1,62 @@
+// #ifdef APP-ANDROID
+import {
+  startForegroundTracking as startForegroundTrackingAndroid,
+  stopForegroundTracking as stopForegroundTrackingAndroid,
+  getPluginVersion as getPluginVersionAndroid,
+  getRuntimeState as getRuntimeStateAndroid
+} from './utssdk/app-android/index.uts'
+// #endif
+
+@UTSJS.keepAlive
+export function startForegroundTracking(options: UTSJSONObject, callback: (event: UTSJSONObject) => void): UTSJSONObject {
+  // #ifdef APP-ANDROID
+  return startForegroundTrackingAndroid(options, callback)
+  // #endif
+
+  // #ifndef APP-ANDROID
+  const result = {} as UTSJSONObject
+  result["type"] = "start"
+  result["success"] = false
+  result["pluginVersion"] = "unsupported"
+  result["message"] = "uts-gps-tracker only supports Android now"
+  callback(result)
+  return result
+  // #endif
+}
+
+export function stopForegroundTracking(): UTSJSONObject {
+  // #ifdef APP-ANDROID
+  return stopForegroundTrackingAndroid()
+  // #endif
+
+  // #ifndef APP-ANDROID
+  const result = {} as UTSJSONObject
+  result["success"] = true
+  result["pluginVersion"] = "unsupported"
+  return result
+  // #endif
+}
+
+export function getPluginVersion(): string {
+  // #ifdef APP-ANDROID
+  return getPluginVersionAndroid()
+  // #endif
+
+  // #ifndef APP-ANDROID
+  return "unsupported"
+  // #endif
+}
+
+export function getRuntimeState(): UTSJSONObject {
+  // #ifdef APP-ANDROID
+  return getRuntimeStateAndroid()
+  // #endif
+
+  // #ifndef APP-ANDROID
+  const state = {} as UTSJSONObject
+  state["running"] = false
+  state["queueSize"] = 0
+  state["pluginVersion"] = "unsupported"
+  return state
+  // #endif
+}

@@ -1,48 +1,56 @@
-import { useUserStore } from '@/store'
 import config from '@/config'
 import { getToken } from '@/utils/auth'
 import errorCode from '@/utils/errorCode'
-import { toast, showConfirm, tansParams } from '@/utils/common'
+import { toast, tansParams } from '@/utils/common'
+import { redirectToLogin, refreshAccessTokenIfNeeded } from '@/utils/request'
 
 let timeout = 10000
 const baseUrl = config.baseUrl
 
 export default function upload(config) {
-  // 是否需要设置 token
-  const isToken = (config.headers || {}).isToken === false
-  config.header = config.header || {}
+  const uploadConfig = config.header ? { ...config, header: { ...config.header } } : { ...config }
+  const isToken = (uploadConfig.headers || {}).isToken === false
+  uploadConfig.header = uploadConfig.header || {}
   if (getToken() && !isToken) {
-    config.header['Authorization'] = 'Bearer ' + getToken()
+    uploadConfig.header['Authorization'] = 'Bearer ' + getToken()
   }
-  // get请求映射params参数
-  if (config.params) {
-    let url = config.url + '?' + tansParams(config.params)
+  if (uploadConfig.params) {
+    let url = uploadConfig.url + '?' + tansParams(uploadConfig.params)
     url = url.slice(0, -1)
-    config.url = url
+    uploadConfig.url = url
   }
   return new Promise((resolve, reject) => {
     uni.uploadFile({
-      timeout: config.timeout || timeout,
-      url: baseUrl + config.url,
-      filePath: config.filePath,
-      name: config.name || 'file',
-      header: config.header,
-      formData: config.formData,
-      success: (res) => {
+      timeout: uploadConfig.timeout || timeout,
+      url: baseUrl + uploadConfig.url,
+      filePath: uploadConfig.filePath,
+      name: uploadConfig.name || 'file',
+      header: uploadConfig.header,
+      formData: uploadConfig.formData,
+      success: async (res) => {
         let result = JSON.parse(res.data)
         const code = result.code || 200
         const msg = errorCode[code] || result.msg || errorCode['default']
         if (code === 200) {
           resolve(result)
         } else if (code == 401) {
-          showConfirm("登录状态已过期，您可以继续留在该页面，或者重新登录?").then(res => {
-            if (res.confirm) {
-              useUserStore().logOut().then(res => {
-                uni.reLaunch({ url: '/pages/login/login' })
-              })
+          if (uploadConfig.skipAuthRefresh || uploadConfig.__isRetryRequest) {
+            await redirectToLogin()
+            reject('无效的会话，或者会话已过期，请重新登录。')
+            return
+          }
+          try {
+            await refreshAccessTokenIfNeeded()
+            const retryConfig = {
+              ...config,
+              ...(config.header ? { header: { ...config.header } } : {}),
+              __isRetryRequest: true
             }
-          })
-          reject('无效的会话，或者会话已过期，请重新登录。')
+            resolve(await upload(retryConfig))
+          } catch (error) {
+            await redirectToLogin()
+            reject(error)
+          }
         } else if (code === 500) {
           toast(msg)
           reject('500')

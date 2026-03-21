@@ -1,5 +1,5 @@
 <template>
-  <view v-if="params.url">
+  <view v-if="params.url" :class="{'dark-mode': $isDark}">
     <web-view :webview-styles="webviewStyles" :src="`${params.url}`"></web-view>
   </view>
 </template>

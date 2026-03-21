@@ -1,5 +1,5 @@
 <template>
-  <view>
+  <view :class="{'dark-mode': $isDark}">
     <uni-card class="view-title" :title="title">
       <text class="uni-body view-content">{{ content }}</text>
     </uni-card>

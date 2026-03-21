@@ -1,4 +1,4 @@
-import store from '@/store'
+import { useUserStore } from '@/store/modules/user'
 
 /**
  * 字符权限校验
@@ -7,18 +7,13 @@ import store from '@/store'
  */
 export function checkPermi(value) {
   if (value && value instanceof Array && value.length > 0) {
-    const permissions = store.getters && store.getters.permissions
-    const permissionDatas = value
+    const userStore = useUserStore()
+    const permissions = userStore.permissions || []
     const all_permission = "*:*:*"
 
-    const hasPermission = permissions.some(permission => {
-      return all_permission === permission || permissionDatas.includes(permission)
+    return permissions.some(permission => {
+      return all_permission === permission || value.includes(permission)
     })
-
-    if (!hasPermission) {
-      return false
-    }
-    return true
   } else {
     console.error(`need roles! Like checkPermi="['system:user:add','system:user:edit']"`)
     return false
@@ -32,20 +27,36 @@ export function checkPermi(value) {
  */
 export function checkRole(value) {
   if (value && value instanceof Array && value.length > 0) {
-    const roles = store.getters && store.getters.roles
-    const permissionRoles = value
+    const userStore = useUserStore()
+    const roles = userStore.roles || []
     const super_admin = "admin"
 
-    const hasRole = roles.some(role => {
-      return super_admin === role || permissionRoles.includes(role)
+    return roles.some(role => {
+      return super_admin === role || value.includes(role)
     })
-
-    if (!hasRole) {
-      return false
-    }
-    return true
   } else {
     console.error(`need roles! Like checkRole="['admin','editor']"`)
     return false
   }
+}
+
+/**
+ * 判断当前用户是否拥有审批权限（admin/总经理/行政部）
+ * @returns {Boolean}
+ */
+export function isApprover() {
+  const userStore = useUserStore()
+  const roles = userStore.roles || []
+  const approverRoles = ['admin', 'general_manager', 'admin_manager', 'admin_staff']
+  return roles.some(r => approverRoles.includes(r))
+}
+
+/**
+ * 判断当前用户是否为总经理级别
+ * @returns {Boolean}
+ */
+export function isGM() {
+  const userStore = useUserStore()
+  const roles = userStore.roles || []
+  return roles.some(r => ['admin', 'general_manager'].includes(r))
 }

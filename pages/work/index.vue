@@ -1,5 +1,5 @@
 <template>
-  <view class="work-container">
+  <view class="work-container" :class="{'dark-mode': $isDark}">
     <!-- 轮播图 -->
     <uni-swiper-dot class="uni-swiper-dot-box" :info="data" :current="current" field="content">
       <swiper class="swiper-box" :current="swiperDotIndex" @change="changeSwiper">
@@ -101,7 +101,7 @@
     display: flex;
     flex-direction: column;
     box-sizing: border-box;
-    background-color: #fff;
+    background-color: var(--bg-base);
     min-height: 100%;
     height: auto;
   }

@@ -1,5 +1,6 @@
 <template>
-	<view class="container">
+	<view class="container" :class="{'dark-mode': $isDark}">
+		<view class="ambient-blob"></view>
 		<view class="page-body uni-content-info">
 			<view class='cropper-content'>
 				<view v-if="isShowImg" class="uni-corpper" :style="'width:'+cropperInitW+'px;height:'+cropperInitH+'px;background:#000'">
@@ -28,8 +29,10 @@
 				</view>
 			</view>
 			<view class='cropper-config'>
-				<button type="primary reverse" @click="getImage" style='margin-top: 30rpx;'> 选择头像 </button>
-				<button type="warn" @click="getImageInfo" style='margin-top: 30rpx;'> 提交 </button>
+				<view class="btn-group">
+					<button class="custom-btn btn-secondary" @click="getImage"> 选择头像 </button>
+					<button class="custom-btn btn-primary" @click="getImageInfo"> 保存上传 </button>
+				</view>
 			</view>
 			<canvas canvas-id="myCanvas" :style="'position:absolute;border: 1px solid red; width:'+imageW+'px;height:'+imageH+'px;top:-9999px;left:-9999px;'"></canvas>
 		</view>
@@ -332,12 +335,47 @@
 	}
 </script>
 
-<style scoped>
-	.cropper-config {
-		padding: 20rpx 40rpx;
-	}
+<style scoped lang="scss">
+.container {
+	min-height: 100vh;
+	background: var(--bg-base, #F5F5F7);
+	position: relative;
+	overflow: hidden;
+}
 
-	.cropper-content {
+/* 光斑背景 */
+.ambient-blob {
+  position: absolute; top: -10vh; right: -20vw;
+  width: 70vw; height: 70vw; border-radius: 50%;
+  background: rgba(191, 162, 219, 0.4); filter: blur(80px);
+  z-index: 0; pointer-events: none;
+}
+
+.page-body { position: relative; z-index: 1; }
+
+.cropper-config {
+	padding: 60rpx 40rpx;
+	.btn-group {
+		display: flex; gap: 32rpx;
+		.custom-btn {
+			flex: 1; height: 112rpx; line-height: 112rpx; border-radius: 36rpx;
+			font-size: 34rpx; font-weight: 800; border: none;
+			transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+			&::after { border: none; }
+			&:active { transform: scale(0.95); }
+		}
+		.btn-secondary {
+			background: rgba(255,255,255,0.7); backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px);
+			color: var(--text-title); border: 1px solid rgba(255,255,255,0.8); box-shadow: var(--shadow-sm);
+		}
+		.btn-primary {
+			background: linear-gradient(135deg, var(--brand), var(--brand-light));
+			color: #fff; box-shadow: 0 12rpx 32rpx rgba(191,162,219,0.4), inset 0 2rpx 4rpx rgba(255,255,255,0.4);
+		}
+	}
+}
+
+.cropper-content {
 		min-height: 750rpx;
 		width: 100%;
 	}

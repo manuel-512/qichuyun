@@ -1,0 +1,14 @@
+{
+  "name": "ruoyi-app",
+  "version": "1.0.0",
+  "description": "若依移动端",
+  "scripts": {
+    "test": "jest",
+    "test:coverage": "jest --coverage"
+  },
+  "devDependencies": {
+    "@dcloudio/types": "^3.4.8",
+    "jest": "^29.7.0",
+    "@jest/globals": "^29.7.0"
+  }
+}

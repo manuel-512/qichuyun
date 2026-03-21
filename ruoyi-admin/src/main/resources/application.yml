@@ -181,7 +181,7 @@ ai:
     # API地址（OpenAI兼容格式）
     api-url: https://api.deepseek.com/v1/chat/completions
     # API密钥（请替换为真实密钥）
-    api-key: sk-6c9b666f14b049bc9117aaed78baf628
+    api-key: your-ai-model-key
     # 模型名称
     model: deepseek-chat
     # 请求超时（秒）

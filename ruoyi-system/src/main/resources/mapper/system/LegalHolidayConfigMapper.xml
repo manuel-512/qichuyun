@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.LegalHolidayConfigMapper">
+    
+    <resultMap type="LegalHolidayConfig" id="LegalHolidayConfigResult">
+        <result property="id"    column="id"    />
+        <result property="holidayName"    column="holiday_name"    />
+        <result property="holidayDate"    column="holiday_date"    />
+        <result property="holidayType"    column="holiday_type"    />
+        <result property="year"    column="year"    />
+        <result property="createTime"    column="create_time"    />
+    </resultMap>
+
+    <sql id="selectLegalHolidayConfigVo">
+        select id, holiday_name, holiday_date, holiday_type, year, create_time from legal_holiday_config
+    </sql>
+
+    <select id="selectLegalHolidayConfigList" parameterType="LegalHolidayConfig" resultMap="LegalHolidayConfigResult">
+        <include refid="selectLegalHolidayConfigVo"/>
+        <where>  
+            <if test="holidayName != null  and holidayName != ''"> and holiday_name like concat('%', #{holidayName}, '%')</if>
+            <if test="holidayDate != null "> and holiday_date = #{holidayDate}</if>
+            <if test="holidayType != null "> and holiday_type = #{holidayType}</if>
+            <if test="year != null "> and year = #{year}</if>
+            <if test="params.beginCreateTime != null and params.beginCreateTime != '' and params.endCreateTime != null and params.endCreateTime != ''"> and create_time between #{params.beginCreateTime} and #{params.endCreateTime}</if>
+        </where>
+    </select>
+    
+    <select id="selectLegalHolidayConfigById" parameterType="Long" resultMap="LegalHolidayConfigResult">
+        <include refid="selectLegalHolidayConfigVo"/>
+        where id = #{id}
+    </select>
+
+    <insert id="insertLegalHolidayConfig" parameterType="LegalHolidayConfig" useGeneratedKeys="true" keyProperty="id">
+        insert into legal_holiday_config
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="holidayName != null and holidayName != ''">holiday_name,</if>
+            <if test="holidayDate != null">holiday_date,</if>
+            <if test="holidayType != null">holiday_type,</if>
+            <if test="year != null">year,</if>
+            <if test="createTime != null">create_time,</if>
+         </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="holidayName != null and holidayName != ''">#{holidayName},</if>
+            <if test="holidayDate != null">#{holidayDate},</if>
+            <if test="holidayType != null">#{holidayType},</if>
+            <if test="year != null">#{year},</if>
+            <if test="createTime != null">#{createTime},</if>
+         </trim>
+    </insert>
+
+    <update id="updateLegalHolidayConfig" parameterType="LegalHolidayConfig">
+        update legal_holiday_config
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="holidayName != null and holidayName != ''">holiday_name = #{holidayName},</if>
+            <if test="holidayDate != null">holiday_date = #{holidayDate},</if>
+            <if test="holidayType != null">holiday_type = #{holidayType},</if>
+            <if test="year != null">year = #{year},</if>
+            <if test="createTime != null">create_time = #{createTime},</if>
+        </trim>
+        where id = #{id}
+    </update>
+
+    <delete id="deleteLegalHolidayConfigById" parameterType="Long">
+        delete from legal_holiday_config where id = #{id}
+    </delete>
+
+    <delete id="deleteLegalHolidayConfigByIds" parameterType="String">
+        delete from legal_holiday_config where id in
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+
+    <update id="resetAutoIncrement">
+        ALTER TABLE legal_holiday_config AUTO_INCREMENT = 1
+    </update>
+</mapper>

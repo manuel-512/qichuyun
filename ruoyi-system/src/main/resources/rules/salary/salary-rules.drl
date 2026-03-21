@@ -1,0 +1,203 @@
+package rules.salary
+
+import com.ruoyi.system.domain.salary.SalaryCalculationFact
+import java.math.BigDecimal
+import java.math.RoundingMode
+
+/**
+ * 工资计算规则
+ * salience 值越大优先级越高，确保计算顺序：日薪(1000) → 考勤工资(900) → 扣款(800) → 加班(700) → 汇总(100)
+ */
+
+// ============ 1. 日薪计算 (salience 1000) ============
+
+rule "日薪计算"
+    salience 1000
+    no-loop true
+    when
+        $fact : SalaryCalculationFact(baseSalary.compareTo(BigDecimal.ZERO) > 0, requiredDays > 0)
+    then
+        // 日薪 = 底薪 ÷ 应出勤天数（默认22天，由外部传入）
+        BigDecimal daily = $fact.getBaseSalary()
+                .divide(new BigDecimal($fact.getRequiredDays()), 2, RoundingMode.HALF_UP);
+        modify($fact) { setDailySalary(daily) }
+end
+
+// ============ 2. 考勤工资计算 (salience 900) ============
+
+rule "考勤工资计算"
+    salience 900
+    no-loop true
+    when
+        $fact : SalaryCalculationFact(dailySalary.compareTo(BigDecimal.ZERO) > 0)
+    then
+        // 考勤工资 = 日薪 × 实际出勤天数
+        BigDecimal salary = $fact.getDailySalary()
+                .multiply(new BigDecimal($fact.getActualDays()))
+                .setScale(2, RoundingMode.HALF_UP);
+        modify($fact) { setAttendanceSalary(salary) }
+end
+
+// ============ 3. 考勤扣款规则 (salience 800) ============
+
+rule "考勤扣款-迟到"
+    salience 800
+    when
+        $fact : SalaryCalculationFact(lateCount > 0)
+    then
+        // 迟到每次扣50元
+        BigDecimal deduction = new BigDecimal("50").multiply(new BigDecimal($fact.getLateCount()));
+        $fact.setAttendanceDeduction($fact.getAttendanceDeduction().add(deduction));
+end
+
+rule "考勤扣款-早退"
+    salience 800
+    when
+        $fact : SalaryCalculationFact(earlyLeaveCount > 0)
+    then
+        // 早退每次扣50元
+        BigDecimal deduction = new BigDecimal("50").multiply(new BigDecimal($fact.getEarlyLeaveCount()));
+        $fact.setAttendanceDeduction($fact.getAttendanceDeduction().add(deduction));
+end
+
+rule "考勤扣款-缺卡"
+    salience 800
+    when
+        $fact : SalaryCalculationFact(missedPunchCount > 0)
+    then
+        // 缺卡每次扣100元
+        BigDecimal deduction = new BigDecimal("100").multiply(new BigDecimal($fact.getMissedPunchCount()));
+        $fact.setAttendanceDeduction($fact.getAttendanceDeduction().add(deduction));
+end
+
+// ============ 4. 加班工资规则 (salience 700) ============
+
+rule "加班工资-工作日1.5倍"
+    salience 700
+    when
+        $fact : SalaryCalculationFact(workdayOvertimeHours.compareTo(BigDecimal.ZERO) > 0, dailySalary.compareTo(BigDecimal.ZERO) > 0)
+    then
+        // 时薪 = 日薪 / 8，工作日加班1.5倍
+        BigDecimal hourlyRate = $fact.getDailySalary().divide(new BigDecimal(8), 4, RoundingMode.HALF_UP);
+        BigDecimal pay = hourlyRate.multiply(new BigDecimal("1.5")).multiply($fact.getWorkdayOvertimeHours())
+                .setScale(2, RoundingMode.HALF_UP);
+        $fact.setOvertimePay($fact.getOvertimePay().add(pay));
+end
+
+rule "加班工资-周末2倍"
+    salience 700
+    when
+        $fact : SalaryCalculationFact(weekendOvertimeHours.compareTo(BigDecimal.ZERO) > 0, dailySalary.compareTo(BigDecimal.ZERO) > 0)
+    then
+        BigDecimal hourlyRate = $fact.getDailySalary().divide(new BigDecimal(8), 4, RoundingMode.HALF_UP);
+        BigDecimal pay = hourlyRate.multiply(new BigDecimal("2.0")).multiply($fact.getWeekendOvertimeHours())
+                .setScale(2, RoundingMode.HALF_UP);
+        $fact.setOvertimePay($fact.getOvertimePay().add(pay));
+end
+
+rule "加班工资-法定节假日3倍"
+    salience 700
+    when
+        $fact : SalaryCalculationFact(holidayOvertimeHours.compareTo(BigDecimal.ZERO) > 0, dailySalary.compareTo(BigDecimal.ZERO) > 0)
+    then
+        BigDecimal hourlyRate = $fact.getDailySalary().divide(new BigDecimal(8), 4, RoundingMode.HALF_UP);
+        BigDecimal pay = hourlyRate.multiply(new BigDecimal("3.0")).multiply($fact.getHolidayOvertimeHours())
+                .setScale(2, RoundingMode.HALF_UP);
+        $fact.setOvertimePay($fact.getOvertimePay().add(pay));
+end
+
+// ============ 5. 应税收入计算 (salience 600) ============
+
+rule "应税收入计算"
+    salience 600
+    no-loop true
+    when
+        $fact : SalaryCalculationFact(attendanceSalary.compareTo(BigDecimal.ZERO) > 0)
+    then
+        // 应税收入 = 考勤工资 - 扣款 + 加班工资 - 社保 - 公积金 - 5000起征点
+        BigDecimal taxable = $fact.getAttendanceSalary()
+                .subtract($fact.getAttendanceDeduction())
+                .add($fact.getOvertimePay())
+                .subtract($fact.getSocialInsurance())
+                .subtract($fact.getHousingFund())
+                .subtract(new BigDecimal("5000"));
+        if (taxable.compareTo(BigDecimal.ZERO) < 0) {
+            taxable = BigDecimal.ZERO;
+        }
+        modify($fact) { setTaxableIncome(taxable) }
+end
+
+// ============ 6. 个税计算 (salience 500) ============
+
+rule "个税-免税"
+    salience 500
+    no-loop true
+    when
+        $fact : SalaryCalculationFact(taxableIncome.compareTo(BigDecimal.ZERO) <= 0)
+    then
+        modify($fact) { setTax(BigDecimal.ZERO) }
+end
+
+rule "个税-3%档"
+    salience 500
+    no-loop true
+    when
+        $fact : SalaryCalculationFact(taxableIncome.compareTo(BigDecimal.ZERO) > 0, taxableIncome.compareTo(new BigDecimal("3000")) <= 0)
+    then
+        BigDecimal t = $fact.getTaxableIncome().multiply(new BigDecimal("0.03")).setScale(2, RoundingMode.HALF_UP);
+        modify($fact) { setTax(t) }
+end
+
+rule "个税-10%档"
+    salience 500
+    no-loop true
+    when
+        $fact : SalaryCalculationFact(taxableIncome.compareTo(new BigDecimal("3000")) > 0, taxableIncome.compareTo(new BigDecimal("12000")) <= 0)
+    then
+        BigDecimal t = $fact.getTaxableIncome().multiply(new BigDecimal("0.10"))
+                .subtract(new BigDecimal("210")).setScale(2, RoundingMode.HALF_UP);
+        modify($fact) { setTax(t) }
+end
+
+rule "个税-20%档"
+    salience 500
+    no-loop true
+    when
+        $fact : SalaryCalculationFact(taxableIncome.compareTo(new BigDecimal("12000")) > 0, taxableIncome.compareTo(new BigDecimal("25000")) <= 0)
+    then
+        BigDecimal t = $fact.getTaxableIncome().multiply(new BigDecimal("0.20"))
+                .subtract(new BigDecimal("1410")).setScale(2, RoundingMode.HALF_UP);
+        modify($fact) { setTax(t) }
+end
+
+rule "个税-25%档"
+    salience 500
+    no-loop true
+    when
+        $fact : SalaryCalculationFact(taxableIncome.compareTo(new BigDecimal("25000")) > 0, taxableIncome.compareTo(new BigDecimal("35000")) <= 0)
+    then
+        BigDecimal t = $fact.getTaxableIncome().multiply(new BigDecimal("0.25"))
+                .subtract(new BigDecimal("2660")).setScale(2, RoundingMode.HALF_UP);
+        modify($fact) { setTax(t) }
+end
+
+// ============ 7. 最终工资计算 (salience 100) ============
+
+rule "最终工资计算"
+    salience 100
+    no-loop true
+    when
+        $fact : SalaryCalculationFact(attendanceSalary.compareTo(BigDecimal.ZERO) > 0)
+    then
+        // 实发 = 考勤工资 - 扣款 + 加班工资 - 社保 - 公积金 - 个税
+        BigDecimal net = $fact.getAttendanceSalary()
+                .subtract($fact.getAttendanceDeduction())
+                .add($fact.getOvertimePay())
+                .subtract($fact.getSocialInsurance())
+                .subtract($fact.getHousingFund())
+                .subtract($fact.getTax());
+        if (net.compareTo(BigDecimal.ZERO) < 0) {
+            net = BigDecimal.ZERO;
+        }
+        modify($fact) { setNetSalary(net.setScale(2, RoundingMode.HALF_UP)) }
+end

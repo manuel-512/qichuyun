@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.CustomerCallRecordMapper">
+
+    <resultMap type="CustomerCallRecord" id="CustomerCallRecordResult">
+        <result property="id"    column="id"    />
+        <result property="customerId"    column="customer_id"    />
+        <result property="callType"    column="call_type"    />
+        <result property="callTime"    column="call_time"    />
+        <result property="callDuration"    column="call_duration"    />
+        <result property="callContent"    column="call_content"    />
+        <result property="audioUrl"    column="audio_url"    />
+        <result property="transcript"    column="transcript"    />
+        <result property="aiAnalysis"    column="ai_analysis"    />
+        <result property="fromLlm"    column="from_llm"    />
+        <result property="salespersonId"    column="salesperson_id"    />
+        <result property="salespersonName"    column="salesperson_name"    />
+        <result property="remark"    column="remark"    />
+        <result property="createBy"    column="create_by"    />
+        <result property="createTime"    column="create_time"    />
+        <result property="updateBy"    column="update_by"    />
+        <result property="updateTime"    column="update_time"    />
+    </resultMap>
+
+    <sql id="selectCustomerCallRecordVo">
+        select id, customer_id, call_type, call_time, call_duration, call_content, audio_url,
+               transcript, ai_analysis, from_llm, salesperson_id, salesperson_name, remark,
+               create_by, create_time, update_by, update_time
+        from customer_call_record
+    </sql>
+
+    <select id="selectCustomerCallRecordList" parameterType="CustomerCallRecord" resultMap="CustomerCallRecordResult">
+        <include refid="selectCustomerCallRecordVo"/>
+        <where>
+            <if test="customerId != null">
+                and customer_id = #{customerId}
+            </if>
+            <if test="callType != null">
+                and call_type = #{callType}
+            </if>
+            <if test="salespersonId != null">
+                and salesperson_id = #{salespersonId}
+            </if>
+        </where>
+        order by call_time desc
+    </select>
+
+    <select id="selectCustomerCallRecordById" parameterType="Long" resultMap="CustomerCallRecordResult">
+        <include refid="selectCustomerCallRecordVo"/>
+        where id = #{id}
+    </select>
+
+    <insert id="insertCustomerCallRecord" parameterType="CustomerCallRecord" useGeneratedKeys="true" keyProperty="id">
+        insert into customer_call_record
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="customerId != null">customer_id,</if>
+            <if test="callType != null">call_type,</if>
+            <if test="callTime != null">call_time,</if>
+            <if test="callDuration != null">call_duration,</if>
+            <if test="callContent != null">call_content,</if>
+            <if test="audioUrl != null">audio_url,</if>
+            <if test="transcript != null">transcript,</if>
+            <if test="aiAnalysis != null">ai_analysis,</if>
+            <if test="fromLlm != null">from_llm,</if>
+            <if test="salespersonId != null">salesperson_id,</if>
+            <if test="salespersonName != null">salesperson_name,</if>
+            <if test="remark != null">remark,</if>
+            <if test="createBy != null">create_by,</if>
+            create_time
+        </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="customerId != null">#{customerId},</if>
+            <if test="callType != null">#{callType},</if>
+            <if test="callTime != null">#{callTime},</if>
+            <if test="callDuration != null">#{callDuration},</if>
+            <if test="callContent != null">#{callContent},</if>
+            <if test="audioUrl != null">#{audioUrl},</if>
+            <if test="transcript != null">#{transcript},</if>
+            <if test="aiAnalysis != null">#{aiAnalysis},</if>
+            <if test="fromLlm != null">#{fromLlm},</if>
+            <if test="salespersonId != null">#{salespersonId},</if>
+            <if test="salespersonName != null">#{salespersonName},</if>
+            <if test="remark != null">#{remark},</if>
+            <if test="createBy != null">#{createBy},</if>
+            sysdate()
+        </trim>
+    </insert>
+
+    <update id="updateCustomerCallRecord" parameterType="CustomerCallRecord">
+        update customer_call_record
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="callDuration != null">call_duration = #{callDuration},</if>
+            <if test="callContent != null">call_content = #{callContent},</if>
+            <if test="audioUrl != null">audio_url = #{audioUrl},</if>
+            <if test="transcript != null">transcript = #{transcript},</if>
+            <if test="aiAnalysis != null">ai_analysis = #{aiAnalysis},</if>
+            <if test="fromLlm != null">from_llm = #{fromLlm},</if>
+            <if test="remark != null">remark = #{remark},</if>
+            <if test="updateBy != null">update_by = #{updateBy},</if>
+            update_time = sysdate()
+        </trim>
+        where id = #{id}
+    </update>
+
+    <delete id="deleteCustomerCallRecordById" parameterType="Long">
+        delete from customer_call_record where id = #{id}
+    </delete>
+
+    <delete id="deleteCustomerCallRecordByIds" parameterType="Long">
+        delete from customer_call_record where id in
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+
+</mapper>

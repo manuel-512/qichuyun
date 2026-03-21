@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.CustomerFolderMapper">
+    
+    <resultMap type="CustomerFolder" id="CustomerFolderResult">
+        <result property="id"    column="id"    />
+        <result property="customerName"    column="customer_name"    />
+        <result property="fileCount"    column="file_count"    />
+        <result property="createBy"    column="create_by"    />
+        <result property="createTime"    column="create_time"    />
+        <result property="updateTime"    column="update_time"    />
+    </resultMap>
+
+    <sql id="selectCustomerFolderVo">
+        select id, customer_name, file_count, create_by, create_time, update_time from customer_folder
+    </sql>
+
+    <select id="selectCustomerFolderList" parameterType="CustomerFolder" resultMap="CustomerFolderResult">
+        <include refid="selectCustomerFolderVo"/>
+        <where>  
+            <if test="customerName != null  and customerName != ''"> and customer_name like concat('%', #{customerName}, '%')</if>
+            <if test="fileCount != null "> and file_count = #{fileCount}</if>
+        </where>
+    </select>
+    
+    <select id="selectCustomerFolderById" parameterType="Long" resultMap="CustomerFolderResult">
+        <include refid="selectCustomerFolderVo"/>
+        where id = #{id}
+    </select>
+
+    <insert id="insertCustomerFolder" parameterType="CustomerFolder" useGeneratedKeys="true" keyProperty="id">
+        insert into customer_folder
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="customerName != null and customerName != ''">customer_name,</if>
+            <if test="fileCount != null">file_count,</if>
+            <if test="createBy != null">create_by,</if>
+            <if test="createTime != null">create_time,</if>
+            <if test="updateTime != null">update_time,</if>
+         </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="customerName != null and customerName != ''">#{customerName},</if>
+            <if test="fileCount != null">#{fileCount},</if>
+            <if test="createBy != null">#{createBy},</if>
+            <if test="createTime != null">#{createTime},</if>
+            <if test="updateTime != null">#{updateTime},</if>
+         </trim>
+    </insert>
+
+    <update id="updateCustomerFolder" parameterType="CustomerFolder">
+        update customer_folder
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="customerName != null and customerName != ''">customer_name = #{customerName},</if>
+            <if test="fileCount != null">file_count = #{fileCount},</if>
+            <if test="createBy != null">create_by = #{createBy},</if>
+            <if test="createTime != null">create_time = #{createTime},</if>
+            <if test="updateTime != null">update_time = #{updateTime},</if>
+        </trim>
+        where id = #{id}
+    </update>
+
+    <delete id="deleteCustomerFolderById" parameterType="Long">
+        delete from customer_folder where id = #{id}
+    </delete>
+
+    <delete id="deleteCustomerFolderByIds" parameterType="String">
+        delete from customer_folder where id in 
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+</mapper>

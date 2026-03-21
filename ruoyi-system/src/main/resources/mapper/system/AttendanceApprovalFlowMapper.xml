@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd" >
+<mapper namespace="com.ruoyi.system.mapper.AttendanceApprovalFlowMapper">
+
+    <resultMap type="com.ruoyi.system.domain.AttendanceApprovalFlow" id="AttendanceApprovalFlowResult">
+        <result property="id" column="id" />
+        <result property="applicationType" column="application_type" />
+        <result property="applicationTypeName" column="application_type_name" />
+        <result property="applicationId" column="application_id" />
+        <result property="employeeId" column="employee_id" />
+        <result property="employeeName" column="employee_name" />
+        <result property="approverId" column="approver_id" />
+        <result property="approverName" column="approver_name" />
+        <result property="approvalStatus" column="approval_status" />
+        <result property="isCurrent" column="is_current" />
+    </resultMap>
+
+    <select id="selectPendingApprovals" resultMap="AttendanceApprovalFlowResult">
+        select id, application_type, application_type_name, application_id, employee_id, employee_name,
+               approver_id, approver_name, approval_status, is_current
+        from attendance_approval_flow
+        where approval_status = 0 and is_current = 1
+    </select>
+
+</mapper>

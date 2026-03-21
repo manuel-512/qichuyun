@@ -1,0 +1,189 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.AttendanceRecordMapper">
+    
+    <resultMap type="AttendanceRecord" id="AttendanceRecordResult">
+        <result property="id"    column="id"    />
+        <result property="employeeId"    column="employee_id"    />
+        <result property="employeeName"    column="employee_name"    />
+        <result property="deptId"    column="dept_id"    />
+        <result property="deptName"    column="dept_name"    />
+        <result property="clockType"    column="clock_type"    />
+        <result property="attendanceType"    column="attendance_type"    />
+        <result property="clockTime"    column="clock_time"    />
+        <result property="gpsLat"    column="gps_lat"    />
+        <result property="gpsLng"    column="gps_lng"    />
+        <result property="address"    column="address"    />
+        <result property="facePhoto"    column="face_photo"    />
+        <result property="scenePhoto"    column="scene_photo"    />
+        <result property="isFieldWork"    column="is_field_work"    />
+        <result property="fieldLocationName"    column="field_location_name"    />
+        <result property="fieldReason"    column="field_reason"    />
+        <result property="status"    column="status"    />
+        <result property="isAppealed"    column="is_appealed"    />
+        <result property="appealStatus"    column="appeal_status"    />
+        <result property="correctionReason"    column="correction_reason"    />
+        <result property="correctedBy"    column="corrected_by"    />
+        <result property="correctedTime"    column="corrected_time"    />
+        <result property="remark"    column="remark"    />
+        <result property="createTime"    column="create_time"    />
+        <result property="updateTime"    column="update_time"    />
+    </resultMap>
+
+    <sql id="selectAttendanceRecordVo">
+        select id, employee_id, employee_name, dept_id, dept_name, clock_type, attendance_type, clock_time, gps_lat, gps_lng, address, face_photo, scene_photo, is_field_work, field_location_name, field_reason, status, is_appealed, appeal_status, correction_reason, corrected_by, corrected_time, remark, create_time, update_time from attendance_record
+    </sql>
+
+    <select id="selectAttendanceRecordList" parameterType="AttendanceRecord" resultMap="AttendanceRecordResult">
+        <include refid="selectAttendanceRecordVo"/>
+        <where>  
+            <if test="employeeId != null "> and employee_id = #{employeeId}</if>
+            <if test="employeeName != null  and employeeName != ''"> and employee_name like concat('%', #{employeeName}, '%')</if>
+            <if test="deptId != null "> and dept_id = #{deptId}</if>
+            <if test="deptName != null  and deptName != ''"> and dept_name like concat('%', #{deptName}, '%')</if>
+            <if test="clockType != null "> and clock_type = #{clockType}</if>
+            <if test="attendanceType != null "> and attendance_type = #{attendanceType}</if>
+            <if test="beginClockTime != null and beginClockTime != '' and endClockTime != null and endClockTime != ''"> and DATE(clock_time) between #{beginClockTime} and #{endClockTime}</if>
+            <if test="isFieldWork != null "> and is_field_work = #{isFieldWork}</if>
+            <if test="status != null "> and status = #{status}</if>
+            <if test="isAppealed != null "> and is_appealed = #{isAppealed}</if>
+            <if test="appealStatus != null "> and appeal_status = #{appealStatus}</if>
+            <if test="params.beginCreateTime != null and params.beginCreateTime != '' and params.endCreateTime != null and params.endCreateTime != ''"> and create_time between #{params.beginCreateTime} and #{params.endCreateTime}</if>
+        </where>
+    </select>
+    
+    <select id="selectAttendanceRecordById" parameterType="Long" resultMap="AttendanceRecordResult">
+        <include refid="selectAttendanceRecordVo"/>
+        where id = #{id}
+    </select>
+
+    <insert id="insertAttendanceRecord" parameterType="AttendanceRecord" useGeneratedKeys="true" keyProperty="id">
+        insert into attendance_record
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="employeeId != null">employee_id,</if>
+            <if test="employeeName != null and employeeName != ''">employee_name,</if>
+            <if test="deptId != null">dept_id,</if>
+            <if test="deptName != null">dept_name,</if>
+            <if test="clockType != null">clock_type,</if>
+            <if test="attendanceType != null">attendance_type,</if>
+            <if test="clockTime != null">clock_time,</if>
+            <if test="gpsLat != null">gps_lat,</if>
+            <if test="gpsLng != null">gps_lng,</if>
+            <if test="address != null">address,</if>
+            <if test="facePhoto != null">face_photo,</if>
+            <if test="scenePhoto != null">scene_photo,</if>
+            <if test="isFieldWork != null">is_field_work,</if>
+            <if test="fieldLocationName != null">field_location_name,</if>
+            <if test="fieldReason != null">field_reason,</if>
+            <if test="status != null">status,</if>
+            <if test="isAppealed != null">is_appealed,</if>
+            <if test="appealStatus != null">appeal_status,</if>
+            <if test="correctionReason != null">correction_reason,</if>
+            <if test="correctedBy != null">corrected_by,</if>
+            <if test="correctedTime != null">corrected_time,</if>
+            <if test="remark != null">remark,</if>
+            <if test="createTime != null">create_time,</if>
+            <if test="updateTime != null">update_time,</if>
+         </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="employeeId != null">#{employeeId},</if>
+            <if test="employeeName != null and employeeName != ''">#{employeeName},</if>
+            <if test="deptId != null">#{deptId},</if>
+            <if test="deptName != null">#{deptName},</if>
+            <if test="clockType != null">#{clockType},</if>
+            <if test="attendanceType != null">#{attendanceType},</if>
+            <if test="clockTime != null">#{clockTime},</if>
+            <if test="gpsLat != null">#{gpsLat},</if>
+            <if test="gpsLng != null">#{gpsLng},</if>
+            <if test="address != null">#{address},</if>
+            <if test="facePhoto != null">#{facePhoto},</if>
+            <if test="scenePhoto != null">#{scenePhoto},</if>
+            <if test="isFieldWork != null">#{isFieldWork},</if>
+            <if test="fieldLocationName != null">#{fieldLocationName},</if>
+            <if test="fieldReason != null">#{fieldReason},</if>
+            <if test="status != null">#{status},</if>
+            <if test="isAppealed != null">#{isAppealed},</if>
+            <if test="appealStatus != null">#{appealStatus},</if>
+            <if test="correctionReason != null">#{correctionReason},</if>
+            <if test="correctedBy != null">#{correctedBy},</if>
+            <if test="correctedTime != null">#{correctedTime},</if>
+            <if test="remark != null">#{remark},</if>
+            <if test="createTime != null">#{createTime},</if>
+            <if test="updateTime != null">#{updateTime},</if>
+         </trim>
+    </insert>
+
+    <update id="updateAttendanceRecord" parameterType="AttendanceRecord">
+        update attendance_record
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="employeeId != null">employee_id = #{employeeId},</if>
+            <if test="employeeName != null and employeeName != ''">employee_name = #{employeeName},</if>
+            <if test="deptId != null">dept_id = #{deptId},</if>
+            <if test="deptName != null">dept_name = #{deptName},</if>
+            <if test="clockType != null">clock_type = #{clockType},</if>
+            <if test="attendanceType != null">attendance_type = #{attendanceType},</if>
+            <if test="clockTime != null">clock_time = #{clockTime},</if>
+            <if test="gpsLat != null">gps_lat = #{gpsLat},</if>
+            <if test="gpsLng != null">gps_lng = #{gpsLng},</if>
+            <if test="address != null">address = #{address},</if>
+            <if test="facePhoto != null">face_photo = #{facePhoto},</if>
+            <if test="scenePhoto != null">scene_photo = #{scenePhoto},</if>
+            <if test="isFieldWork != null">is_field_work = #{isFieldWork},</if>
+            <if test="fieldLocationName != null">field_location_name = #{fieldLocationName},</if>
+            <if test="fieldReason != null">field_reason = #{fieldReason},</if>
+            <if test="status != null">status = #{status},</if>
+            <if test="isAppealed != null">is_appealed = #{isAppealed},</if>
+            <if test="appealStatus != null">appeal_status = #{appealStatus},</if>
+            <if test="correctionReason != null">correction_reason = #{correctionReason},</if>
+            <if test="correctedBy != null">corrected_by = #{correctedBy},</if>
+            <if test="correctedTime != null">corrected_time = #{correctedTime},</if>
+            <if test="remark != null">remark = #{remark},</if>
+            <if test="createTime != null">create_time = #{createTime},</if>
+            <if test="updateTime != null">update_time = #{updateTime},</if>
+        </trim>
+        where id = #{id}
+    </update>
+
+    <delete id="deleteAttendanceRecordById" parameterType="Long">
+        delete from attendance_record where id = #{id}
+    </delete>
+
+    <delete id="deleteAttendanceRecordByIds" parameterType="String">
+        delete from attendance_record where id in
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+
+    <select id="selectTodayRecordsByType" parameterType="AttendanceRecord" resultMap="AttendanceRecordResult">
+        <include refid="selectAttendanceRecordVo"/>
+        where employee_id = #{employeeId}
+        and clock_type = #{clockType}
+        and DATE(clock_time) = CURDATE()
+    </select>
+
+    <select id="selectTodayRecords" parameterType="AttendanceRecord" resultMap="AttendanceRecordResult">
+        <include refid="selectAttendanceRecordVo"/>
+        where employee_id = #{employeeId}
+        and DATE(clock_time) = CURDATE()
+    </select>
+
+    <insert id="batchInsertAttendanceRecord" parameterType="java.util.List">
+        insert into attendance_record (employee_id, employee_name, dept_id, dept_name, clock_type, attendance_type, clock_time, status, remark, create_time)
+        values
+        <foreach item="item" collection="list" separator=",">
+            (#{item.employeeId}, #{item.employeeName}, #{item.deptId}, #{item.deptName}, #{item.clockType}, #{item.attendanceType}, #{item.clockTime}, #{item.status}, #{item.remark}, sysdate())
+        </foreach>
+    </insert>
+
+    <select id="selectAbnormalDates" parameterType="Long" resultType="String">
+        select distinct DATE_FORMAT(clock_time, '%Y-%m-%d')
+        from attendance_record
+        where employee_id = #{employeeId}
+          and status in (1, 2, 4)
+          and clock_time >= DATE_FORMAT(CURDATE(), '%Y-%m-01')
+        order by 1 desc
+    </select>
+</mapper>

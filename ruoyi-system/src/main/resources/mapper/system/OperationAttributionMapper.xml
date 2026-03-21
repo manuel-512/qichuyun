@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.OperationAttributionMapper">
+
+    <select id="selectDealTouchEvents" resultType="map">
+        select ir.deal_customer_id as customerId,
+               ifnull(nullif(a.channel_type, ''), 'unknown') as channelType,
+               ir.deal_feedback_time as dealFeedbackTime,
+               ir.id as interactionId
+        from operation_interaction_raw ir
+        left join operation_channel_account a on a.id = ir.channel_account_id
+        where ir.deal_feedback_time is not null
+          and ir.deal_feedback_time &gt;= #{startTime}
+          and ir.deal_feedback_time &lt; #{endTime}
+        order by ir.deal_feedback_time asc, ir.id asc
+    </select>
+
+    <select id="selectChannelConversionDuration" resultType="map">
+        select ifnull(nullif(a.channel_type, ''), 'unknown') as channelType,
+               count(1) as dealCount,
+               round(avg(greatest(timestampdiff(hour, ir.interaction_time, ir.deal_feedback_time), 0)), 2) as avgConvertHours
+        from operation_interaction_raw ir
+        left join operation_channel_account a on a.id = ir.channel_account_id
+        where ir.deal_feedback_time is not null
+          and ir.interaction_time is not null
+          and ir.deal_feedback_time &gt;= #{startTime}
+          and ir.deal_feedback_time &lt; #{endTime}
+        group by ifnull(nullif(a.channel_type, ''), 'unknown')
+        order by avgConvertHours asc, dealCount desc
+    </select>
+
+    <select id="selectChannelDealContribution" resultType="map">
+        select ifnull(nullif(a.channel_type, ''), 'unknown') as channelType,
+               count(1) as dealCount,
+               ifnull(sum(ir.deal_amount), 0) as dealAmount
+        from operation_interaction_raw ir
+        left join operation_channel_account a on a.id = ir.channel_account_id
+        where ir.deal_feedback_time is not null
+          and ir.deal_feedback_time &gt;= #{startTime}
+          and ir.deal_feedback_time &lt; #{endTime}
+        group by ifnull(nullif(a.channel_type, ''), 'unknown')
+        order by dealCount desc, dealAmount desc
+    </select>
+
+    <select id="selectStaffConversionEfficiency" resultType="map">
+        select ifnull(nullif(ir.deal_feedback_by, ''), ifnull(nullif(ir.update_by, ''), ifnull(nullif(ir.create_by, ''), '系统'))) as operatorName,
+               count(1) as dealCount,
+               ifnull(sum(ir.deal_amount), 0) as totalDealAmount,
+               round(avg(greatest(timestampdiff(hour, ir.interaction_time, ir.deal_feedback_time), 0)), 2) as avgConvertHours
+        from operation_interaction_raw ir
+        where ir.deal_feedback_time is not null
+          and ir.deal_feedback_time &gt;= #{startTime}
+          and ir.deal_feedback_time &lt; #{endTime}
+        group by ifnull(nullif(ir.deal_feedback_by, ''), ifnull(nullif(ir.update_by, ''), ifnull(nullif(ir.create_by, ''), '系统')))
+        order by dealCount desc, totalDealAmount desc
+    </select>
+
+      <select id="selectDailyDealStats" resultType="map">
+        select date_format(ir.deal_feedback_time, '%Y-%m-%d') as statDate,
+             count(1) as dealCount,
+             ifnull(sum(ir.deal_amount), 0) as dealAmount,
+             round(avg(greatest(timestampdiff(hour, ir.interaction_time, ir.deal_feedback_time), 0)), 2) as avgConvertHours
+        from operation_interaction_raw ir
+        where ir.deal_feedback_time is not null
+          and ir.deal_feedback_time &gt;= #{startTime}
+          and ir.deal_feedback_time &lt; #{endTime}
+        group by date_format(ir.deal_feedback_time, '%Y-%m-%d')
+        order by statDate asc
+      </select>
+
+</mapper>

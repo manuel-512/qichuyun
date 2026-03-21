@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.CustomerAiLevelHistoryMapper">
+
+    <resultMap type="CustomerAiLevelHistory" id="LevelHistoryResult">
+        <result property="id"              column="id"               />
+        <result property="customerId"      column="customer_id"      />
+        <result property="aiLevel"         column="ai_level"         />
+        <result property="daysInLevel"     column="days_in_level"    />
+        <result property="aiScore"         column="ai_score"         />
+        <result property="freqScore"       column="freq_score"       />
+        <result property="diversityScore"  column="diversity_score"  />
+        <result property="dataScore"       column="data_score"       />
+        <result property="recencyScore"    column="recency_score"    />
+        <result property="statusScore"     column="status_score"     />
+        <result property="outputScore"     column="output_score"     />
+        <result property="fromLlm"         column="from_llm"         />
+        <result property="analyzedAt"      column="analyzed_at"      />
+        <result property="createTime"      column="create_time"      />
+    </resultMap>
+
+    <select id="selectByCustomerId" parameterType="Long" resultMap="LevelHistoryResult">
+        select id, customer_id, ai_level, days_in_level, ai_score,
+               freq_score, diversity_score, data_score, recency_score, status_score, output_score,
+               from_llm, analyzed_at, create_time
+        from customer_ai_level_history
+        where customer_id = #{customerId}
+        order by analyzed_at desc, id desc
+    </select>
+
+    <select id="selectLatestByCustomerId" parameterType="Long" resultMap="LevelHistoryResult">
+        select id, customer_id, ai_level, days_in_level, ai_score,
+               freq_score, diversity_score, data_score, recency_score, status_score, output_score,
+               from_llm, analyzed_at, create_time
+        from customer_ai_level_history
+        where customer_id = #{customerId}
+        order by analyzed_at desc
+        limit 1
+    </select>
+
+    <select id="selectTodayByCustomerId" parameterType="Long" resultMap="LevelHistoryResult">
+        select id, customer_id, ai_level, days_in_level, ai_score,
+               freq_score, diversity_score, data_score, recency_score, status_score, output_score,
+               from_llm, analyzed_at, create_time
+        from customer_ai_level_history
+        where customer_id = #{customerId}
+        and DATE(analyzed_at) = CURDATE()
+        limit 1
+    </select>
+
+    <insert id="insertHistory" parameterType="CustomerAiLevelHistory" useGeneratedKeys="true" keyProperty="id">
+        insert into customer_ai_level_history (
+            customer_id, ai_level, days_in_level, ai_score,
+            freq_score, diversity_score, data_score, recency_score, status_score, output_score,
+            from_llm, analyzed_at
+        ) values (
+            #{customerId}, #{aiLevel}, #{daysInLevel}, #{aiScore},
+            #{freqScore}, #{diversityScore}, #{dataScore}, #{recencyScore}, #{statusScore}, #{outputScore},
+            #{fromLlm}, #{analyzedAt}
+        )
+    </insert>
+
+    <update id="updateHistory" parameterType="CustomerAiLevelHistory">
+        update customer_ai_level_history
+        set ai_level = #{aiLevel},
+            days_in_level = #{daysInLevel},
+            ai_score = #{aiScore},
+            from_llm = #{fromLlm},
+            analyzed_at = #{analyzedAt}
+        where id = #{id}
+    </update>
+
+</mapper>

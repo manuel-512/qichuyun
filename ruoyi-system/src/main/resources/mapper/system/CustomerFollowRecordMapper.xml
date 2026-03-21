@@ -1,0 +1,199 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.CustomerFollowRecordMapper">
+
+    <resultMap type="CustomerFollowRecord" id="CustomerFollowRecordResult">
+        <result property="id"    column="id"    />
+        <result property="customerId"    column="customer_id"    />
+        <result property="followType"    column="follow_type"    />
+        <result property="customerSituation"    column="customer_situation"    />
+        <result property="followContent"    column="follow_content"    />
+        <result property="extractedDate"    column="extracted_date"    />
+        <result property="nextFollowTime"    column="next_follow_time"    />
+        <result property="attachmentUrl"    column="attachment_url"    />
+        <result property="followBy"    column="follow_by"    />
+        <result property="followTime"    column="follow_time"    />
+    </resultMap>
+
+    <resultMap type="com.ruoyi.system.domain.dto.FollowRecordListDTO" id="FollowRecordListDTOResult">
+        <result property="id" column="id" />
+        <result property="customerId" column="customer_id" />
+        <result property="customerStatus" column="customer_status" />
+        <result property="visitCount" column="visit_count" />
+        <result property="customerName" column="customer_name" />
+        <result property="contactPerson" column="contact_person" />
+        <result property="gender" column="gender" />
+        <result property="contactPhone" column="contact_phone" />
+        <result property="customerSituation" column="customer_situation" />
+        <result property="followTime" column="follow_time" />
+        <result property="followType" column="follow_type" />
+        <result property="followContent" column="follow_content" />
+        <result property="nextFollowTime" column="next_follow_time" />
+        <result property="followBy" column="follow_by" />
+        <result property="intention" column="intention" />
+    </resultMap>
+
+    <sql id="selectCustomerFollowRecordVo">
+        select id, customer_id, follow_type, customer_situation, follow_content, extracted_date, next_follow_time, attachment_url, follow_by, follow_time from customer_follow_record
+    </sql>
+
+    <select id="selectCustomerFollowRecordList" parameterType="CustomerFollowRecord" resultMap="CustomerFollowRecordResult">
+        <include refid="selectCustomerFollowRecordVo"/>
+        <where>
+            <if test="customerId != null "> and customer_id = #{customerId}</if>
+            <if test="followType != null "> and follow_type = #{followType}</if>
+            <if test="params.beginExtractedDate != null and params.beginExtractedDate != '' and params.endExtractedDate != null and params.endExtractedDate != ''"> and extracted_date between #{params.beginExtractedDate} and #{params.endExtractedDate}</if>
+            <if test="params.beginNextFollowTime != null and params.beginNextFollowTime != '' and params.endNextFollowTime != null and params.endNextFollowTime != ''"> and next_follow_time between #{params.beginNextFollowTime} and #{params.endNextFollowTime}</if>
+            <if test="followBy != null "> and follow_by = #{followBy}</if>
+            <if test="params.beginFollowTime != null and params.beginFollowTime != '' and params.endFollowTime != null and params.endFollowTime != ''"> and follow_time between #{params.beginFollowTime} and #{params.endFollowTime}</if>
+        </where>
+    </select>
+
+    <select id="selectCustomerFollowRecordById" parameterType="Long" resultMap="CustomerFollowRecordResult">
+        <include refid="selectCustomerFollowRecordVo"/>
+        where id = #{id}
+    </select>
+
+    <insert id="insertCustomerFollowRecord" parameterType="CustomerFollowRecord" useGeneratedKeys="true" keyProperty="id">
+        insert into customer_follow_record
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="customerId != null">customer_id,</if>
+            <if test="followType != null">follow_type,</if>
+            <if test="customerSituation != null and customerSituation != ''">customer_situation,</if>
+            <if test="followContent != null">follow_content,</if>
+            <if test="extractedDate != null">extracted_date,</if>
+            <if test="nextFollowTime != null">next_follow_time,</if>
+            <if test="attachmentUrl != null">attachment_url,</if>
+            <if test="followBy != null">follow_by,</if>
+            <if test="followTime != null">follow_time,</if>
+         </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="customerId != null">#{customerId},</if>
+            <if test="followType != null">#{followType},</if>
+            <if test="customerSituation != null and customerSituation != ''">#{customerSituation},</if>
+            <if test="followContent != null">#{followContent},</if>
+            <if test="extractedDate != null">#{extractedDate},</if>
+            <if test="nextFollowTime != null">#{nextFollowTime},</if>
+            <if test="attachmentUrl != null">#{attachmentUrl},</if>
+            <if test="followBy != null">#{followBy},</if>
+            <if test="followTime != null">#{followTime},</if>
+         </trim>
+    </insert>
+
+    <update id="updateCustomerFollowRecord" parameterType="CustomerFollowRecord">
+        update customer_follow_record
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="customerId != null">customer_id = #{customerId},</if>
+            <if test="followType != null">follow_type = #{followType},</if>
+            <if test="customerSituation != null and customerSituation != ''">customer_situation = #{customerSituation},</if>
+            <if test="followContent != null">follow_content = #{followContent},</if>
+            <if test="extractedDate != null">extracted_date = #{extractedDate},</if>
+            <if test="nextFollowTime != null">next_follow_time = #{nextFollowTime},</if>
+            <if test="attachmentUrl != null">attachment_url = #{attachmentUrl},</if>
+            <if test="followBy != null">follow_by = #{followBy},</if>
+            <if test="followTime != null">follow_time = #{followTime},</if>
+        </trim>
+        where id = #{id}
+    </update>
+
+    <delete id="deleteCustomerFollowRecordById" parameterType="Long">
+        delete from customer_follow_record where id = #{id}
+    </delete>
+
+    <delete id="deleteCustomerFollowRecordByIds" parameterType="String">
+        delete from customer_follow_record where id in
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+
+    <select id="selectLatestFollowRecordList" parameterType="CustomerFollowRecord" resultMap="FollowRecordListDTOResult">
+        select cfr.id, cfr.customer_id, ci.customer_status, ci.visit_count, ci.customer_name,
+               ci.contact_person, ci.gender, ci.contact_phone, cfr.customer_situation, cfr.follow_time,
+               cfr.follow_type, cfr.follow_content, cfr.next_follow_time, cfr.follow_by, ci.intention
+        from customer_follow_record cfr
+        inner join customer_info ci on cfr.customer_id = ci.id
+        where cfr.follow_time = (
+            select max(follow_time)
+            from customer_follow_record
+            where customer_id = cfr.customer_id
+        )
+        <if test="customerId != null">and cfr.customer_id = #{customerId}</if>
+        <if test="followBy != null">and cfr.follow_by = #{followBy}</if>
+        <if test="params != null and params.customerName != null and params.customerName != ''">and ci.customer_name like concat('%', #{params.customerName}, '%')</if>
+        <if test="followType != null">and cfr.follow_type = #{followType}</if>
+        <if test="params != null and params.beginFollowTime != null and params.beginFollowTime != '' and params.endFollowTime != null and params.endFollowTime != ''">and cfr.follow_time between #{params.beginFollowTime} and #{params.endFollowTime}</if>
+        order by cfr.follow_time desc
+    </select>
+
+    <select id="selectFollowRecordListByCustomerId" parameterType="Long" resultMap="FollowRecordListDTOResult">
+        select cfr.id, cfr.customer_id, ci.customer_status, ci.visit_count, ci.customer_name,
+               ci.contact_person, ci.gender, ci.contact_phone, cfr.customer_situation, cfr.follow_time,
+               cfr.follow_type, cfr.follow_content, cfr.next_follow_time, cfr.follow_by, ci.intention
+        from customer_follow_record cfr
+        inner join customer_info ci on cfr.customer_id = ci.id
+        where cfr.customer_id = #{customerId}
+        order by cfr.follow_time desc
+    </select>
+
+    <select id="selectFollowRecordCount" resultType="int">
+        select count(*) from customer_follow_record
+    </select>
+
+    <select id="selectFollowCountByType" resultType="java.util.Map">
+        select follow_type as followType, count(*) as count
+        from customer_follow_record
+        group by follow_type
+    </select>
+
+    <select id="selectTodayFollowCount" resultType="int">
+        select count(*) from customer_follow_record
+        where date(follow_time) = curdate()
+    </select>
+    <select id="selectDailyMaintenanceRate" resultType="map">
+        select d.date,
+               IFNULL(f.maintained_count, 0) as maintainedCount,
+               t.total as totalCount
+        from (
+            SELECT DATE_FORMAT(DATE_SUB(CURDATE(), INTERVAL n DAY), '%Y-%m-%d') as date
+            FROM (
+                SELECT a.N + b.N * 10 AS n FROM
+                (SELECT 0 AS N UNION SELECT 1 UNION SELECT 2 UNION SELECT 3 UNION SELECT 4
+                 UNION SELECT 5 UNION SELECT 6 UNION SELECT 7 UNION SELECT 8 UNION SELECT 9) a,
+                (SELECT 0 AS N UNION SELECT 1 UNION SELECT 2 UNION SELECT 3) b
+            ) nums WHERE n &lt; #{days}
+        ) d
+        cross join (select count(*) as total from customer_info) t
+        left join (
+            select DATE_FORMAT(follow_time, '%Y-%m-%d') as fdate,
+                   count(distinct customer_id) as maintained_count
+            from customer_follow_record
+            where follow_time &gt;= DATE_SUB(CURDATE(), INTERVAL #{days} DAY)
+            group by fdate
+        ) f on d.date = f.fdate
+        order by d.date
+    </select>
+
+    <select id="countPhoneFollowedCustomers" resultType="int">
+        SELECT COUNT(DISTINCT cfr.customer_id)
+        FROM customer_follow_record cfr
+        INNER JOIN customer_info ci ON cfr.customer_id = ci.id
+        WHERE cfr.follow_by = #{userId}
+          AND cfr.follow_type = 1
+          AND YEAR(cfr.follow_time) = #{year}
+          AND ci.owner_id = #{userId}
+    </select>
+
+    <select id="countVisitFollowedCustomers" resultType="int">
+        SELECT COUNT(DISTINCT cfr.customer_id)
+        FROM customer_follow_record cfr
+        INNER JOIN customer_info ci ON cfr.customer_id = ci.id
+        WHERE cfr.follow_by = #{userId}
+          AND cfr.follow_type = 4
+          AND YEAR(cfr.follow_time) = #{year}
+          AND ci.owner_id = #{userId}
+    </select>
+
+</mapper>

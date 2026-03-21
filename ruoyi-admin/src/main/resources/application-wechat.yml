@@ -1,0 +1,47 @@
+# 微信登录配置文件
+# 需要在 application.yml 中引入此配置: spring.profiles.include: wechat
+
+wechat:
+  # 微信小程序/公众号/开放平台的 AppID
+  appid: ${WECHAT_APPID:your_appid_here}
+  # 微信小程序/公众号/开放平台的 AppSecret
+  appsecret: ${WECHAT_APPSECRET:your_appsecret_here}
+  # 微信登录二维码有效期(秒)，默认300秒(5分钟)
+  qrcode:
+    expire: 300
+  # 微信登录启用状态，默认true
+  login:
+    enabled: true
+  # 微信授权回调地址（用于网页授权）
+  redirect:
+    uri: ${WECHAT_REDIRECT_URI:http://localhost/wechat/callback}
+
+---
+
+# 开发环境配置
+spring:
+  config:
+    activate:
+      on-profile: dev
+
+wechat:
+  # 开发环境使用测试配置
+  appid: wx_test_appid
+  appsecret: wx_test_secret
+  login:
+    enabled: true
+
+---
+
+# 生产环境配置
+spring:
+  config:
+    activate:
+      on-profile: prod
+
+wechat:
+  # 生产环境从环境变量读取
+  appid: ${WECHAT_APPID}
+  appsecret: ${WECHAT_APPSECRET}
+  login:
+    enabled: true

@@ -1,0 +1,179 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.MakeupClockApplicationMapper">
+    
+    <resultMap type="MakeupClockApplication" id="MakeupClockApplicationResult">
+        <result property="id"    column="id"    />
+        <result property="employeeId"    column="employee_id"    />
+        <result property="employeeName"    column="employee_name"    />
+        <result property="deptId"    column="dept_id"    />
+        <result property="deptName"    column="dept_name"    />
+        <result property="makeupDate"    column="makeup_date"    />
+        <result property="makeupTime"    column="makeup_time"    />
+        <result property="clockType"    column="clock_type"    />
+        <result property="reason"    column="reason"    />
+        <result property="attachmentUrl"    column="attachment_url"    />
+        <result property="applyTime"    column="apply_time"    />
+        <result property="monthCount"    column="month_count"    />
+        <result property="isSpecialApproval"    column="is_special_approval"    />
+        <result property="specialReason"    column="special_reason"    />
+        <result property="isApprovedAsSpecial"    column="is_approved_as_special"    />
+        <result property="approverId"    column="approver_id"    />
+        <result property="approveTime"    column="approve_time"    />
+        <result property="status"    column="status"    />
+        <result property="rejectReason"    column="reject_reason"    />
+        <result property="approverName"    column="approver_name"    />
+        <result property="remark"    column="remark"    />
+        <result property="createBy"    column="create_by"    />
+        <result property="createTime"    column="create_time"    />
+        <result property="updateBy"    column="update_by"    />
+        <result property="updateTime"    column="update_time"    />
+    </resultMap>
+
+    <sql id="selectMakeupClockApplicationVo">
+        select id, employee_id, employee_name, dept_id, dept_name, makeup_date, makeup_time, clock_type, reason, attachment_url, apply_time, month_count, is_special_approval, special_reason, is_approved_as_special, approver_id, approve_time, status, reject_reason, remark, create_by, create_time, update_by, update_time from makeup_clock_application
+    </sql>
+
+    <select id="selectMakeupClockApplicationList" parameterType="MakeupClockApplication" resultMap="MakeupClockApplicationResult">
+        <include refid="selectMakeupClockApplicationVo"/>
+        <where>  
+            <if test="employeeId != null "> and employee_id = #{employeeId}</if>
+            <if test="employeeName != null  and employeeName != ''"> and employee_name like concat('%', #{employeeName}, '%')</if>
+            <if test="deptId != null "> and dept_id = #{deptId}</if>
+            <if test="makeupDate != null "> and makeup_date = #{makeupDate}</if>
+            <if test="clockType != null "> and clock_type = #{clockType}</if>
+            <if test="params.beginApplyTime != null and params.beginApplyTime != '' and params.endApplyTime != null and params.endApplyTime != ''"> and apply_time between #{params.beginApplyTime} and #{params.endApplyTime}</if>
+            <if test="isSpecialApproval != null "> and is_special_approval = #{isSpecialApproval}</if>
+            <if test="status != null "> and status = #{status}</if>
+            <if test="params.beginCreateTime != null and params.beginCreateTime != '' and params.endCreateTime != null and params.endCreateTime != ''"> and create_time between #{params.beginCreateTime} and #{params.endCreateTime}</if>
+        </where>
+    </select>
+    
+    <select id="selectMakeupClockApplicationById" parameterType="Long" resultMap="MakeupClockApplicationResult">
+        select ma.id, ma.employee_id, ma.employee_name, ma.dept_id, ma.dept_name, ma.makeup_date,
+               ma.makeup_time, ma.clock_type, ma.reason, ma.attachment_url, ma.apply_time, ma.month_count,
+               ma.is_special_approval, ma.special_reason, ma.is_approved_as_special, ma.approver_id,
+               ma.approve_time, ma.status, ma.reject_reason, ma.remark, ma.create_by, ma.create_time,
+               ma.update_by, ma.update_time,
+               su.nick_name as approver_name
+        from makeup_clock_application ma
+        left join sys_user su on ma.approver_id = su.user_id
+        where ma.id = #{id}
+    </select>
+
+    <insert id="insertMakeupClockApplication" parameterType="MakeupClockApplication" useGeneratedKeys="true" keyProperty="id">
+        insert into makeup_clock_application
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="employeeId != null">employee_id,</if>
+            <if test="employeeName != null and employeeName != ''">employee_name,</if>
+            <if test="deptId != null">dept_id,</if>
+            <if test="deptName != null">dept_name,</if>
+            <if test="makeupDate != null">makeup_date,</if>
+            <if test="makeupTime != null">makeup_time,</if>
+            <if test="clockType != null">clock_type,</if>
+            <if test="reason != null and reason != ''">reason,</if>
+            <if test="attachmentUrl != null">attachment_url,</if>
+            <if test="applyTime != null">apply_time,</if>
+            <if test="monthCount != null">month_count,</if>
+            <if test="isSpecialApproval != null">is_special_approval,</if>
+            <if test="specialReason != null">special_reason,</if>
+            <if test="isApprovedAsSpecial != null">is_approved_as_special,</if>
+            <if test="approverId != null">approver_id,</if>
+            <if test="approveTime != null">approve_time,</if>
+            <if test="status != null">status,</if>
+            <if test="rejectReason != null">reject_reason,</if>
+            <if test="remark != null">remark,</if>
+            <if test="createBy != null">create_by,</if>
+            <if test="createTime != null">create_time,</if>
+            <if test="updateBy != null">update_by,</if>
+            <if test="updateTime != null">update_time,</if>
+         </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="employeeId != null">#{employeeId},</if>
+            <if test="employeeName != null and employeeName != ''">#{employeeName},</if>
+            <if test="deptId != null">#{deptId},</if>
+            <if test="deptName != null">#{deptName},</if>
+            <if test="makeupDate != null">#{makeupDate},</if>
+            <if test="makeupTime != null">#{makeupTime},</if>
+            <if test="clockType != null">#{clockType},</if>
+            <if test="reason != null and reason != ''">#{reason},</if>
+            <if test="attachmentUrl != null">#{attachmentUrl},</if>
+            <if test="applyTime != null">#{applyTime},</if>
+            <if test="monthCount != null">#{monthCount},</if>
+            <if test="isSpecialApproval != null">#{isSpecialApproval},</if>
+            <if test="specialReason != null">#{specialReason},</if>
+            <if test="isApprovedAsSpecial != null">#{isApprovedAsSpecial},</if>
+            <if test="approverId != null">#{approverId},</if>
+            <if test="approveTime != null">#{approveTime},</if>
+            <if test="status != null">#{status},</if>
+            <if test="rejectReason != null">#{rejectReason},</if>
+            <if test="remark != null">#{remark},</if>
+            <if test="createBy != null">#{createBy},</if>
+            <if test="createTime != null">#{createTime},</if>
+            <if test="updateBy != null">#{updateBy},</if>
+            <if test="updateTime != null">#{updateTime},</if>
+         </trim>
+    </insert>
+
+    <update id="updateMakeupClockApplication" parameterType="MakeupClockApplication">
+        update makeup_clock_application
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="employeeId != null">employee_id = #{employeeId},</if>
+            <if test="employeeName != null and employeeName != ''">employee_name = #{employeeName},</if>
+            <if test="deptId != null">dept_id = #{deptId},</if>
+            <if test="deptName != null">dept_name = #{deptName},</if>
+            <if test="makeupDate != null">makeup_date = #{makeupDate},</if>
+            <if test="makeupTime != null">makeup_time = #{makeupTime},</if>
+            <if test="clockType != null">clock_type = #{clockType},</if>
+            <if test="reason != null and reason != ''">reason = #{reason},</if>
+            <if test="attachmentUrl != null">attachment_url = #{attachmentUrl},</if>
+            <if test="applyTime != null">apply_time = #{applyTime},</if>
+            <if test="monthCount != null">month_count = #{monthCount},</if>
+            <if test="isSpecialApproval != null">is_special_approval = #{isSpecialApproval},</if>
+            <if test="specialReason != null">special_reason = #{specialReason},</if>
+            <if test="isApprovedAsSpecial != null">is_approved_as_special = #{isApprovedAsSpecial},</if>
+            <if test="approverId != null">approver_id = #{approverId},</if>
+            <if test="approveTime != null">approve_time = #{approveTime},</if>
+            <if test="status != null">status = #{status},</if>
+            <if test="rejectReason != null">reject_reason = #{rejectReason},</if>
+            <if test="remark != null">remark = #{remark},</if>
+            <if test="createBy != null">create_by = #{createBy},</if>
+            <if test="createTime != null">create_time = #{createTime},</if>
+            <if test="updateBy != null">update_by = #{updateBy},</if>
+            <if test="updateTime != null">update_time = #{updateTime},</if>
+        </trim>
+        where id = #{id}
+    </update>
+
+    <delete id="deleteMakeupClockApplicationById" parameterType="Long">
+        delete from makeup_clock_application where id = #{id}
+    </delete>
+
+    <delete id="deleteMakeupClockApplicationByIds" parameterType="String">
+        delete from makeup_clock_application where id in
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+
+    <update id="approveMakeupClockApplication">
+        update makeup_clock_application
+        set status = 1, approver_id = #{approverId}, approve_time = now()
+        where id = #{id}
+    </update>
+
+    <update id="rejectMakeupClockApplication">
+        update makeup_clock_application
+        set status = 2, approver_id = #{approverId}, approve_time = now(), reject_reason = #{rejectReason}
+        where id = #{id}
+    </update>
+
+    <select id="countMonthMakeupByEmployee" resultType="int">
+        select count(*) from makeup_clock_application
+        where employee_id = #{employeeId}
+        and DATE_FORMAT(makeup_date, '%Y-%m') = #{month}
+        and status = 1
+    </select>
+</mapper>

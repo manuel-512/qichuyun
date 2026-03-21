@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.AnnualLeaveQuotaMapper">
+
+    <resultMap type="AnnualLeaveQuota" id="AnnualLeaveQuotaResult">
+        <result property="id"    column="id"    />
+        <result property="employeeId"    column="employee_id"    />
+        <result property="employeeName"    column="employee_name"    />
+        <result property="year"    column="year"    />
+        <result property="totalDays"    column="total_days"    />
+        <result property="usedDays"    column="used_days"    />
+        <result property="remainingDays"    column="remaining_days"    />
+    </resultMap>
+
+    <select id="selectByEmployeeAndYear" resultMap="AnnualLeaveQuotaResult">
+        select id, employee_id, employee_name, year, total_days, used_days, remaining_days
+        from annual_leave_quota
+        where employee_id = #{employeeId} and year = #{year}
+    </select>
+
+    <insert id="insertQuota" parameterType="AnnualLeaveQuota">
+        insert into annual_leave_quota (employee_id, employee_name, year, total_days, used_days, remaining_days)
+        values (#{employeeId}, #{employeeName}, #{year}, #{totalDays}, #{usedDays}, #{remainingDays})
+    </insert>
+
+    <update id="updateQuota" parameterType="AnnualLeaveQuota">
+        update annual_leave_quota
+        set total_days = #{totalDays},
+            used_days = #{usedDays},
+            remaining_days = #{remainingDays}
+        where id = #{id}
+    </update>
+
+    <update id="deductQuota">
+        update annual_leave_quota
+        set used_days = used_days + #{days},
+            remaining_days = remaining_days - #{days}
+        where employee_id = #{employeeId} and year = #{year}
+    </update>
+
+    <update id="restoreQuota">
+        update annual_leave_quota
+        set used_days = used_days - #{days},
+            remaining_days = remaining_days + #{days}
+        where employee_id = #{employeeId} and year = #{year}
+    </update>
+
+</mapper>

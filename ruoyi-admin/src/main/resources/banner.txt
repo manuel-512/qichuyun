@@ -1,0 +1,20 @@
+Application Version: ${ruoyi.version}
+Spring Boot Version: ${spring-boot.version}
+${AnsiColor.BRIGHT_CYAN}////////////////////////////////////////////////////////////////////
+//                                                                //
+//    _O_               ${AnsiColor.BRIGHT_BLUE}▄▄▄█████▄▄▄${AnsiColor.BRIGHT_CYAN}               _O_             //
+//   /O \     ${AnsiColor.BRIGHT_BLUE}▄▄█████▄▄ ▄█████████████▄ ▄▄█████▄▄${AnsiColor.BRIGHT_CYAN}     /O \        //
+//  |||_|   ${AnsiColor.BRIGHT_BLUE}▄█████████████████████████████████████▄${AnsiColor.BRIGHT_CYAN}   |||_|       //
+//  /--/    ${AnsiColor.BRIGHT_BLUE}████  ${AnsiColor.BRIGHT_YELLOW}QiChu Cloud Manufacturing${AnsiColor.BRIGHT_BLUE}  ████${AnsiColor.BRIGHT_CYAN}    /--/         //
+// /_/|_/    ${AnsiColor.BRIGHT_BLUE}▀▀█████████████████████████████████▀▀${AnsiColor.BRIGHT_CYAN}    \_|_\       //
+// ||_||                                              ||_||       //
+//                                                                //
+//         _/|_\          ${AnsiColor.BRIGHT_GREEN}▄▄██████▄▄${AnsiColor.BRIGHT_CYAN}          _-O-                //
+//       =[___O__O]=    ${AnsiColor.BRIGHT_GREEN}▄████████████▄${AnsiColor.BRIGHT_CYAN}      =[___O_O]=            //
+//        '--'--'      ${AnsiColor.BRIGHT_GREEN}████████████████${AnsiColor.BRIGHT_CYAN}      '--'--'              //
+//                     ${AnsiColor.BRIGHT_GREEN}▀██${AnsiColor.BRIGHT_YELLOW}(O)${AnsiColor.BRIGHT_GREEN}████${AnsiColor.BRIGHT_YELLOW}(O)${AnsiColor.BRIGHT_GREEN}██▀${AnsiColor.BRIGHT_CYAN}                           //
+//                                                                //
+//    ========================================================    //
+${AnsiColor.BRIGHT_RED}//      万物起初       云端驰骋       永不宕机       永无BUG      //
+${AnsiColor.BRIGHT_CYAN}//    ========================================================    //
+////////////////////////////////////////////////////////////////////${AnsiColor.DEFAULT}

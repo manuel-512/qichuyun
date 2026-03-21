@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.AttendanceImportLogMapper">
+
+    <resultMap type="com.ruoyi.system.domain.AttendanceImportLog" id="ImportLogResult">
+        <result property="id"            column="id"             />
+        <result property="fileName"      column="file_name"      />
+        <result property="importMonth"   column="import_month"   />
+        <result property="totalCount"    column="total_count"    />
+        <result property="successCount"  column="success_count"  />
+        <result property="failCount"     column="fail_count"     />
+        <result property="failDetail"    column="fail_detail"    />
+        <result property="operatorId"    column="operator_id"    />
+        <result property="operatorName"  column="operator_name"  />
+        <result property="createTime"    column="create_time"    />
+    </resultMap>
+
+    <insert id="insertImportLog" parameterType="com.ruoyi.system.domain.AttendanceImportLog" useGeneratedKeys="true" keyProperty="id">
+        insert into attendance_import_log (file_name, import_month, total_count, success_count, fail_count, fail_detail, operator_id, operator_name)
+        values (#{fileName}, #{importMonth}, #{totalCount}, #{successCount}, #{failCount}, #{failDetail}, #{operatorId}, #{operatorName})
+    </insert>
+
+    <select id="selectImportLogList" parameterType="com.ruoyi.system.domain.AttendanceImportLog" resultMap="ImportLogResult">
+        select id, file_name, import_month, total_count, success_count, fail_count, fail_detail, operator_id, operator_name, create_time
+        from attendance_import_log
+        <where>
+            <if test="importMonth != null and importMonth != ''"> and import_month = #{importMonth}</if>
+            <if test="operatorName != null and operatorName != ''"> and operator_name like concat('%', #{operatorName}, '%')</if>
+        </where>
+        order by create_time desc
+    </select>
+
+</mapper>

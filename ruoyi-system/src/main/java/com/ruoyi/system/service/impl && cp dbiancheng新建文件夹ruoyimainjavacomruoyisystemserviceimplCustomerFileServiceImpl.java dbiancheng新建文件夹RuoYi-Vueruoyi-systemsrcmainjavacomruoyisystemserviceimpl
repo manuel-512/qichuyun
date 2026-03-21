@@ -1,0 +1,93 @@
+package com.ruoyi.system.service.impl;
+
+import java.util.List;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import com.ruoyi.system.mapper.CustomerFollowRecordMapper;
+import com.ruoyi.system.domain.CustomerFollowRecord;
+import com.ruoyi.system.service.ICustomerFollowRecordService;
+
+/**
+ * 客户跟进记录Service业务层处理
+ * 
+ * @author 伊甸
+ * @date 2026-02-20
+ */
+@Service
+public class CustomerFollowRecordServiceImpl implements ICustomerFollowRecordService 
+{
+    @Autowired
+    private CustomerFollowRecordMapper customerFollowRecordMapper;
+
+    /**
+     * 查询客户跟进记录
+     * 
+     * @param id 客户跟进记录主键
+     * @return 客户跟进记录
+     */
+    @Override
+    public CustomerFollowRecord selectCustomerFollowRecordById(Long id)
+    {
+        return customerFollowRecordMapper.selectCustomerFollowRecordById(id);
+    }
+
+    /**
+     * 查询客户跟进记录列表
+     * 
+     * @param customerFollowRecord 客户跟进记录
+     * @return 客户跟进记录
+     */
+    @Override
+    public List<CustomerFollowRecord> selectCustomerFollowRecordList(CustomerFollowRecord customerFollowRecord)
+    {
+        return customerFollowRecordMapper.selectCustomerFollowRecordList(customerFollowRecord);
+    }
+
+    /**
+     * 新增客户跟进记录
+     * 
+     * @param customerFollowRecord 客户跟进记录
+     * @return 结果
+     */
+    @Override
+    public int insertCustomerFollowRecord(CustomerFollowRecord customerFollowRecord)
+    {
+        return customerFollowRecordMapper.insertCustomerFollowRecord(customerFollowRecord);
+    }
+
+    /**
+     * 修改客户跟进记录
+     * 
+     * @param customerFollowRecord 客户跟进记录
+     * @return 结果
+     */
+    @Override
+    public int updateCustomerFollowRecord(CustomerFollowRecord customerFollowRecord)
+    {
+        return customerFollowRecordMapper.updateCustomerFollowRecord(customerFollowRecord);
+    }
+
+    /**
+     * 批量删除客户跟进记录
+     * 
+     * @param ids 需要删除的客户跟进记录主键
+     * @return 结果
+     */
+    @Override
+    public int deleteCustomerFollowRecordByIds(Long[] ids)
+    {
+        return customerFollowRecordMapper.deleteCustomerFollowRecordByIds(ids);
+    }
+
+    /**
+     * 删除客户跟进记录信息
+     * 
+     * @param id 客户跟进记录主键
+     * @return 结果
+     */
+    @Override
+    public int deleteCustomerFollowRecordById(Long id)
+    {
+        return customerFollowRecordMapper.deleteCustomerFollowRecordById(id);
+    }
+}

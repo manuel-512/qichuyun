@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.CustomerAiAnalysisMapper">
+
+    <resultMap type="CustomerAiAnalysis" id="CustomerAiAnalysisResult">
+        <result property="id"              column="id"               />
+        <result property="customerId"      column="customer_id"      />
+        <result property="aiScore"         column="ai_score"         />
+        <result property="aiLevel"         column="ai_level"         />
+        <result property="currentLevelDays" column="current_level_days" />
+        <result property="levelReason"     column="level_reason"     />
+        <result property="riskLevel"       column="risk_level"       />
+        <result property="riskReason"      column="risk_reason"      />
+        <result property="tags"            column="tags"             />
+        <result property="suggestion"      column="suggestion"       />
+        <result property="followAnalyses"  column="follow_analyses"  />
+        <result property="industryChain"   column="industry_chain"   />
+        <result property="levelFactors"    column="level_factors"    />
+        <result property="fromLlm"         column="from_llm"         />
+        <result property="analyzedAt"      column="analyzed_at"      />
+        <result property="createTime"      column="create_time"      />
+        <result property="updateTime"      column="update_time"      />
+    </resultMap>
+
+    <select id="selectByCustomerId" parameterType="Long" resultMap="CustomerAiAnalysisResult">
+        select id, customer_id, ai_score, ai_level, current_level_days, level_reason, risk_level, risk_reason,
+               tags, suggestion, follow_analyses, industry_chain, level_factors, from_llm, analyzed_at,
+               create_time, update_time
+        from customer_ai_analysis
+        where customer_id = #{customerId}
+    </select>
+
+    <insert id="insertAnalysis" parameterType="CustomerAiAnalysis" useGeneratedKeys="true" keyProperty="id">
+        insert into customer_ai_analysis (
+            customer_id, ai_score, ai_level, current_level_days, level_reason, risk_level, risk_reason,
+            tags, suggestion, follow_analyses, industry_chain, level_factors, from_llm, analyzed_at
+        ) values (
+            #{customerId}, #{aiScore}, #{aiLevel}, #{currentLevelDays}, #{levelReason}, #{riskLevel}, #{riskReason},
+            #{tags}, #{suggestion}, #{followAnalyses}, #{industryChain}, #{levelFactors}, #{fromLlm}, #{analyzedAt}
+        )
+    </insert>
+
+    <update id="updateByCustomerId" parameterType="CustomerAiAnalysis">
+        update customer_ai_analysis
+        set ai_score         = #{aiScore},
+            ai_level         = #{aiLevel},
+            current_level_days = #{currentLevelDays},
+            level_reason     = #{levelReason},
+            risk_level       = #{riskLevel},
+            risk_reason      = #{riskReason},
+            tags             = #{tags},
+            suggestion       = #{suggestion},
+            follow_analyses  = #{followAnalyses},
+            industry_chain   = #{industryChain},
+            level_factors    = #{levelFactors},
+            from_llm         = #{fromLlm},
+            analyzed_at      = #{analyzedAt}
+        where customer_id = #{customerId}
+    </update>
+
+    <delete id="deleteByCustomerId" parameterType="Long">
+        delete from customer_ai_analysis where customer_id = #{customerId}
+    </delete>
+
+    <select id="selectAllCustomerIds" resultType="Long">
+        select distinct customer_id from customer_ai_analysis
+    </select>
+
+</mapper>

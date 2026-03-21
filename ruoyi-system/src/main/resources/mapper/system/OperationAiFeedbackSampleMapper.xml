@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.OperationAiFeedbackSampleMapper">
+
+    <insert id="insertSampleByInteractionId">
+        insert ignore into operation_ai_feedback_sample
+        (interaction_id, clean_content, predicted_level, review_result, review_by, review_time)
+        select ir.id, ir.clean_content, ir.intent_level, ir.review_result, ir.review_by, ir.review_time
+        from operation_interaction_raw ir
+        where ir.id = #{param1}
+          and ir.review_status = '1'
+    </insert>
+
+    <insert id="batchBackfillSamples">
+        insert ignore into operation_ai_feedback_sample
+        (interaction_id, clean_content, predicted_level, review_result, review_by, review_time)
+        select ir.id, ir.clean_content, ir.intent_level, ir.review_result, ir.review_by, ir.review_time
+        from operation_interaction_raw ir
+        where ir.review_status = '1'
+        order by ir.review_time desc
+        limit #{param1}
+    </insert>
+
+    <select id="countSamples" resultType="Long">
+        select count(1) from operation_ai_feedback_sample
+    </select>
+</mapper>

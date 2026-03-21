@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.web.mapper.DailyPlanMapper">
+
+    <resultMap type="com.ruoyi.web.domain.DailyPlan" id="DailyPlanResult">
+        <id property="id" column="id"/>
+        <result property="userId" column="user_id"/>
+        <result property="content" column="content"/>
+        <result property="completed" column="completed"/>
+        <result property="planDate" column="plan_date"/>
+        <result property="createTime" column="create_time"/>
+        <result property="updateTime" column="update_time"/>
+    </resultMap>
+
+    <select id="selectDailyPlanList" parameterType="com.ruoyi.web.domain.DailyPlan" resultMap="DailyPlanResult">
+        SELECT id, user_id, content, completed, plan_date, create_time, update_time
+        FROM daily_plan
+        WHERE user_id = #{userId}
+        AND DATE(plan_date) = DATE(#{planDate})
+        ORDER BY create_time ASC
+    </select>
+
+    <insert id="insertDailyPlan" parameterType="com.ruoyi.web.domain.DailyPlan" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO daily_plan (user_id, content, completed, plan_date)
+        VALUES (#{userId}, #{content}, #{completed}, #{planDate})
+    </insert>
+
+    <update id="updateDailyPlan" parameterType="com.ruoyi.web.domain.DailyPlan">
+        UPDATE daily_plan
+        SET completed = #{completed}
+        WHERE id = #{id}
+    </update>
+
+    <delete id="deleteDailyPlanById" parameterType="Long">
+        DELETE FROM daily_plan WHERE id = #{id}
+    </delete>
+
+</mapper>

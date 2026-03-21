@@ -1,0 +1,159 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.DayOffRequestMapper">
+
+    <resultMap type="DayOffRequest" id="DayOffRequestResult">
+        <result property="id" column="id" />
+        <result property="employeeId" column="employee_id" />
+        <result property="employeeName" column="employee_name" />
+        <result property="deptId" column="dept_id" />
+        <result property="deptName" column="dept_name" />
+        <result property="dayOffDate" column="day_off_date" />
+        <result property="dayOffEndDate" column="day_off_end_date" />
+        <result property="dayOffDays" column="day_off_days" />
+        <result property="dayOffType" column="day_off_type" />
+        <result property="reason" column="reason" />
+        <result property="status" column="status" />
+        <result property="applyType" column="apply_type" />
+        <result property="approverId" column="approver_id" />
+        <result property="approverName" column="approver_name" />
+        <result property="approveTime" column="approve_time" />
+        <result property="approveRemark" column="approve_remark" />
+        <result property="startPeriod" column="start_period" />
+        <result property="endPeriod" column="end_period" />
+        <result property="createBy" column="create_by" />
+        <result property="createTime" column="create_time" />
+        <result property="updateBy" column="update_by" />
+        <result property="updateTime" column="update_time" />
+        <result property="remark" column="remark" />
+    </resultMap>
+
+    <sql id="selectDayOffRequestVo">
+        select id, employee_id, employee_name, dept_id, dept_name, day_off_date,
+               day_off_end_date, day_off_days, day_off_type, reason, status, apply_type, approver_id, approver_name,
+               approve_time, approve_remark, start_period, end_period, create_by, create_time, update_by,
+               update_time, remark
+        from day_off_request
+    </sql>
+
+    <select id="selectDayOffRequestById" parameterType="Long" resultMap="DayOffRequestResult">
+        <include refid="selectDayOffRequestVo"/>
+        where id = #{id}
+    </select>
+
+    <select id="selectDayOffRequestList" parameterType="DayOffRequest" resultMap="DayOffRequestResult">
+        <include refid="selectDayOffRequestVo"/>
+        <where>
+            <if test="employeeId != null"> and employee_id = #{employeeId}</if>
+            <if test="employeeName != null and employeeName != ''"> and employee_name like concat('%', #{employeeName}, '%')</if>
+            <if test="deptId != null"> and dept_id = #{deptId}</if>
+            <if test="dayOffDate != null"> and day_off_date = #{dayOffDate}</if>
+            <if test="dayOffType != null"> and day_off_type = #{dayOffType}</if>
+            <if test="status != null"> and status = #{status}</if>
+            <if test="applyType != null"> and apply_type = #{applyType}</if>
+            <if test="params.beginDayOffDate != null and params.beginDayOffDate != '' and params.endDayOffDate != null and params.endDayOffDate != ''">
+                and day_off_date between #{params.beginDayOffDate} and #{params.endDayOffDate}
+            </if>
+        </where>
+        order by create_time desc
+    </select>
+
+    <insert id="insertDayOffRequest" parameterType="DayOffRequest" useGeneratedKeys="true" keyProperty="id">
+        insert into day_off_request
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="employeeId != null">employee_id,</if>
+            <if test="employeeName != null and employeeName != ''">employee_name,</if>
+            <if test="deptId != null">dept_id,</if>
+            <if test="deptName != null and deptName != ''">dept_name,</if>
+            <if test="dayOffDate != null">day_off_date,</if>
+            <if test="dayOffEndDate != null">day_off_end_date,</if>
+            <if test="dayOffDays != null">day_off_days,</if>
+            <if test="dayOffType != null">day_off_type,</if>
+            <if test="reason != null">reason,</if>
+            <if test="status != null">status,</if>
+            <if test="applyType != null">apply_type,</if>
+            <if test="approverId != null">approver_id,</if>
+            <if test="approverName != null">approver_name,</if>
+            <if test="approveTime != null">approve_time,</if>
+            <if test="approveRemark != null">approve_remark,</if>
+            <if test="startPeriod != null">start_period,</if>
+            <if test="endPeriod != null">end_period,</if>
+            <if test="createBy != null">create_by,</if>
+            <if test="remark != null">remark,</if>
+        </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="employeeId != null">#{employeeId},</if>
+            <if test="employeeName != null and employeeName != ''">#{employeeName},</if>
+            <if test="deptId != null">#{deptId},</if>
+            <if test="deptName != null and deptName != ''">#{deptName},</if>
+            <if test="dayOffDate != null">#{dayOffDate},</if>
+            <if test="dayOffEndDate != null">#{dayOffEndDate},</if>
+            <if test="dayOffDays != null">#{dayOffDays},</if>
+            <if test="dayOffType != null">#{dayOffType},</if>
+            <if test="reason != null">#{reason},</if>
+            <if test="status != null">#{status},</if>
+            <if test="applyType != null">#{applyType},</if>
+            <if test="approverId != null">#{approverId},</if>
+            <if test="approverName != null">#{approverName},</if>
+            <if test="approveTime != null">#{approveTime},</if>
+            <if test="approveRemark != null">#{approveRemark},</if>
+            <if test="startPeriod != null">#{startPeriod},</if>
+            <if test="endPeriod != null">#{endPeriod},</if>
+            <if test="createBy != null">#{createBy},</if>
+            <if test="remark != null">#{remark},</if>
+        </trim>
+    </insert>
+
+    <update id="updateDayOffRequest" parameterType="DayOffRequest">
+        update day_off_request
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="status != null">status = #{status},</if>
+            <if test="approverId != null">approver_id = #{approverId},</if>
+            <if test="approverName != null">approver_name = #{approverName},</if>
+            <if test="approveTime != null">approve_time = #{approveTime},</if>
+            <if test="approveRemark != null">approve_remark = #{approveRemark},</if>
+            <if test="dayOffType != null">day_off_type = #{dayOffType},</if>
+            <if test="dayOffDate != null">day_off_date = #{dayOffDate},</if>
+            <if test="dayOffEndDate != null">day_off_end_date = #{dayOffEndDate},</if>
+            <if test="dayOffDays != null">day_off_days = #{dayOffDays},</if>
+            <if test="reason != null">reason = #{reason},</if>
+            <if test="startPeriod != null">start_period = #{startPeriod},</if>
+            <if test="endPeriod != null">end_period = #{endPeriod},</if>
+            <if test="updateBy != null">update_by = #{updateBy},</if>
+            <if test="remark != null">remark = #{remark},</if>
+        </trim>
+        where id = #{id}
+    </update>
+
+    <delete id="deleteDayOffRequestById" parameterType="Long">
+        delete from day_off_request where id = #{id}
+    </delete>
+
+    <delete id="deleteDayOffRequestByIds" parameterType="String">
+        delete from day_off_request where id in
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+
+    <!-- 查询部门在指定日期已批准的调休人数 -->
+    <select id="countApprovedDayOffByDeptAndDate" resultType="int">
+        select count(distinct employee_id)
+        from day_off_request
+        where dept_id = #{deptId}
+        and status = 1
+        and #{date} between day_off_date and day_off_end_date
+    </select>
+
+    <!-- 查询部门总人数 -->
+    <select id="countDeptEmployees" resultType="int">
+        select count(*)
+        from sys_user
+        where dept_id = #{deptId}
+        and del_flag = '0'
+        and status = '0'
+    </select>
+
+</mapper>

@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.OperationLeadTransferAuditLogMapper">
+
+    <resultMap type="OperationLeadTransferAuditLog" id="OperationLeadTransferAuditLogResult">
+        <result property="id" column="id" />
+        <result property="profileId" column="profile_id" />
+        <result property="customerId" column="customer_id" />
+        <result property="actionType" column="action_type" />
+        <result property="operatorId" column="operator_id" />
+        <result property="operatorName" column="operator_name" />
+        <result property="sourceChannel" column="source_channel" />
+        <result property="sourceRemark" column="source_remark" />
+        <result property="beforeData" column="before_data" />
+        <result property="afterData" column="after_data" />
+        <result property="fieldChanges" column="field_changes" />
+        <result property="createTime" column="create_time" />
+    </resultMap>
+
+    <insert id="insertOperationLeadTransferAuditLog" parameterType="OperationLeadTransferAuditLog" useGeneratedKeys="true" keyProperty="id">
+        insert into operation_lead_transfer_audit
+        (profile_id, customer_id, action_type, operator_id, operator_name,
+         source_channel, source_remark, before_data, after_data, field_changes, create_time)
+        values
+        (#{profileId}, #{customerId}, #{actionType}, #{operatorId}, #{operatorName},
+         #{sourceChannel}, #{sourceRemark}, #{beforeData}, #{afterData}, #{fieldChanges}, #{createTime})
+    </insert>
+
+    <select id="selectRecentAuditList" resultMap="OperationLeadTransferAuditLogResult">
+        select id, profile_id, customer_id, action_type, operator_id, operator_name,
+               source_channel, source_remark, before_data, after_data, field_changes, create_time
+        from operation_lead_transfer_audit
+        order by id desc
+        limit #{param1}
+    </select>
+
+</mapper>

@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.CustomerFollowRecordMapper">
+    
+    <resultMap type="CustomerFollowRecord" id="CustomerFollowRecordResult">
+        <result property="id"    column="id"    />
+        <result property="customerId"    column="customer_id"    />
+        <result property="followType"    column="follow_type"    />
+        <result property="customerSituation"    column="customer_situation"    />
+        <result property="followContent"    column="follow_content"    />
+        <result property="extractedDate"    column="extracted_date"    />
+        <result property="nextFollowTime"    column="next_follow_time"    />
+        <result property="attachmentUrl"    column="attachment_url"    />
+        <result property="followBy"    column="follow_by"    />
+        <result property="followTime"    column="follow_time"    />
+    </resultMap>
+
+    <sql id="selectCustomerFollowRecordVo">
+        select id, customer_id, follow_type, customer_situation, follow_content, extracted_date, next_follow_time, attachment_url, follow_by, follow_time from customer_follow_record
+    </sql>
+
+    <select id="selectCustomerFollowRecordList" parameterType="CustomerFollowRecord" resultMap="CustomerFollowRecordResult">
+        <include refid="selectCustomerFollowRecordVo"/>
+        <where>  
+            <if test="customerId != null "> and customer_id = #{customerId}</if>
+            <if test="followType != null "> and follow_type = #{followType}</if>
+            <if test="params.beginExtractedDate != null and params.beginExtractedDate != '' and params.endExtractedDate != null and params.endExtractedDate != ''"> and extracted_date between #{params.beginExtractedDate} and #{params.endExtractedDate}</if>
+            <if test="params.beginNextFollowTime != null and params.beginNextFollowTime != '' and params.endNextFollowTime != null and params.endNextFollowTime != ''"> and next_follow_time between #{params.beginNextFollowTime} and #{params.endNextFollowTime}</if>
+            <if test="followBy != null "> and follow_by = #{followBy}</if>
+            <if test="params.beginFollowTime != null and params.beginFollowTime != '' and params.endFollowTime != null and params.endFollowTime != ''"> and follow_time between #{params.beginFollowTime} and #{params.endFollowTime}</if>
+        </where>
+    </select>
+    
+    <select id="selectCustomerFollowRecordById" parameterType="Long" resultMap="CustomerFollowRecordResult">
+        <include refid="selectCustomerFollowRecordVo"/>
+        where id = #{id}
+    </select>
+
+    <insert id="insertCustomerFollowRecord" parameterType="CustomerFollowRecord" useGeneratedKeys="true" keyProperty="id">
+        insert into customer_follow_record
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="customerId != null">customer_id,</if>
+            <if test="followType != null">follow_type,</if>
+            <if test="customerSituation != null and customerSituation != ''">customer_situation,</if>
+            <if test="followContent != null">follow_content,</if>
+            <if test="extractedDate != null">extracted_date,</if>
+            <if test="nextFollowTime != null">next_follow_time,</if>
+            <if test="attachmentUrl != null">attachment_url,</if>
+            <if test="followBy != null">follow_by,</if>
+            <if test="followTime != null">follow_time,</if>
+         </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="customerId != null">#{customerId},</if>
+            <if test="followType != null">#{followType},</if>
+            <if test="customerSituation != null and customerSituation != ''">#{customerSituation},</if>
+            <if test="followContent != null">#{followContent},</if>
+            <if test="extractedDate != null">#{extractedDate},</if>
+            <if test="nextFollowTime != null">#{nextFollowTime},</if>
+            <if test="attachmentUrl != null">#{attachmentUrl},</if>
+            <if test="followBy != null">#{followBy},</if>
+            <if test="followTime != null">#{followTime},</if>
+         </trim>
+    </insert>
+
+    <update id="updateCustomerFollowRecord" parameterType="CustomerFollowRecord">
+        update customer_follow_record
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="customerId != null">customer_id = #{customerId},</if>
+            <if test="followType != null">follow_type = #{followType},</if>
+            <if test="customerSituation != null and customerSituation != ''">customer_situation = #{customerSituation},</if>
+            <if test="followContent != null">follow_content = #{followContent},</if>
+            <if test="extractedDate != null">extracted_date = #{extractedDate},</if>
+            <if test="nextFollowTime != null">next_follow_time = #{nextFollowTime},</if>
+            <if test="attachmentUrl != null">attachment_url = #{attachmentUrl},</if>
+            <if test="followBy != null">follow_by = #{followBy},</if>
+            <if test="followTime != null">follow_time = #{followTime},</if>
+        </trim>
+        where id = #{id}
+    </update>
+
+    <delete id="deleteCustomerFollowRecordById" parameterType="Long">
+        delete from customer_follow_record where id = #{id}
+    </delete>
+
+    <delete id="deleteCustomerFollowRecordByIds" parameterType="String">
+        delete from customer_follow_record where id in 
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+</mapper>

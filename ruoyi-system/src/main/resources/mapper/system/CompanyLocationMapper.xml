@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.CompanyLocationMapper">
+    
+    <resultMap type="CompanyLocation" id="CompanyLocationResult">
+        <result property="id"    column="id"    />
+        <result property="locationName"    column="location_name"    />
+        <result property="gpsLat"    column="gps_lat"    />
+        <result property="gpsLng"    column="gps_lng"    />
+        <result property="address"    column="address"    />
+        <result property="checkRadius"    column="check_radius"    />
+        <result property="isActive"    column="is_active"    />
+        <result property="createTime"    column="create_time"    />
+        <result property="updateTime"    column="update_time"    />
+    </resultMap>
+
+    <sql id="selectCompanyLocationVo">
+        select id, location_name, gps_lat, gps_lng, address, check_radius, is_active, create_time, update_time from company_location
+    </sql>
+
+    <select id="selectCompanyLocationList" parameterType="CompanyLocation" resultMap="CompanyLocationResult">
+        <include refid="selectCompanyLocationVo"/>
+        <where>  
+            <if test="locationName != null  and locationName != ''"> and location_name like concat('%', #{locationName}, '%')</if>
+            <if test="address != null  and address != ''"> and address like concat('%', #{address}, '%')</if>
+            <if test="isActive != null "> and is_active = #{isActive}</if>
+            <if test="params.beginCreateTime != null and params.beginCreateTime != '' and params.endCreateTime != null and params.endCreateTime != ''"> and create_time between #{params.beginCreateTime} and #{params.endCreateTime}</if>
+        </where>
+    </select>
+    
+    <select id="selectCompanyLocationById" parameterType="Long" resultMap="CompanyLocationResult">
+        <include refid="selectCompanyLocationVo"/>
+        where id = #{id}
+    </select>
+
+    <insert id="insertCompanyLocation" parameterType="CompanyLocation" useGeneratedKeys="true" keyProperty="id">
+        insert into company_location
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="locationName != null and locationName != ''">location_name,</if>
+            <if test="gpsLat != null">gps_lat,</if>
+            <if test="gpsLng != null">gps_lng,</if>
+            <if test="address != null and address != ''">address,</if>
+            <if test="checkRadius != null">check_radius,</if>
+            <if test="isActive != null">is_active,</if>
+            <if test="createTime != null">create_time,</if>
+            <if test="updateTime != null">update_time,</if>
+         </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="locationName != null and locationName != ''">#{locationName},</if>
+            <if test="gpsLat != null">#{gpsLat},</if>
+            <if test="gpsLng != null">#{gpsLng},</if>
+            <if test="address != null and address != ''">#{address},</if>
+            <if test="checkRadius != null">#{checkRadius},</if>
+            <if test="isActive != null">#{isActive},</if>
+            <if test="createTime != null">#{createTime},</if>
+            <if test="updateTime != null">#{updateTime},</if>
+         </trim>
+    </insert>
+
+    <update id="updateCompanyLocation" parameterType="CompanyLocation">
+        update company_location
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="locationName != null and locationName != ''">location_name = #{locationName},</if>
+            <if test="gpsLat != null">gps_lat = #{gpsLat},</if>
+            <if test="gpsLng != null">gps_lng = #{gpsLng},</if>
+            <if test="address != null and address != ''">address = #{address},</if>
+            <if test="checkRadius != null">check_radius = #{checkRadius},</if>
+            <if test="isActive != null">is_active = #{isActive},</if>
+            <if test="createTime != null">create_time = #{createTime},</if>
+            <if test="updateTime != null">update_time = #{updateTime},</if>
+        </trim>
+        where id = #{id}
+    </update>
+
+    <delete id="deleteCompanyLocationById" parameterType="Long">
+        delete from company_location where id = #{id}
+    </delete>
+
+    <delete id="deleteCompanyLocationByIds" parameterType="String">
+        delete from company_location where id in
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+
+    <select id="selectActiveLocation" resultMap="CompanyLocationResult">
+        <include refid="selectCompanyLocationVo"/>
+        where is_active = 1
+        limit 1
+    </select>
+</mapper>

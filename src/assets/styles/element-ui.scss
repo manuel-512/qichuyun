@@ -1,8 +1,242 @@
-// cover some element-ui styles
+// ============================================
+// Element Plus 现代化覆盖样式
+// ============================================
 
+// 面包屑
 .el-breadcrumb__inner,
 .el-breadcrumb__inner a {
   font-weight: 400 !important;
+  color: var(--text-secondary, #64748B);
+}
+
+// 卡片组件现代化 - 更圆润温馨
+.el-card {
+  border-radius: var(--card-radius, 16px) !important;
+  border: 1px solid var(--card-border, rgba(224, 122, 95, 0.12)) !important;
+  box-shadow: var(--card-shadow, 0 2px 8px rgba(224, 122, 95, 0.08)) !important;
+  transition: box-shadow 0.3s ease, transform 0.2s ease;
+  overflow: hidden;
+
+  &:hover {
+    box-shadow: var(--card-shadow-hover, 0 8px 24px rgba(224, 122, 95, 0.12)) !important;
+    transform: translateY(-2px);
+  }
+}
+
+// 按钮现代化 - 温馨圆润风格
+.el-button {
+  border-radius: 12px;
+  font-weight: 500;
+  transition: all 0.2s ease;
+  font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+
+  // ---- Primary 按钮 ----
+  &--primary {
+    // 实心按钮：奶油橙渐变背景 + 白色文字
+    &:not(.is-plain):not(.is-text):not(.is-link) {
+      background: linear-gradient(135deg, #E07A5F, #F4A261);
+      border-color: #E07A5F;
+      color: #fff;
+
+      &:hover, &:focus {
+        background: linear-gradient(135deg, #C96B50, #E07A5F);
+        border-color: #C96B50;
+        color: #fff;
+        transform: translateY(-1px);
+        box-shadow: 0 4px 12px rgba(224, 122, 95, 0.3);
+      }
+
+      &:active {
+        background: #C96B50;
+        border-color: #C96B50;
+        color: #fff;
+      }
+
+      &.is-disabled, &.is-disabled:hover {
+        background: linear-gradient(135deg, #F1BBA8, #F6D0BC);
+        border-color: #F1BBA8;
+        color: #fff;
+      }
+    }
+
+    // 朴素按钮：浅奶油背景 + 深橙文字
+    &.is-plain {
+      background: #FBF3ED;
+      border-color: #F1BBA8;
+      color: #C96B50;
+
+      &:hover, &:focus {
+        background: #F9EFE6;
+        border-color: #E07A5F;
+        color: #C96B50;
+      }
+
+      &:active {
+        background: #F1BBA8;
+        border-color: #C96B50;
+        color: #C96B50;
+      }
+    }
+
+    // 文字按钮 & 链接按钮：无背景 + 橙色文字
+    &.is-text, &.is-link {
+      color: #E07A5F;
+
+      &:hover, &:focus {
+        color: #C96B50;
+      }
+
+      &:active {
+        color: #C96B50;
+      }
+    }
+  }
+
+  // ---- Success 按钮 ----
+  &--success {
+    &:not(.is-plain):not(.is-text):not(.is-link) {
+      color: #fff;
+      &:hover, &:focus {
+        color: #fff;
+        transform: translateY(-1px);
+        box-shadow: 0 4px 12px rgba(16, 185, 129, 0.3);
+      }
+      &.is-disabled, &.is-disabled:hover { color: #fff; }
+    }
+
+    &.is-plain {
+      background: #ECFDF5;
+      border-color: #A7F3D0;
+      color: #047857;
+
+      &:hover, &:focus {
+        background: #D1FAE5;
+        border-color: #10B981;
+        color: #047857;
+      }
+    }
+  }
+
+  // ---- Warning 按钮 ----
+  &--warning {
+    &:not(.is-plain):not(.is-text):not(.is-link) {
+      color: #fff;
+      &:hover, &:focus {
+        color: #fff;
+        transform: translateY(-1px);
+        box-shadow: 0 4px 12px rgba(244, 162, 97, 0.3);
+      }
+      &.is-disabled, &.is-disabled:hover { color: #fff; }
+    }
+
+    &.is-plain {
+      background: #FDF8F3;
+      border-color: #F4A261;
+      color: #B45309;
+
+      &:hover, &:focus {
+        background: #F9EFE6;
+        border-color: #E07A5F;
+        color: #B45309;
+      }
+    }
+  }
+
+  // ---- Danger 按钮 ----
+  &--danger {
+    &:not(.is-plain):not(.is-text):not(.is-link) {
+      color: #fff;
+      &:hover, &:focus {
+        color: #fff;
+        transform: translateY(-1px);
+        box-shadow: 0 4px 12px rgba(224, 122, 95, 0.3);
+      }
+      &.is-disabled, &.is-disabled:hover { color: #fff; }
+    }
+
+    &.is-plain {
+      background: #FBF3ED;
+      border-color: #F1BBA8;
+      color: #C96B50;
+
+      &:hover, &:focus {
+        background: #F9EFE6;
+        border-color: #E07A5F;
+        color: #C96B50;
+      }
+    }
+  }
+
+  // ---- Info 按钮 ----
+  &--info {
+    &:not(.is-plain):not(.is-text):not(.is-link) {
+      color: #fff;
+      &:hover, &:focus {
+        color: #fff;
+        transform: translateY(-1px);
+        box-shadow: 0 4px 12px rgba(168, 218, 220, 0.3);
+      }
+      &.is-disabled, &.is-disabled:hover { color: #fff; }
+    }
+
+    &.is-plain {
+      background: #F8FAFC;
+      border-color: #CBD5E1;
+      color: #334155;
+
+      &:hover, &:focus {
+        background: #F1F5F9;
+        border-color: #A8DADC;
+        color: #334155;
+      }
+    }
+  }
+}
+
+// 表格现代化
+.el-table {
+  border-radius: var(--card-radius, 12px);
+  overflow: hidden;
+
+  &::before {
+    display: none;
+  }
+
+  th.el-table__cell {
+    font-weight: 600;
+    font-size: 13px;
+    color: var(--text-secondary, #64748B);
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+  }
+}
+
+// 对话框现代化
+.el-dialog {
+  border-radius: 16px !important;
+  overflow: hidden;
+
+  .el-dialog__header {
+    padding: 20px 24px 16px;
+    border-bottom: 1px solid var(--card-border, #E2E8F0);
+  }
+
+  .el-dialog__title {
+    font-family: 'Poppins', 'PingFang SC', sans-serif;
+    font-weight: 600;
+    font-size: 18px;
+    color: var(--text-primary, #0F172A);
+  }
+
+  .el-dialog__body {
+    padding: 20px 24px;
+  }
+}
+
+// Tag 标签现代化
+.el-tag {
+  border-radius: 8px;
+  font-weight: 500;
 }
 
 .el-upload {
@@ -52,6 +286,8 @@
   left: 0;
   position: relative;
   margin: 0 auto;
+  border-radius: 16px !important;
+  overflow: hidden;
 }
 
 // refine element ui upload

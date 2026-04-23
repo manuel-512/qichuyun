@@ -1,42 +1,46 @@
-// base color
-$blue: #324157;
-$light-blue: #333c46;
-$red: #C03639;
-$pink: #E65D6E;
-$green: #30B08F;
-$tiffany: #4AB7BD;
-$yellow: #FEC171;
-$panGreen: #30B08F;
+// ============================================
+// AutoMFG Design System - 年轻化·现代化·企业风
+// ============================================
 
-// 默认主题变量
-$menuText: #bfcbd9;
-$menuActiveText: #409eff;
-$menuBg: #304156;
-$menuHover: #263445;
+// base color - 优雅紫色系
+$blue: #2563EB;
+$light-blue: #3B82F6;
+$red: #E07A5F;
+$pink: #C084FC;
+$green: #10B981;
+$tiffany: #A8DADC;
+$yellow: #F4A261;
+$panGreen: #10B981;
+
+// 默认主题变量（优雅紫色侧边栏）
+$menuText: #6B5B7F;
+$menuActiveText: #8B5CF6;
+$menuBg: #FAF5FF;
+$menuHover: #F3E8FF;
 
 // 浅色主题theme-light
 $menuLightBg: #ffffff;
-$menuLightHover: #f0f1f5;
-$menuLightText: #303133;
-$menuLightActiveText: #409EFF;
+$menuLightHover: #FAF5FF;
+$menuLightText: #6B5B7F;
+$menuLightActiveText: #8B5CF6;
 
 // 基础变量
-$base-sidebar-width: 200px;
-$sideBarWidth: 200px;
+$base-sidebar-width: 240px;
+$sideBarWidth: 240px;
 
 // 菜单暗色变量
-$base-menu-color: #bfcbd9;
-$base-menu-color-active: #f4f4f5;
-$base-menu-background: #304156;
-$base-sub-menu-background: #1f2d3d;
-$base-sub-menu-hover: #001528;
+$base-menu-color: #6B5B7F;
+$base-menu-color-active: #8B5CF6;
+$base-menu-background: #FAF5FF;
+$base-sub-menu-background: #F3E8FF;
+$base-sub-menu-hover: #EDE0FF;
 
-// 组件变量
-$--color-primary: #409EFF;
-$--color-success: #67C23A;
-$--color-warning: #E6A23C;
-$--color-danger: #F56C6C;
-$--color-info: #909399;
+// 组件变量 - 优雅紫色系
+$--color-primary: #8B5CF6;
+$--color-success: #10B981;
+$--color-warning: #C4B5FD;
+$--color-danger: #A78BFA;
+$--color-info: #A8DADC;
 
 :export {
   menuText: $menuText;
@@ -48,7 +52,6 @@ $--color-info: #909399;
   menuLightText: $menuLightText;
   menuLightActiveText: $menuLightActiveText;
   sideBarWidth: $sideBarWidth;
-  // 导出基础颜色
   blue: $blue;
   lightBlue: $light-blue;
   red: $red;
@@ -57,7 +60,6 @@ $--color-info: #909399;
   tiffany: $tiffany;
   yellow: $yellow;
   panGreen: $panGreen;
-  // 导出组件颜色
   colorPrimary: $--color-primary;
   colorSuccess: $--color-success;
   colorWarning: $--color-warning;
@@ -67,67 +69,111 @@ $--color-info: #909399;
 
 // CSS变量定义
 :root {
+  /* 品牌色 - 优雅紫色系 */
+  --brand-primary: #8B5CF6;
+  --brand-primary-light: #A78BFA;
+  --brand-primary-lighter: #F3E8FF;
+  --brand-accent: #C084FC;
+  --brand-gradient: linear-gradient(135deg, #8B5CF6 0%, #A78BFA 50%, #C4B5FD 100%);
+  --brand-gradient-subtle: linear-gradient(135deg, #FAF5FF 0%, #FDFCFF 100%);
+
+  /* 玻璃态效果变量 */
+  --glass-bg: rgba(255, 255, 255, 0.7);
+  --glass-border: #ffffff;
+  --glass-shadow: 0 8px 30px rgba(0, 0, 0, 0.04);
+  --glass-blur: 24px;
+  --radius-lg: 32px;
+  --radius-md: 16px;
+
   /* 亮色模式变量 */
-  --sidebar-bg: #{$menuBg};
-  --sidebar-text: #{$menuText};
-  --menu-hover: #{$menuHover};
-  
-  --navbar-bg: #ffffff;
-  --navbar-text: #303133;
-  
+  --sidebar-bg: #FAF5FF;
+  --sidebar-text: #6B5B7F;
+  --menu-hover: #F3E8FF;
+
+  --navbar-bg: rgba(255, 255, 255, 0.95);
+  --navbar-text: #6B5B7F;
+  --navbar-blur: 12px;
+
+  /* 页面背景 - 淡紫色 */
+  --page-bg: #F8F5FF;
+  --card-bg: #ffffff;
+  --card-border: rgba(139, 92, 246, 0.12);
+  --card-shadow: 0 2px 8px rgba(139, 92, 246, 0.08), 0 1px 4px rgba(139, 92, 246, 0.04);
+  --card-shadow-hover: 0 8px 24px rgba(139, 92, 246, 0.12), 0 4px 12px rgba(139, 92, 246, 0.08);
+  --card-radius: 16px;
+
+  /* 文字色 - 柔和紫色调 */
+  --text-primary: #3F3551;
+  --text-regular: #5B4F6B;
+  --text-secondary: #6B5B7F;
+  --text-placeholder: #A593B5;
+
   /* splitpanes default-theme 变量 */
   --splitpanes-default-bg: #ffffff;
-
 }
 
 // 暗黑模式变量
 html.dark {
   /* 默认通用 */
-  --el-bg-color: #141414;
-  --el-bg-color-overlay: #1d1e1f;
-  --el-text-color-primary: #ffffff;
-  --el-text-color-regular: #d0d0d0;
-  --el-border-color: #434343;
-  --el-border-color-light: #434343;
-  
+  --el-bg-color: #0F172A;
+  --el-bg-color-overlay: #1E293B;
+  --el-text-color-primary: #F1F5F9;
+  --el-text-color-regular: #CBD5E1;
+  --el-border-color: #334155;
+  --el-border-color-light: #334155;
+
   /* primary */
-  --primary-bg: #18212b;
+  --primary-bg: #1E293B;
+
+  /* 品牌色暗黑适配 */
+  --brand-gradient: linear-gradient(135deg, #3B82F6 0%, #60A5FA 50%, #22D3EE 100%);
+  --brand-gradient-subtle: linear-gradient(135deg, #1E293B 0%, #0F172A 100%);
+  --page-bg: #0F172A;
+  --card-bg: #1E293B;
+  --card-border: rgba(51, 65, 85, 0.6);
+  --card-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+  --card-shadow-hover: 0 10px 25px rgba(0, 0, 0, 0.3);
+  --text-primary: #F1F5F9;
+  --text-regular: #CBD5E1;
+  --text-secondary: #94A3B8;
+  --text-placeholder: #64748B;
 
   /* 侧边栏 */
-  --sidebar-bg: #141414;
-  --sidebar-text: #ffffff;
-  --menu-hover: #2d2d2d;
+  --sidebar-bg: #020617;
+  --sidebar-text: #CBD5E1;
+  --menu-hover: #1E293B;
   --menu-active-text: #{$menuActiveText};
 
   /* 顶部导航栏 */
-  --navbar-bg: #141414;
-  --navbar-text: #ffffff;
-  --navbar-hover: #141414;
+  --navbar-bg: rgba(15, 23, 42, 0.9);
+  --navbar-text: #F1F5F9;
+  --navbar-hover: #1E293B;
+  --navbar-blur: 12px;
 
   /* 标签栏 */
-  --tags-bg: #141414;
-  --tags-item-bg: #1d1e1f;
-  --tags-item-border: #303030;
-  --tags-item-text: #d0d0d0;
-  --tags-item-hover: #2d2d2d;
-  --tags-close-hover: #64666a;
+  --tags-bg: #0F172A;
+  --tags-item-bg: #1E293B;
+  --tags-item-border: #334155;
+  --tags-item-text: #CBD5E1;
+  --tags-item-hover: #334155;
+  --tags-close-hover: #475569;
 
   /* splitpanes 组件暗黑模式变量 */
-  --splitpanes-bg: #141414;
-  --splitpanes-border: #303030;
-  --splitpanes-splitter-bg: #1d1e1f;
-  --splitpanes-splitter-hover-bg: #2d2d2d;
+  --splitpanes-bg: #0F172A;
+  --splitpanes-border: #334155;
+  --splitpanes-splitter-bg: #1E293B;
+  --splitpanes-splitter-hover-bg: #334155;
 
   /* blockquote 暗黑模式变量 */
-  --blockquote-bg: #1d1e1f;
-  --blockquote-border: #303030;
-  --blockquote-text: #d0d0d0;
-  
+  --blockquote-bg: #1E293B;
+  --blockquote-border: #334155;
+  --blockquote-text: #CBD5E1;
+
   /* Cron 时间表达式 模式变量 */
-  --cron-border: #303030;
+  --cron-border: #334155;
 
   /* splitpanes default-theme 暗黑模式变量 */
-  --splitpanes-default-bg: #141414;
+  --splitpanes-default-bg: #0F172A;
 
   /* 侧边栏菜单覆盖 */
   .sidebar-container {

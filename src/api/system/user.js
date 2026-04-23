@@ -105,7 +105,6 @@ export function uploadAvatar(data) {
   return request({
     url: '/system/user/profile/avatar',
     method: 'post',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     data: data
   })
 }
@@ -131,6 +130,14 @@ export function updateAuthRole(data) {
 export function deptTreeSelect() {
   return request({
     url: '/system/user/deptTree',
+    method: 'get'
+  })
+}
+
+// 查询角色列表（用于信息完善页面）
+export function roleListSelect() {
+  return request({
+    url: '/system/user/roleList',
     method: 'get'
   })
 }

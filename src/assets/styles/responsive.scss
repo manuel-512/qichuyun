@@ -1,0 +1,380 @@
+// ============================================
+// AutoMFG 全局响应式基础层
+// 断点: mobile ≤768px | tablet 769-1024px | desktop ≥1025px
+// ============================================
+
+// ---- 断点变量 ----
+$bp-mobile: 768px;
+$bp-tablet: 1024px;
+
+// ---- 断点 Mixin ----
+@mixin mobile {
+  @media (max-width: #{$bp-mobile}) { @content; }
+}
+
+@mixin tablet {
+  @media (min-width: #{$bp-mobile + 1}) and (max-width: #{$bp-tablet}) { @content; }
+}
+
+@mixin tablet-and-below {
+  @media (max-width: #{$bp-tablet}) { @content; }
+}
+
+@mixin desktop {
+  @media (min-width: #{$bp-tablet + 1}) { @content; }
+}
+
+// ============================================
+// 1. 页面容器适配
+// ============================================
+.app-container {
+  @include tablet {
+    padding: 16px;
+  }
+  @include mobile {
+    padding: 12px;
+  }
+}
+
+// ============================================
+// 2. 搜索表单区域适配
+// ============================================
+.app-container > .el-form--inline {
+  @include tablet-and-below {
+    padding: 14px 14px 4px;
+
+    .el-form-item {
+      margin-right: 8px;
+      margin-bottom: 10px;
+
+      .el-input,
+      .el-cascader,
+      .el-select,
+      .el-autocomplete,
+      .el-date-editor {
+        width: 100% !important;
+      }
+    }
+  }
+
+  @include mobile {
+    padding: 12px 12px 4px;
+
+    .el-form-item {
+      width: 100%;
+      margin-right: 0;
+
+      .el-form-item__content {
+        width: 100%;
+      }
+    }
+  }
+}
+
+// ============================================
+// 3. 工具栏按钮行适配
+// ============================================
+.app-container > .mb8 {
+  @include tablet-and-below {
+    padding: 12px 14px;
+    gap: 6px;
+  }
+
+  @include mobile {
+    padding: 10px 12px;
+
+    .el-button {
+      padding: 8px 12px;
+      font-size: 12px;
+
+      .el-icon { margin-right: 2px; }
+
+      // 移动端隐藏次要按钮文字，只保留图标
+      &:not(.el-button--primary):not(.el-button--danger) {
+        span:not(.el-icon) { display: none; }
+        padding: 8px 10px;
+      }
+    }
+
+    .top-right-btn {
+      margin-left: 0;
+      width: 100%;
+      display: flex;
+      justify-content: flex-end;
+      margin-top: 4px;
+    }
+  }
+}
+
+// ============================================
+// 4. 表格适配
+// ============================================
+.app-container > .el-table {
+  @include tablet-and-below {
+    border-radius: 10px;
+  }
+}
+
+// 表格横向滚动容器
+.el-table {
+  @include mobile {
+    // 确保表格可横向滚动
+    .el-table__body-wrapper {
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    // 缩小单元格内边距
+    th.el-table__cell,
+    td.el-table__cell {
+      padding: 8px 0;
+      font-size: 12px;
+    }
+
+    // 操作列按钮紧凑化
+    .fixed-width .el-button {
+      padding: 4px 8px;
+      font-size: 12px;
+    }
+  }
+}
+
+// ============================================
+// 5. 分页器适配
+// ============================================
+.pagination-container {
+  @include tablet {
+    padding: 12px 14px;
+  }
+
+  @include mobile {
+    padding: 10px 12px;
+    border-radius: 0 0 10px 10px;
+    justify-content: center;
+
+    .el-pagination {
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 4px;
+
+      .el-pagination__total {
+        font-size: 12px;
+      }
+
+      .btn-prev, .btn-next {
+        min-width: 28px;
+        height: 28px;
+      }
+
+      .el-pager li {
+        min-width: 28px;
+        height: 28px;
+        line-height: 28px;
+        font-size: 12px;
+      }
+    }
+  }
+}
+
+// ============================================
+// 6. 弹窗适配
+// ============================================
+.el-dialog {
+  @include mobile {
+    --el-dialog-width: 92% !important;
+    width: 92% !important;
+    margin-top: 4vh !important;
+
+    .el-dialog__header { padding: 14px 16px 10px; }
+    .el-dialog__body { padding: 10px 16px !important; }
+    .el-dialog__footer { padding: 10px 16px 14px; }
+
+    .el-form-item {
+      margin-bottom: 14px;
+      .el-form-item__label { font-size: 13px; padding-bottom: 4px; }
+    }
+
+    .el-input, .el-select, .el-cascader, .el-date-editor {
+      width: 100% !important;
+    }
+
+    .el-table { font-size: 12px; }
+  }
+
+  @include tablet {
+    --el-dialog-width: 80% !important;
+    width: 80% !important;
+  }
+}
+
+// ============================================
+// 7. el-row / el-col 栅格适配
+// ============================================
+.el-row {
+  @include mobile {
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+
+    // 移动端所有列撑满
+    > .el-col {
+      padding-left: 0 !important;
+      padding-right: 0 !important;
+      max-width: 100% !important;
+      flex: 0 0 100% !important;
+      margin-bottom: 10px;
+    }
+  }
+
+  @include tablet {
+    // 平板端：小列合并为半宽
+    > .el-col[class*="el-col-4"],
+    > .el-col[class*="el-col-5"],
+    > .el-col[class*="el-col-6"] {
+      max-width: 50% !important;
+      flex: 0 0 50% !important;
+    }
+  }
+}
+
+// ============================================
+// 8. el-card 适配
+// ============================================
+.el-card {
+  @include mobile {
+    border-radius: 10px !important;
+
+    .el-card__header {
+      padding: 12px 14px 10px !important;
+    }
+    .el-card__body {
+      padding: 12px 14px !important;
+    }
+  }
+}
+
+// ============================================
+// 9. splitpanes 分割面板适配
+// ============================================
+.splitpanes {
+  @include mobile {
+    flex-direction: column !important;
+
+    .splitpanes__pane {
+      width: 100% !important;
+      max-width: 100% !important;
+    }
+
+    .splitpanes__splitter {
+      height: 6px !important;
+      width: 100% !important;
+      cursor: row-resize !important;
+    }
+  }
+}
+
+// ============================================
+// 10. 触屏友好 - 最小点击区域
+// ============================================
+@include mobile {
+  .el-button {
+    min-height: 36px;
+  }
+
+  .el-checkbox, .el-radio {
+    min-height: 36px;
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .el-switch {
+    min-height: 28px;
+  }
+
+  // 表格操作按钮间距
+  .el-table .el-button + .el-button {
+    margin-left: 4px;
+  }
+}
+
+// ============================================
+// 11. 移动端紧凑模式（视觉更小）
+// ============================================
+@include mobile {
+  :root {
+    --el-font-size-base: 12px;
+    --el-font-size-small: 11px;
+    --el-font-size-extra-small: 10px;
+    --el-component-size: 30px;
+    --el-border-radius-base: 10px;
+    --el-border-radius-small: 6px;
+  }
+
+  .app-container {
+    padding: 8px;
+  }
+
+  .app-container > .el-form--inline {
+    padding: 8px 8px 2px;
+
+    .el-form-item {
+      margin-bottom: 8px;
+    }
+  }
+
+  .app-container > .mb8 {
+    padding: 8px;
+
+    .el-button {
+      padding: 6px 10px;
+    }
+  }
+
+  .el-table {
+    th.el-table__cell,
+    td.el-table__cell {
+      padding: 6px 0;
+      font-size: 11px;
+    }
+  }
+
+  .pagination-container {
+    padding: 8px;
+  }
+
+  .el-button {
+    min-height: 32px;
+  }
+
+  .el-checkbox,
+  .el-radio {
+    min-height: 32px;
+  }
+
+  .el-switch {
+    min-height: 24px;
+  }
+}
+
+// ============================================
+// 12. 响应式工具类
+// ============================================
+.hide-on-mobile {
+  @include mobile { display: none !important; }
+}
+
+.hide-on-tablet {
+  @include tablet { display: none !important; }
+}
+
+.hide-on-desktop {
+  @include desktop { display: none !important; }
+}
+
+.show-on-mobile {
+  display: none !important;
+  @include mobile { display: block !important; }
+}
+
+.full-width-mobile {
+  @include mobile { width: 100% !important; }
+}

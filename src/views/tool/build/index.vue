@@ -314,7 +314,7 @@ onUnmounted(() => {
 </script>
 
 <style lang='scss'>
-$lighterBlue: #409EFF;
+$lighterBlue: #2563EB;
 
 .container {
   position: relative;
@@ -341,7 +341,7 @@ $lighterBlue: #409EFF;
         left: 12px;
         top: 6px;
         line-height: 30px;
-        color: #00afff;
+        color: #2563EB;
         font-weight: 600;
         font-size: 17px;
         white-space: nowrap;
@@ -411,11 +411,11 @@ $lighterBlue: #409EFF;
                 }
 
                 &:hover {
-                  border: 1px dashed #787be8;
-                  color: #787be8;
+                  border: 1px dashed #3B82F6;
+                  color: #3B82F6;
 
                   .svg-icon {
-                    color: #787be8;
+                    color: #3B82F6;
                   }
                 }
               }
@@ -494,7 +494,7 @@ $lighterBlue: #409EFF;
                 right: 0;
                 top: 0;
                 height: 3px;
-                background: rgb(89, 89, 223);
+                background: #2563EB;
                 z-index: 2;
               }
             }
@@ -648,13 +648,54 @@ $lighterBlue: #409EFF;
             right: 0;
             text-align: center;
             font-size: 18px;
-            color: #ccb1ea;
+            color: #94A3B8;
             letter-spacing: 4px;
           }
 
         }
       }
     }
+  }
+}
+
+@media (max-width: 768px) {
+  .container {
+    height: auto;
+    min-height: calc(100vh - 50px - 40px);
+    overflow: auto;
+
+    .left-board {
+      position: relative;
+      width: 100%;
+      height: auto;
+
+      .left-scrollbar .el-scrollbar__wrap .components-list .components-draggable .components-item {
+        width: 48%;
+      }
+    }
+
+    .center-board {
+      margin: 0;
+      height: auto;
+      min-height: 300px;
+
+      .center-scrollbar {
+        height: auto;
+        min-height: 300px;
+
+        .center-board-row > .el-form {
+          height: auto;
+          min-height: 260px;
+        }
+      }
+    }
+  }
+}
+
+@media (min-width: 769px) and (max-width: 1024px) {
+  .container {
+    .left-board { width: 220px; }
+    .center-board { margin: 0 300px 0 220px; }
   }
 }
 </style>

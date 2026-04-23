@@ -1,0 +1,7 @@
+/* App-level styles loaded after login to reduce initial CSS */
+@use './element-ui.scss';
+@use './sidebar.scss';
+@use './navbar.scss';
+@use './btn.scss';
+@use './ruoyi.scss';
+@use './responsive.scss';

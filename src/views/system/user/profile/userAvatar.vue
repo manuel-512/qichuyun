@@ -63,9 +63,21 @@ import "vue-cropper/dist/index.css"
 import { VueCropper } from "vue-cropper"
 import { uploadAvatar } from "@/api/system/user"
 import useUserStore from "@/store/modules/user"
+import { isHttp, isEmpty } from "@/utils/validate"
 
 const userStore = useUserStore()
 const { proxy } = getCurrentInstance()
+
+function normalizeAvatarUrl(avatar) {
+  if (isEmpty(avatar)) {
+    return avatar
+  }
+  if (isHttp(avatar) || avatar.startsWith("data:")) {
+    return avatar
+  }
+  const normalizedAvatar = avatar.startsWith("/") ? avatar : `/${avatar}`
+  return `${import.meta.env.VITE_APP_BASE_API}${normalizedAvatar}`
+}
 
 const open = ref(false)
 const visible = ref(false)
@@ -133,7 +145,7 @@ function uploadImg() {
     formData.append("avatarfile", data, options.filename)
     uploadAvatar(formData).then(response => {
       open.value = false
-      options.img = import.meta.env.VITE_APP_BASE_API + response.imgUrl
+      options.img = normalizeAvatarUrl(response.imgUrl)
       userStore.avatar = options.img
       proxy.$modal.msgSuccess("修改成功")
       visible.value = false
@@ -158,6 +170,7 @@ function closeDialog() {
   position: relative;
   display: inline-block;
   height: 120px;
+  cursor: pointer;
 }
 
 .user-info-head:hover:after {
@@ -167,14 +180,15 @@ function closeDialog() {
   right: 0;
   top: 0;
   bottom: 0;
-  color: #eee;
-  background: rgba(0, 0, 0, 0.5);
-  font-size: 24px;
-  font-style: normal;
+  color: #fff;
+  background: rgba(15, 23, 42, 0.5);
+  font-size: 28px;
+  font-weight: 300;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   cursor: pointer;
   line-height: 110px;
   border-radius: 50%;
+  transition: background 0.25s ease;
 }
 </style>

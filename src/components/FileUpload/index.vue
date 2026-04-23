@@ -232,13 +232,13 @@ onMounted(() => {
 <style scoped lang="scss">
 .file-upload-darg {
   opacity: 0.5;
-  background: #c8ebfb;
+  background: rgba(37, 99, 235, 0.08);
 }
 .upload-file-uploader {
   margin-bottom: 5px;
 }
 .upload-file-list .el-upload-list__item {
-  border: 1px solid #e4e7ed;
+  border: 1px solid var(--card-border, rgba(226, 232, 240, 0.6));
   line-height: 2;
   margin-bottom: 10px;
   position: relative;

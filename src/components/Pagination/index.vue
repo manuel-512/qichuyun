@@ -97,7 +97,7 @@ function handleCurrentChange(val) {
 
 <style scoped>
 .pagination-container {
-  background: #fff;
+  background: var(--card-bg, #fff);
 }
 .pagination-container.hidden {
   display: none;

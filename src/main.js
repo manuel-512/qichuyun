@@ -1,11 +1,10 @@
-import { createApp } from 'vue'
+import { createApp, defineAsyncComponent } from 'vue'
 
-import Cookies from 'js-cookie'
-
-import ElementPlus from 'element-plus'
-import 'element-plus/dist/index.css'
 import 'element-plus/theme-chalk/dark/css-vars.css'
-import locale from 'element-plus/es/locale/lang/zh-cn'
+import 'element-plus/theme-chalk/el-message.css'
+import 'element-plus/theme-chalk/el-message-box.css'
+import 'element-plus/theme-chalk/el-notification.css'
+import 'element-plus/theme-chalk/el-loading.css'
 
 import '@/assets/styles/index.scss' // global css
 
@@ -29,21 +28,6 @@ import { useDict } from '@/utils/dict'
 import { getConfigKey } from "@/api/system/config"
 import { parseTime, resetForm, addDateRange, handleTree, selectDictLabel, selectDictLabels } from '@/utils/ruoyi'
 
-// 分页组件
-import Pagination from '@/components/Pagination'
-// 自定义表格工具组件
-import RightToolbar from '@/components/RightToolbar'
-// 富文本组件
-import Editor from "@/components/Editor"
-// 文件上传组件
-import FileUpload from "@/components/FileUpload"
-// 图片上传组件
-import ImageUpload from "@/components/ImageUpload"
-// 图片预览组件
-import ImagePreview from "@/components/ImagePreview"
-// 字典标签组件
-import DictTag from '@/components/DictTag'
-
 const app = createApp(App)
 
 // 全局方法挂载
@@ -58,13 +42,13 @@ app.config.globalProperties.selectDictLabel = selectDictLabel
 app.config.globalProperties.selectDictLabels = selectDictLabels
 
 // 全局组件挂载
-app.component('DictTag', DictTag)
-app.component('Pagination', Pagination)
-app.component('FileUpload', FileUpload)
-app.component('ImageUpload', ImageUpload)
-app.component('ImagePreview', ImagePreview)
-app.component('RightToolbar', RightToolbar)
-app.component('Editor', Editor)
+app.component('DictTag', defineAsyncComponent(() => import('@/components/DictTag')))
+app.component('Pagination', defineAsyncComponent(() => import('@/components/Pagination')))
+app.component('FileUpload', defineAsyncComponent(() => import('@/components/FileUpload')))
+app.component('ImageUpload', defineAsyncComponent(() => import('@/components/ImageUpload')))
+app.component('ImagePreview', defineAsyncComponent(() => import('@/components/ImagePreview')))
+app.component('RightToolbar', defineAsyncComponent(() => import('@/components/RightToolbar')))
+app.component('Editor', defineAsyncComponent(() => import('@/components/Editor')))
 
 app.use(router)
 app.use(store)
@@ -74,11 +58,50 @@ app.component('svg-icon', SvgIcon)
 
 directive(app)
 
-// 使用element-plus 并且设置全局的大小
-app.use(ElementPlus, {
-  locale: locale,
-  // 支持 large、default、small
-  size: Cookies.get('size') || 'default'
-})
-
 app.mount('#app')
+
+
+// 移除加载动画，避免固定延时拖慢首屏感知速度
+const LOADER_MIN_VISIBLE_MS = 350
+const LOADER_MAX_VISIBLE_MS = 1800
+const LOADER_REMOVE_TIMEOUT = 900
+const loaderStart = (typeof performance !== 'undefined' && performance.now)
+  ? performance.now()
+  : Date.now()
+let hideScheduled = false
+const hideLoader = () => {
+  const loader = document.getElementById('loader-wrapper')
+  if (!loader || loader.classList.contains('loaded')) {
+    return
+  }
+  loader.classList.add('loaded')
+  const remove = () => {
+    if (loader && loader.parentNode) {
+      loader.remove()
+    }
+  }
+  loader.addEventListener('transitionend', remove, { once: true })
+  setTimeout(remove, LOADER_REMOVE_TIMEOUT)
+}
+
+const scheduleHide = () => {
+  if (hideScheduled) {
+    return
+  }
+  hideScheduled = true
+  const now = (typeof performance !== 'undefined' && performance.now)
+    ? performance.now()
+    : Date.now()
+  const delay = Math.max(0, LOADER_MIN_VISIBLE_MS - (now - loaderStart))
+  setTimeout(() => {
+    requestAnimationFrame(hideLoader)
+  }, delay)
+}
+
+if (document.readyState === 'complete') {
+  scheduleHide()
+} else {
+  window.addEventListener('load', scheduleHide, { once: true })
+}
+
+setTimeout(scheduleHide, LOADER_MAX_VISIBLE_MS)

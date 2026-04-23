@@ -291,9 +291,9 @@ function handleScroll() {
       }
 
       &.active {
-        background-color: #42b983;
+        background-color: #2563EB;
         color: #fff;
-        border-color: #42b983;
+        border-color: #2563EB;
 
         &::before {
           content: '';
@@ -334,6 +334,35 @@ function handleScroll() {
 
       &:hover {
         background: var(--tags-item-hover, #eee);
+      }
+    }
+  }
+}
+
+// ---- 响应式适配 ----
+@media (max-width: 768px) {
+  .tags-view-container {
+    height: 28px;
+
+    .tags-view-wrapper .tags-view-item {
+      height: 22px;
+      line-height: 22px;
+      padding: 0 6px;
+      font-size: 11px;
+      margin-left: 3px;
+      margin-top: 4px;
+      max-width: 100px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+
+      &:first-of-type { margin-left: 8px; }
+      &:last-of-type { margin-right: 8px; }
+
+      &.active::before {
+        width: 6px;
+        height: 6px;
+        margin-right: 3px;
       }
     }
   }

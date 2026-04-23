@@ -175,7 +175,7 @@ function toggleCheckAll() {
 .check-line {
   width: 90%;
   height: 1px;
-  background-color: #ccc;
+  background-color: var(--card-border, rgba(226, 232, 240, 0.6));
   margin: 3px auto;
 }
 </style>

@@ -12,13 +12,15 @@
       <template v-if="appStore.device !== 'mobile'">
         <header-search id="header-search" class="right-menu-item" />
 
-        <el-tooltip content="源码地址" effect="dark" placement="bottom">
+        <todo-notification class="right-menu-item hover-effect" />
+
+        <!-- <el-tooltip content="源码地址" effect="dark" placement="bottom">
           <ruo-yi-git id="ruoyi-git" class="right-menu-item hover-effect" />
         </el-tooltip>
 
         <el-tooltip content="文档地址" effect="dark" placement="bottom">
           <ruo-yi-doc id="ruoyi-doc" class="right-menu-item hover-effect" />
-        </el-tooltip>
+        </el-tooltip> -->
 
         <screenfull id="screenfull" class="right-menu-item hover-effect" />
 
@@ -37,7 +39,7 @@
       <el-dropdown @command="handleCommand" class="avatar-container right-menu-item hover-effect" trigger="hover">
         <div class="avatar-wrapper">
           <img :src="userStore.avatar" class="user-avatar" />
-          <span class="user-nickname"> {{ userStore.nickName }} </span>
+          <span class="user-nickname"> {{ userStore.realName || userStore.nickName }} </span>
         </div>
         <template #dropdown>
           <el-dropdown-menu>
@@ -59,7 +61,6 @@
 
 <script setup>
 import { ElMessageBox } from 'element-plus'
-import Breadcrumb from '@/components/Breadcrumb'
 import TopNav from '@/components/TopNav'
 import TopBar from './TopBar'
 import Logo from './Sidebar/Logo'
@@ -67,6 +68,7 @@ import Hamburger from '@/components/Hamburger'
 import Screenfull from '@/components/Screenfull'
 import SizeSelect from '@/components/SizeSelect'
 import HeaderSearch from '@/components/HeaderSearch'
+import TodoNotification from '@/components/TodoNotification/index.vue'
 import RuoYiGit from '@/components/RuoYi/Git'
 import RuoYiDoc from '@/components/RuoYi/Doc'
 import useAppStore from '@/store/modules/app'
@@ -76,6 +78,7 @@ import useSettingsStore from '@/store/modules/settings'
 const appStore = useAppStore()
 const userStore = useUserStore()
 const settingsStore = useSettingsStore()
+const router = useRouter()
 
 function toggleSideBar() {
   appStore.toggleSideBar()
@@ -160,29 +163,34 @@ async function toggleTheme(event) {
 }
 
 .navbar {
-  height: 50px;
+  height: 56px;
   overflow: hidden;
   position: relative;
-  background: var(--navbar-bg);
-  box-shadow: 0 1px 4px rgba(0, 21, 41, 0.08);
+  background: var(--navbar-bg, rgba(255, 255, 255, 0.85));
+  backdrop-filter: blur(var(--navbar-blur, 12px));
+  -webkit-backdrop-filter: blur(var(--navbar-blur, 12px));
+  border-bottom: 1px solid var(--card-border, rgba(226, 232, 240, 0.6));
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
   display: flex;
   align-items: center;
-  // padding: 0 8px;
   box-sizing: border-box;
+  transition: background 0.3s ease;
 
   .hamburger-container {
     line-height: 46px;
     height: 100%;
     cursor: pointer;
-    transition: background 0.3s;
+    transition: all 0.25s ease;
     -webkit-tap-highlight-color: transparent;
     display: flex;
     align-items: center;
     flex-shrink: 0;
     margin-right: 8px;
+    border-radius: 8px;
+    margin-left: 4px;
 
     &:hover {
-      background: rgba(0, 0, 0, 0.025);
+      background: rgba(37, 99, 235, 0.06);
     }
   }
 
@@ -211,7 +219,6 @@ async function toggleTheme(event) {
 
   .right-menu {
     height: 100%;
-    line-height: 50px;
     display: flex;
     align-items: center;
     margin-left: auto;
@@ -221,19 +228,22 @@ async function toggleTheme(event) {
     }
 
     .right-menu-item {
-      display: inline-block;
+      display: flex;
+      align-items: center;
+      justify-content: center;
       padding: 0 8px;
-      height: 100%;
+      height: 40px;
       font-size: 18px;
-      color: #5a5e66;
-      vertical-align: text-bottom;
+      color: var(--text-secondary, #64748B);
 
       &.hover-effect {
         cursor: pointer;
-        transition: background 0.3s;
+        transition: all 0.25s ease;
+        border-radius: 8px;
 
         &:hover {
-          background: rgba(0, 0, 0, 0.025);
+          background: rgba(37, 99, 235, 0.06);
+          color: var(--brand-primary, #2563EB);
         }
       }
 
@@ -243,7 +253,7 @@ async function toggleTheme(event) {
 
         svg {
           transition: transform 0.3s;
-          
+
           &:hover {
             transform: scale(1.15);
           }
@@ -252,38 +262,83 @@ async function toggleTheme(event) {
     }
 
     .avatar-container {
+      display: flex;
+      align-items: center;
       margin-right: 0px;
       padding-right: 0px;
 
       .avatar-wrapper {
-        margin-top: 10px;
-        right: 8px;
-        position: relative;
+        display: flex;
+        align-items: center;
+        gap: 8px;
 
         .user-avatar {
           cursor: pointer;
           width: 30px;
           height: 30px;
-          margin-right: 8px;
           border-radius: 50%;
         }
 
         .user-nickname{
-          position: relative;
-          left: 0px;
-          bottom: 10px;
           font-size: 14px;
           font-weight: bold;
         }
 
         i {
           cursor: pointer;
-          position: absolute;
-          right: -20px;
-          top: 25px;
           font-size: 12px;
         }
       }
+    }
+  }
+}
+
+// ---- 响应式适配 ----
+@media (max-width: 768px) {
+  .navbar {
+    height: 50px;
+
+    .hamburger-container {
+      margin-left: 0;
+      margin-right: 4px;
+    }
+
+    .breadcrumb-container {
+      display: none;
+    }
+
+    .right-menu {
+      .right-menu-item {
+        padding: 0 5px;
+        font-size: 16px;
+      }
+
+      .avatar-container .avatar-wrapper {
+        .user-nickname {
+          display: none;
+        }
+        .user-avatar {
+          width: 28px;
+          height: 28px;
+          margin-right: 0;
+        }
+      }
+    }
+  }
+}
+
+@media (min-width: 769px) and (max-width: 1024px) {
+  .navbar {
+    .right-menu .right-menu-item {
+      padding: 0 6px;
+    }
+
+    .avatar-container .avatar-wrapper .user-nickname {
+      max-width: 60px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      display: inline-block;
     }
   }
 }

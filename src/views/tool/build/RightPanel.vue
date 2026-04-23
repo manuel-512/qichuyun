@@ -815,7 +815,7 @@ function tagChange(tagIcon) {
     width: 16px;
     height: 16px;
     line-height: 16px;
-    background: rgba(0, 0, 0, .2);
+    background: rgba(15, 23, 42, .3);
     border-radius: 50%;
     color: #fff;
     z-index: 1;
@@ -831,7 +831,7 @@ function tagChange(tagIcon) {
 
   & .close-btn {
     cursor: pointer;
-    color: #f56c6c;
+    color: #EF4444;
   }
 
   & .el-input+.el-input {
@@ -844,7 +844,7 @@ function tagChange(tagIcon) {
 }
 
 .select-item.sortable-chosen {
-  border: 1px dashed #409eff;
+  border: 1px dashed #2563EB;
 }
 
 .select-line-icon {
@@ -878,7 +878,7 @@ function tagChange(tagIcon) {
   top: 0;
   left: 0;
   cursor: pointer;
-  background: #409eff;
+  background: #2563EB;
   z-index: 1;
   border-radius: 0 0 6px 0;
   justify-content: center;
@@ -892,7 +892,7 @@ function tagChange(tagIcon) {
 }
 
 .node-icon {
-  color: #bebfc3;
+  color: #94A3B8;
 }
 
 .custom-tree-node {
@@ -902,5 +902,27 @@ function tagChange(tagIcon) {
   justify-content: space-between;
   font-size: 14px;
   padding-right: 8px;
+}
+
+@media (max-width: 768px) {
+  .right-board {
+    width: 100%;
+    position: relative;
+  }
+  .right-board .field-box {
+    height: auto;
+    max-height: 60vh;
+  }
+  .right-board .el-scrollbar :deep(.el-scrollbar__view) {
+    padding: 16px 12px;
+  }
+  .time-range .el-date-editor { width: 100%; }
+}
+
+@media (min-width: 769px) and (max-width: 1024px) {
+  .right-board { width: 300px; }
+  .right-board .el-scrollbar :deep(.el-scrollbar__view) {
+    padding: 20px 16px;
+  }
 }
 </style>

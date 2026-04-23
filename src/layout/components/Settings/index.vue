@@ -121,7 +121,7 @@ const navType = ref(settingsStore.navType)
 const theme = ref(settingsStore.theme)
 const sideTheme = ref(settingsStore.sideTheme)
 const storeSettings = computed(() => settingsStore)
-const predefineColors = ref(["#409EFF", "#ff4500", "#ff8c00", "#ffd700", "#90ee90", "#00ced1", "#1e90ff", "#c71585"])
+const predefineColors = ref(["#2563EB", "#ff4500", "#ff8c00", "#ffd700", "#10B981", "#06B6D4", "#1e90ff", "#c71585"])
 
 /** 是否需要dynamicTitle */
 function dynamicTitleChange() {
@@ -232,7 +232,7 @@ defineExpose({
       height: 100%;
       padding-top: 15px;
       padding-left: 24px;
-      color: #1890ff;
+      color: #2563EB;
       font-weight: 700;
       font-size: 14px;
     }
@@ -269,7 +269,7 @@ defineExpose({
     width: 56px;
     height: 48px;
     border-radius: 4px;
-    background: #f0f2f5;
+    background: #F1F5F9;
     border: 2px solid transparent;
   }
 
@@ -281,7 +281,7 @@ defineExpose({
     }
     b:last-child {
       width: 30%;
-      background: #1b2a47;
+      background: #0F172A;
       position: absolute;
       height: 100%;
       top: 0;
@@ -293,11 +293,11 @@ defineExpose({
       border-radius: 4px 4px 0 0;
       display: block;
       height: 30%;
-      background: #1b2a47;
+      background: #0F172A;
     }
     b:last-child {
       width: 30%;
-      background: #1b2a47;
+      background: #0F172A;
       position: absolute;
       height: 70%;
       border-radius: 0 0 0 4px;
@@ -307,7 +307,7 @@ defineExpose({
     b:first-child {
       display: block;
       height: 30%;
-      background: #1b2a47;
+      background: #0F172A;
       border-radius: 4px 4px 0 0;
     }
   }

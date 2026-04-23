@@ -54,10 +54,10 @@
 }
 
 .h1, .h2, .h3, .h4, .h5, .h6, h1, h2, h3, h4, h5, h6 {
-  font-family: inherit;
-  font-weight: 500;
-  line-height: 1.1;
-  color: inherit;
+  font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--text-primary, #4A3A4A);
 }
 
 .el-form--inline {
@@ -69,7 +69,8 @@
 }
 
 .el-form .el-form-item__label {
-  font-weight: 700;
+  font-weight: 500;
+  color: var(--text-regular, #6B5B6B);
 }
 .el-dialog:not(.is-fullscreen) {
   margin-top: 6vh !important;
@@ -86,10 +87,12 @@
   .el-table__header-wrapper, .el-table__fixed-header-wrapper {
     th {
       word-break: break-word;
-      background-color: #f8f8f9 !important;
-      color: #515a6e;
-      height: 40px !important;
+      background-color: var(--page-bg, #FFFBFC) !important;
+      color: var(--text-secondary, #8B7B8B);
+      height: 44px !important;
       font-size: 13px;
+      font-weight: 500;
+      letter-spacing: 0.02em;
     }
   }
   .el-table__body-wrapper {
@@ -112,8 +115,13 @@
 .pagination-container {
   display: flex;
   justify-content: flex-end;
-  margin-top: 20px;
-  background-color: transparent !important;
+  margin-top: -1px;
+  background: var(--card-bg, #fff);
+  border-radius: 0 0 14px 14px;
+  padding: 14px 20px;
+  border: 1px solid var(--card-border, rgba(226, 232, 240, 0.6));
+  border-top: none;
+  box-shadow: var(--card-shadow, 0 1px 3px rgba(0,0,0,0.04));
 }
 
 /* 弹窗中的分页器 */
@@ -144,9 +152,9 @@
 /* tree border */
 .tree-border {
   margin-top: 5px;
-  border: 1px solid var(--el-border-color-light, #e5e6e7);
+  border: 1px solid var(--card-border, rgba(226, 232, 240, 0.6));
   background: var(--el-bg-color, #FFFFFF) none;
-  border-radius:4px;
+  border-radius: 12px;
   width: 100%;
 }
 
@@ -169,7 +177,7 @@
 /** 表格更多操作下拉样式 */
 .el-table .el-dropdown-link {
   cursor: pointer;
-  color: #409EFF;
+  color: #2563EB;
   margin-left: 10px;
 }
 
@@ -195,11 +203,12 @@
 }
 
 .list-group-item {
-  border-bottom: 1px solid #e7eaec;
-  border-top: 1px solid #e7eaec;
+  border-bottom: 1px solid var(--card-border, rgba(226, 232, 240, 0.6));
+  border-top: 1px solid var(--card-border, rgba(226, 232, 240, 0.6));
   margin-bottom: -1px;
   padding: 11px 0px;
   font-size: 13px;
+  color: var(--text-regular, #334155);
 }
 
 .pull-right {
@@ -207,12 +216,13 @@
 }
 
 .el-card__header {
-  padding: 14px 15px 7px !important;
+  padding: 16px 20px 12px !important;
   min-height: 40px;
+  border-bottom: 1px solid var(--card-border, rgba(226, 232, 240, 0.6));
 }
 
 .el-card__body {
-  padding: 15px 20px 20px 20px !important;
+  padding: 16px 20px 20px 20px !important;
 }
 
 .card-box {
@@ -241,33 +251,13 @@
 }
 
 /* text color */
-.text-navy {
-  color: #1ab394;
-}
-
-.text-primary {
-  color: inherit;
-}
-
-.text-success {
-  color: #1c84c6;
-}
-
-.text-info {
-  color: #23c6c8;
-}
-
-.text-warning {
-  color: #f8ac59;
-}
-
-.text-danger {
-  color: #ed5565;
-}
-
-.text-muted {
-  color: #888888;
-}
+.text-navy { color: #10B981; }
+.text-primary { color: inherit; }
+.text-success { color: #2563EB; }
+.text-info { color: #06B6D4; }
+.text-warning { color: #F59E0B; }
+.text-danger { color: #EF4444; }
+.text-muted { color: var(--text-secondary, #64748B); }
 
 /* image */
 .img-circle {
@@ -306,3 +296,42 @@
 .splitpanes.default-theme .splitpanes__pane {
   background-color: var(--splitpanes-default-bg) !important;
 }
+
+/* ============================================
+   全局现代化 CRUD 页面样式
+   覆盖所有 app-container 列表页
+   ============================================ */
+
+/* 搜索表单区域 */
+.app-container > .el-form--inline {
+  background: var(--card-bg, #fff);
+  border-radius: 14px;
+  padding: 20px 20px 8px;
+  margin-bottom: 16px;
+  border: 1px solid var(--card-border, rgba(226, 232, 240, 0.6));
+  box-shadow: var(--card-shadow, 0 1px 3px rgba(0,0,0,0.04));
+}
+
+/* 工具栏按钮行 */
+.app-container > .mb8 {
+  background: var(--card-bg, #fff);
+  border-radius: 14px;
+  padding: 14px 20px;
+  margin-bottom: 16px;
+  border: 1px solid var(--card-border, rgba(226, 232, 240, 0.6));
+  box-shadow: var(--card-shadow, 0 1px 3px rgba(0,0,0,0.04));
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* 表格容器现代化 */
+.app-container > .el-table {
+  background: var(--card-bg, #fff);
+  border-radius: 14px;
+  border: 1px solid var(--card-border, rgba(226, 232, 240, 0.6));
+  box-shadow: var(--card-shadow, 0 1px 3px rgba(0,0,0,0.04));
+  overflow: hidden;
+}
+

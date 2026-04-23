@@ -84,7 +84,7 @@ defineExpose({
             height: 100%;
             padding: 0 5px;
             &:hover {
-              background: #ececec;
+              background: var(--page-bg, #F1F5F9);
               border-radius: 5px;
             }
             .icon {

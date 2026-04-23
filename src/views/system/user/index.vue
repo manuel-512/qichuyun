@@ -9,7 +9,7 @@
               <el-input v-model="deptName" placeholder="请输入部门名称" clearable prefix-icon="Search" style="margin-bottom: 20px" />
             </div>
             <div class="head-container">
-              <el-tree :data="deptOptions" :props="{ label: 'label', children: 'children' }" :expand-on-click-node="false" :filter-node-method="filterNode" ref="deptTreeRef" node-key="id" highlight-current default-expand-all @node-click="handleNodeClick" />
+              <el-tree :data="deptOptions" :props="{ label: 'label', children: 'children' }" :expand-on-click-node="false" :filter-node-method="filterNode" ref="deptTreeRef" node-key="id" highlight-current @node-click="handleNodeClick" />
             </div>
           </el-col>
         </pane>
@@ -61,8 +61,8 @@
               <el-table-column label="用户编号" align="center" key="userId" prop="userId" v-if="columns.userId.visible" />
               <el-table-column label="用户名称" align="center" key="userName" prop="userName" v-if="columns.userName.visible" :show-overflow-tooltip="true" />
               <el-table-column label="用户昵称" align="center" key="nickName" prop="nickName" v-if="columns.nickName.visible" :show-overflow-tooltip="true" />
-              <el-table-column label="部门" align="center" key="deptName" prop="dept.deptName" v-if="columns.deptName.visible" :show-overflow-tooltip="true" />
-              <el-table-column label="手机号码" align="center" key="phonenumber" prop="phonenumber" v-if="columns.phonenumber.visible" width="120" />
+              <el-table-column label="部门" align="center" key="deptName" prop="dept.deptName" v-if="renderOptionalColumns && columns.deptName.visible" :show-overflow-tooltip="true" />
+              <el-table-column label="手机号码" align="center" key="phonenumber" prop="phonenumber" v-if="renderOptionalColumns && columns.phonenumber.visible" width="120" />
               <el-table-column label="状态" align="center" key="status" v-if="columns.status.visible">
                 <template #default="scope">
                   <el-switch
@@ -73,9 +73,9 @@
                   ></el-switch>
                 </template>
               </el-table-column>
-              <el-table-column label="创建时间" align="center" prop="createTime" v-if="columns.createTime.visible" width="160">
+              <el-table-column label="创建时间" align="center" prop="createTime" v-if="renderOptionalColumns && columns.createTime.visible" width="160">
                 <template #default="scope">
-                  <span>{{ parseTime(scope.row.createTime) }}</span>
+                  <span>{{ scope.row._createTimeLabel }}</span>
                 </template>
               </el-table-column>
               <el-table-column label="操作" align="center" width="150" class-name="small-padding fixed-width">
@@ -237,10 +237,12 @@ const title = ref("")
 const dateRange = ref([])
 const deptName = ref("")
 const deptOptions = ref(undefined)
-const enabledDeptOptions = ref(undefined)
+const enabledDeptOptions = ref([])
+const enabledDeptReady = ref(false)
 const initPassword = ref(undefined)
 const postOptions = ref([])
 const roleOptions = ref([])
+const renderOptionalColumns = ref(false)
 /*** 用户导入参数 */
 const upload = reactive({
   // 是否显示弹出层（用户导入）
@@ -296,25 +298,55 @@ const filterNode = (value, data) => {
 
 /** 根据名称筛选部门树 */
 watch(deptName, val => {
-  proxy.$refs["deptTreeRef"].filter(val)
+  proxy.$refs["deptTreeRef"]?.filter(val)
 })
 
 /** 查询用户列表 */
 function getList() {
   loading.value = true
+  renderOptionalColumns.value = false
   listUser(proxy.addDateRange(queryParams.value, dateRange.value)).then(res => {
     loading.value = false
-    userList.value = res.rows
+    userList.value = normalizeUserRows(res.rows || [])
     total.value = res.total
+    requestAnimationFrame(() => {
+      renderOptionalColumns.value = true
+    })
   })
+}
+
+function normalizeUserRows(rows) {
+  return rows.map(item => ({
+    ...item,
+    _createTimeLabel: item.createTime ? proxy.parseTime(item.createTime) : '',
+  }))
 }
 
 /** 查询部门下拉树结构 */
 function getDeptTree() {
   deptTreeSelect().then(response => {
     deptOptions.value = response.data
-    enabledDeptOptions.value = filterDisabledDept(JSON.parse(JSON.stringify(response.data)))
+    enabledDeptReady.value = false
   })
+}
+
+/** 深拷贝部门树（不用 structuredClone：ref 内可能是 Vue Proxy，会触发 DataCloneError 导致弹窗打不开） */
+function cloneDeptTree(source) {
+  if (!source || !source.length) return []
+  try {
+    return JSON.parse(JSON.stringify(source))
+  } catch (e) {
+    console.error(e)
+    return []
+  }
+}
+
+/** 确保弹窗使用的部门树已准备（过滤禁用节点） */
+function ensureEnabledDeptOptions() {
+  if (enabledDeptReady.value) return
+  const source = deptOptions.value || []
+  enabledDeptOptions.value = filterDisabledDept(cloneDeptTree(source))
+  enabledDeptReady.value = true
 }
 
 /** 过滤禁用的部门 */
@@ -347,7 +379,7 @@ function resetQuery() {
   dateRange.value = []
   proxy.resetForm("queryRef")
   queryParams.value.deptId = undefined
-  proxy.$refs.deptTreeRef.setCurrentKey(null)
+  proxy.$refs.deptTreeRef?.setCurrentKey(null)
   handleQuery()
 }
 
@@ -503,28 +535,46 @@ function cancel() {
 /** 新增按钮操作 */
 function handleAdd() {
   reset()
-  getUser().then(response => {
+  const getInitPassword = initPassword.value
+    ? Promise.resolve(initPassword.value)
+    : proxy.getConfigKey("sys.user.initPassword").then(response => {
+        initPassword.value = response.msg
+        return initPassword.value
+      })
+  Promise.all([getUser(), getInitPassword]).then(([response, pwd]) => {
     postOptions.value = response.posts
     roleOptions.value = response.roles
+    ensureEnabledDeptOptions()
     open.value = true
     title.value = "添加用户"
-    form.value.password = initPassword.value
+    form.value.password = pwd
   })
 }
 
-/** 修改按钮操作 */
+/** 修改按钮操作（工具栏不传 row 时会收到 click 事件，不能当作用户行使用） */
 function handleUpdate(row) {
   reset()
-  const userId = row.userId || ids.value
+  let userId
+  if (row && typeof row === 'object' && 'userId' in row && row.userId != null && typeof row.userId !== 'object') {
+    userId = row.userId
+  } else if (Array.isArray(ids.value) && ids.value.length === 1) {
+    userId = ids.value[0]
+  } else {
+    proxy.$modal.msgWarning('请选择一条要修改的用户数据')
+    return
+  }
   getUser(userId).then(response => {
     form.value = response.data
     postOptions.value = response.posts
     roleOptions.value = response.roles
     form.value.postIds = response.postIds
     form.value.roleIds = response.roleIds
+    ensureEnabledDeptOptions()
     open.value = true
     title.value = "修改用户"
     form.value.password = ""
+  }).catch(() => {
+    proxy.$modal.msgError('获取用户信息失败，请稍后重试')
   })
 }
 
@@ -550,10 +600,7 @@ function submitForm() {
 }
 
 onMounted(() => {
-  getDeptTree()
   getList()
-  proxy.getConfigKey("sys.user.initPassword").then(response => {
-    initPassword.value = response.msg
-  })
+  getDeptTree()
 })
 </script>

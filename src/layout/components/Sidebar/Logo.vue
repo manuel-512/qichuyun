@@ -43,12 +43,9 @@ const getLogoBackground = computed(() => {
 // 获取Logo文字颜色
 const getLogoTextColor = computed(() => {
   if (settingsStore.isDark) {
-    return 'var(--sidebar-text)'
+    return '#C4B5FD'
   }
-  if (settingsStore.navType == 3) {
-    return variables.menuLightText
-  }
-  return sideTheme.value === 'theme-dark' ? '#fff' : variables.menuLightText
+  return '#8B5CF6'
 })
 </script>
 

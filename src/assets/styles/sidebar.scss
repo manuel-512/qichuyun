@@ -5,7 +5,7 @@
   .main-container {
     min-height: 100%;
     transition: margin-left .28s;
-    margin-left: vars.$base-sidebar-width;
+    margin-left: 260px; // 24px (left) + 220px (width) + 16px (间距)
     position: relative;
   }
 
@@ -14,18 +14,9 @@
   }
 
   .sidebar-container {
-    transition: width 0.28s;
-    width: vars.$base-sidebar-width !important;
-    height: 100%;
-    position: fixed;
-    font-size: 0px;
-    top: 0;
-    bottom: 0;
-    left: 0;
-    z-index: 1001;
+    transition: width 0.28s cubic-bezier(0.4, 0, 0.2, 1);
+    // 定位和尺寸由 index.vue 中的 scoped 样式控制
     overflow: hidden;
-    -webkit-box-shadow: 2px 0 6px rgba(0,21,41,.35);
-    box-shadow: 0px 0px 8px 0px rgba(0, 0, 0, 0.1);
 
     // reset element-ui css
     .horizontal-collapse-transition {
@@ -84,7 +75,7 @@
     .sub-menu-title-noDropdown,
     .el-sub-menu__title {
       &:hover {
-        background-color: rgba(0, 0, 0, 0.06) !important;
+        background-color: rgba(37, 99, 235, 0.08) !important;
       }
     }
 
@@ -94,19 +85,30 @@
 
     & .nest-menu .el-sub-menu>.el-sub-menu__title,
     & .el-sub-menu .el-menu-item {
-      min-width: vars.$base-sidebar-width !important;
+      min-width: 0 !important;
+      box-sizing: border-box !important;
+      border-radius: 20px !important;
+      margin: 6px 20px !important;
+      background-color: transparent !important;
 
       &:hover {
-        background-color: rgba(0, 0, 0, 0.06) !important;
+        background-color: #ffffff !important;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1), 0 2px 6px rgba(0, 0, 0, 0.06) !important;
+        transform: translateY(-2px) !important;
       }
     }
 
+
     & .theme-dark .nest-menu .el-sub-menu>.el-sub-menu__title,
     & .theme-dark .el-sub-menu .el-menu-item {
-      background-color: vars.$base-sub-menu-background;
+      background-color: transparent !important;
+      border-radius: 20px !important;
+      margin: 6px 20px !important;
 
       &:hover {
-        background-color: vars.$base-sub-menu-hover !important;
+        background-color: #ffffff !important;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1), 0 2px 6px rgba(0, 0, 0, 0.06) !important;
+        transform: translateY(-2px) !important;
       }
     }
   }
@@ -114,10 +116,30 @@
   .hideSidebar {
     .sidebar-container {
       width: 54px !important;
+
+      .el-menu-item, .el-sub-menu__title {
+        border-radius: 0 !important;
+        margin: 0 !important;
+        background-color: transparent !important;
+        box-shadow: none !important;
+        transform: none !important;
+
+        &:hover {
+          background-color: rgba(139, 92, 246, 0.1) !important;
+          box-shadow: none !important;
+          transform: none !important;
+        }
+
+        &.is-active {
+          background-color: rgba(139, 92, 246, 0.15) !important;
+          box-shadow: none !important;
+          transform: none !important;
+        }
+      }
     }
 
     .main-container {
-      margin-left: 54px;
+      margin-left: 90px; // 24px (left) + 54px (width) + 12px (间距)
     }
 
     .sub-menu-title-noDropdown {
@@ -212,8 +234,7 @@
   .nest-menu .el-sub-menu>.el-sub-menu__title,
   .el-menu-item {
     &:hover {
-      // you can use $sub-menuHover
-      background-color: rgba(0, 0, 0, 0.06) !important;
+      background-color: rgba(37, 99, 235, 0.08) !important;
     }
   }
 

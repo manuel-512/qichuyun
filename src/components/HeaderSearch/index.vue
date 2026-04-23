@@ -239,7 +239,7 @@ watch(searchPool, (list) => {
         height: 20px;
       }
       .menu-path {
-        color: #ccc;
+        color: var(--text-secondary, #94A3B8);
         font-size: 10px;
       }
     }

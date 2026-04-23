@@ -11,7 +11,7 @@
         <li v-for="icon in iconList" :key="icon" :class="active === icon ? 'active-item' : ''" @click="onSelect(icon)">
           <div>
             <el-icon :size="30">
-              <component :is="icon" />
+              <component :is="ElementPlusIconsVue[icon]" />
             </el-icon>
             <div>{{ icon }}</div>
           </div>
@@ -72,12 +72,12 @@ watch(key, (val) => {
     justify-content: center;
 
     &:hover {
-      background: #f2f2f2;
+      background: var(--page-bg, #F1F5F9);
     }
 
     &.active-item {
-      background: #e1f3fb;
-      color: #7a6df0
+      background: rgba(37, 99, 235, 0.08);
+      color: #2563EB;
     }
 
     i {
@@ -110,6 +110,22 @@ watch(key, (val) => {
         overflow: auto;
       }
     }
+  }
+}
+
+@media (max-width: 768px) {
+  .icon-ul li {
+    width: 25%;
+    height: 80px;
+    padding: 4px;
+  }
+  .icon-ul li i { font-size: 24px; line-height: 40px; }
+}
+
+@media (min-width: 769px) and (max-width: 1024px) {
+  .icon-ul li {
+    width: 20%;
+    height: 96px;
   }
 }
 </style>

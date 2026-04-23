@@ -52,26 +52,31 @@
          v-loading="loading"
          :data="menuList"
          row-key="menuId"
+         lazy
+         :load="loadMenuChildren"
          :default-expand-all="isExpandAll"
          :tree-props="{ children: 'children', hasChildren: 'hasChildren' }"
       >
          <el-table-column prop="menuName" label="菜单名称" :show-overflow-tooltip="true" width="160"></el-table-column>
-         <el-table-column prop="icon" label="图标" align="center" width="100">
+         <el-table-column v-if="renderIconColumn" prop="icon" label="图标" align="center" width="100">
             <template #default="scope">
                <svg-icon :icon-class="scope.row.icon" />
             </template>
          </el-table-column>
          <el-table-column prop="orderNum" label="排序" width="60"></el-table-column>
-         <el-table-column prop="perms" label="权限标识" :show-overflow-tooltip="true"></el-table-column>
-         <el-table-column prop="component" label="组件路径" :show-overflow-tooltip="true"></el-table-column>
+         <el-table-column v-if="renderDetailColumns" label="详情" align="center" width="90">
+            <template #default="scope">
+               <el-button link type="primary" @click="showDetail(scope.row)">查看</el-button>
+            </template>
+         </el-table-column>
          <el-table-column prop="status" label="状态" width="80">
             <template #default="scope">
                <dict-tag :options="sys_normal_disable" :value="scope.row.status" />
             </template>
          </el-table-column>
-         <el-table-column label="创建时间" align="center" width="160" prop="createTime">
+         <el-table-column v-if="renderDetailColumns" label="创建时间" align="center" width="160" prop="createTime">
             <template #default="scope">
-               <span>{{ parseTime(scope.row.createTime) }}</span>
+               <span>{{ scope.row._createTimeLabel }}</span>
             </template>
          </el-table-column>
          <el-table-column label="操作" align="center" width="210" class-name="small-padding fixed-width">
@@ -285,13 +290,29 @@
             </div>
          </template>
       </el-dialog>
+
+      <!-- 菜单详情对话框 -->
+      <el-dialog title="菜单详情" v-model="detailOpen" width="520px" append-to-body destroy-on-close>
+         <el-descriptions :column="1" border>
+            <el-descriptions-item label="菜单名称">{{ detailRow.menuName || '-' }}</el-descriptions-item>
+            <el-descriptions-item label="权限标识">{{ detailRow.perms || '-' }}</el-descriptions-item>
+            <el-descriptions-item label="组件路径">{{ detailRow.component || '-' }}</el-descriptions-item>
+            <el-descriptions-item label="路由地址">{{ detailRow.path || '-' }}</el-descriptions-item>
+            <el-descriptions-item label="创建时间">{{ detailRow._createTimeLabel || '-' }}</el-descriptions-item>
+         </el-descriptions>
+         <template #footer>
+            <div class="dialog-footer">
+               <el-button type="primary" @click="detailOpen = false">关 闭</el-button>
+            </div>
+         </template>
+      </el-dialog>
    </div>
 </template>
 
 <script setup name="Menu">
 import { addMenu, delMenu, getMenu, listMenu, updateMenu } from "@/api/system/menu"
-import SvgIcon from "@/components/SvgIcon"
-import IconSelect from "@/components/IconSelect"
+
+const IconSelect = defineAsyncComponent(() => import("@/components/IconSelect"))
 
 const { proxy } = getCurrentInstance()
 const { sys_show_hide, sys_normal_disable } = proxy.useDict("sys_show_hide", "sys_normal_disable")
@@ -305,6 +326,14 @@ const menuOptions = ref([])
 const isExpandAll = ref(false)
 const refreshTable = ref(true)
 const iconSelectRef = ref(null)
+const menuSourceData = ref([])
+const treeLoaded = ref(false)
+const renderIconColumn = ref(false)
+const renderDetailColumns = ref(false)
+const listRenderToken = ref(0)
+const detailOpen = ref(false)
+const detailRow = ref({})
+const menuChildrenMap = ref(new Map())
 
 const data = reactive({
   form: {},
@@ -324,20 +353,92 @@ const { queryParams, form, rules } = toRefs(data)
 /** 查询菜单列表 */
 function getList() {
   loading.value = true
+  renderIconColumn.value = false
+  renderDetailColumns.value = false
+  listRenderToken.value += 1
   listMenu(queryParams.value).then(response => {
-    menuList.value = proxy.handleTree(response.data, "menuId")
+    const rows = response.data || []
+    const normalizedRows = normalizeRows(rows)
+    menuSourceData.value = normalizedRows
+    menuChildrenMap.value = buildChildrenMap(normalizedRows)
+    menuList.value = buildTopLevelRows(normalizedRows)
+    treeLoaded.value = true
     loading.value = false
+    requestAnimationFrame(() => {
+      renderIconColumn.value = true
+      renderDetailColumns.value = true
+    })
   })
 }
 
 /** 查询菜单下拉树结构 */
-function getTreeselect() {
-  menuOptions.value = []
-  listMenu().then(response => {
+function getTreeselect(force = false) {
+  if (!force && treeLoaded.value && menuSourceData.value.length > 0) {
     const menu = { menuId: 0, menuName: "主类目", children: [] }
-    menu.children = proxy.handleTree(response.data, "menuId")
+    menu.children = proxy.handleTree(menuSourceData.value, "menuId")
+    menuOptions.value = [menu]
+    return Promise.resolve()
+  }
+  menuOptions.value = []
+  return listMenu().then(response => {
+    const rows = response.data || []
+    const normalizedRows = normalizeRows(rows)
+    menuSourceData.value = normalizedRows
+    treeLoaded.value = true
+    const menu = { menuId: 0, menuName: "主类目", children: [] }
+    menu.children = proxy.handleTree(normalizedRows, "menuId")
     menuOptions.value.push(menu)
   })
+}
+
+function normalizeRows(rows) {
+  return rows.map(item => ({
+    ...item,
+    _createTimeLabel: item.createTime ? proxy.parseTime(item.createTime) : '',
+  }))
+}
+
+function buildTopLevelRows(rows) {
+  return rows
+    .filter(item => item.parentId === 0 || item.parentId === null || item.parentId === undefined)
+    .map(item => {
+      const children = menuChildrenMap.value.get(item.menuId) || []
+      return {
+        ...item,
+        hasChildren: children.length > 0,
+        children: undefined,
+      }
+    })
+}
+
+function buildChildrenMap(rows) {
+  const map = new Map()
+  rows.forEach(item => {
+    const parentId = item.parentId ?? 0
+    if (!map.has(parentId)) {
+      map.set(parentId, [])
+    }
+    map.get(parentId).push(item)
+  })
+  return map
+}
+
+function loadMenuChildren(row, treeNode, resolve) {
+  const children = menuChildrenMap.value.get(row.menuId) || []
+  const lazyChildren = children.map(item => {
+    const subChildren = menuChildrenMap.value.get(item.menuId) || []
+    return {
+      ...item,
+      hasChildren: subChildren.length > 0,
+      children: undefined,
+    }
+  })
+  resolve(lazyChildren)
+}
+
+function showDetail(row) {
+  detailRow.value = row || {}
+  detailOpen.value = true
 }
 
 /** 取消按钮 */
@@ -385,9 +486,9 @@ function resetQuery() {
 }
 
 /** 新增按钮操作 */
-function handleAdd(row) {
+async function handleAdd(row) {
   reset()
-  getTreeselect()
+  await getTreeselect()
   if (row != null && row.menuId) {
     form.value.parentId = row.menuId
   } else {
@@ -421,16 +522,18 @@ async function handleUpdate(row) {
 function submitForm() {
   proxy.$refs["menuRef"].validate(valid => {
     if (valid) {
-      if (form.value.menuId != undefined) {
-        updateMenu(form.value).then(response => {
-          proxy.$modal.msgSuccess("修改成功")
-          open.value = false
-          getList()
-        })
-      } else {
+      if (form.value.menuId === undefined) {
         addMenu(form.value).then(response => {
           proxy.$modal.msgSuccess("新增成功")
           open.value = false
+          treeLoaded.value = false
+          getList()
+        })
+      } else {
+        updateMenu(form.value).then(response => {
+          proxy.$modal.msgSuccess("修改成功")
+          open.value = false
+          treeLoaded.value = false
           getList()
         })
       }
@@ -443,6 +546,7 @@ function handleDelete(row) {
   proxy.$modal.confirm('是否确认删除名称为"' + row.menuName + '"的数据项?').then(function() {
     return delMenu(row.menuId)
   }).then(() => {
+    treeLoaded.value = false
     getList()
     proxy.$modal.msgSuccess("删除成功")
   }).catch(() => {})

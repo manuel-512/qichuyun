@@ -29,8 +29,17 @@
 
 ## 五、iOS 说明
 
-- 当前项目 iOS 侧沿用既有 JS 定位链路（`uni.getLocation` / `uni.startLocationUpdate`）并受系统后台策略影响，能力边界与权限要求遵循 uni-app 官方行为。
-- 如需 iOS 原生级长期后台定位能力，建议后续单独评估并实施原生插件方案，再配套真机专项验收。
+- 当前项目 iOS 侧已接入 `uni_modules/uts-gps-tracker` 原生链路，主流程为：
+  - JS 业务层负责工作时段判断、启动/停止控制、门禁与兜底
+  - UTS / Swift 原生层负责 `CLLocationManager` 持续采点、队列缓存与批量上传
+- `config.js` 中 `iosRuntime.enableNativeGpsTracking` 为 iOS 原生主开关；若原生门禁失败，业务层仍会回退到 JS 兼容链路，避免完全无轨迹。
+- iOS 与 Android 一样都支持实时定位与轨迹上传，但平台保活机制不同：
+  - Android 依赖前台服务通知、原生定时器与系统保活能力
+  - iOS 依赖 `UIBackgroundModes: location`、`CLLocationManager` 后台定位与原生上传链路
+- iOS 真机验收必须重点关注：
+  - 首次授权与授权升级是否成功
+  - 锁屏/切后台后是否持续收到 `location` / `upload` 事件
+  - 服务端 `/system/gps/batch-upload` 是否持续收到 200 成功记录
 
 ## 六、验收
 

@@ -20,3 +20,34 @@ export function markMessageRead(type, id) {
         params: { type, id }
     })
 }
+
+/**
+ * 按类型标记所有消息已读
+ */
+export function markTypeAllRead(type) {
+    return request({
+        url: '/system/dashboard/markAllRead',
+        method: 'post',
+        params: { type }
+    })
+}
+
+/**
+ * 获取待审批数量（轻量 API，用于 APP 轮询）
+ */
+export function getPendingCount() {
+    return request({
+        url: '/system/dashboard/pending-count',
+        method: 'get'
+    })
+}
+
+/**
+ * 获取按类型分类的待审批数量（用于 APP 轮询显示通知）
+ */
+export function getPendingCountByType() {
+    return request({
+        url: '/system/dashboard/pending-count-by-type',
+        method: 'get'
+    })
+}

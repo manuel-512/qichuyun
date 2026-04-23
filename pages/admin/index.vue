@@ -16,7 +16,8 @@
     <!-- Tab内容区 -->
     <view class="tab-content">
       <ClockTab v-show="activeTab === 0" :visible="activeTab === 0" />
-      <StatsTab v-if="activeTab === 1" />
+      <GmStatsTab v-if="activeTab === 1 && showGmStatsTab" />
+      <StatsTab v-else-if="activeTab === 1" />
       <ApplyTab v-if="activeTab === 2" />
       <ApprovalTab v-if="activeTab === 3" />
       <SettingsTab v-if="activeTab === 4" />
@@ -60,14 +61,20 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
+import { onLoad } from '@dcloudio/uni-app'
+import { useUserStore } from '@/store/modules/user'
+import { hasGMRole } from '@/constants/roles'
 import ClockTab from './tabs/ClockTab.vue'
 import StatsTab from './tabs/StatsTab.vue'
+import GmStatsTab from './tabs/GmStatsTab.vue'
 import ApplyTab from './tabs/ApplyTab.vue'
 import ApprovalTab from './tabs/ApprovalTab.vue'
 import SettingsTab from './tabs/SettingsTab.vue'
 
 const activeTab = ref(0)
+const userStore = useUserStore()
+const showGmStatsTab = computed(() => hasGMRole(userStore.roles || []))
 const statusBarHeight = ref(20)
 try {
   const sys = uni.getSystemInfoSync()
@@ -75,6 +82,13 @@ try {
 } catch (e) {}
 
 function goBack() { uni.navigateBack() }
+
+onLoad((options) => {
+  const tab = Number(options?.tab)
+  if (!Number.isNaN(tab)) {
+    activeTab.value = tab
+  }
+})
 </script>
 
 <style scoped>
@@ -109,7 +123,7 @@ function goBack() { uni.navigateBack() }
 .nav-title { flex: 1; text-align: center; font-size: 17px; font-weight: 800; color: var(--text-title); z-index: 10; }
 .nav-placeholder { width: 40px; }
 
-.tab-content { flex: 1; overflow: hidden; position: relative; z-index: 2; }
+.tab-content { flex: 1; min-height: 0; overflow: hidden; position: relative; z-index: 2; }
 
 .tab-bar {
   flex-shrink: 0; display: flex; flex-wrap: wrap; background: rgba(255,255,255,0.85); backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px);

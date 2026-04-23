@@ -348,10 +348,13 @@ async function fetchDetail() {
 
     if (res.code === 200 && res.data) {
       mapDetail(res.data)
-      // 只有审批结果通知才标记已读，立即执行
+      // 申请人视角（source === 'notification'）：点击即标记已读
+      // 审批人视角（source !== 'notification'）：不在此处标记，等审批操作后再标记
       if (currentSource.value === 'notification') {
         markMessageRead(currentType.value, currentId.value).then(() => {
           notificationStore.fetchUnreadCount()
+          // 通知 App.vue 更新系统通知栏
+          uni.$emit('refreshApprovalNotification')
         }).catch(err => {
           console.error('标记已读失败:', err)
         })
@@ -416,11 +419,18 @@ async function handleApprove() {
               result = await approveMakeup(currentId.value)
               break
             case 'dayoff':
-              result = await approveDayoff({ id: currentId.value })
+              result = await approveDayoff(currentId.value, '')
               break
           }
           if (result.code === 200) {
             uni.showToast({ title: '审批通过', icon: 'success' })
+            // 审批操作后标记已读
+            markMessageRead(currentType.value, currentId.value).then(() => {
+              notificationStore.fetchUnreadCount()
+              uni.$emit('refreshApprovalNotification')
+            }).catch(err => {
+              console.error('标记已读失败:', err)
+            })
             setTimeout(() => fetchDetail(), 500)
           } else {
             uni.showToast({ title: result.msg || '操作失败', icon: 'none' })
@@ -467,6 +477,13 @@ async function confirmReject() {
     }
     if (result.code === 200) {
       uni.showToast({ title: '已拒绝', icon: 'none' })
+      // 审批操作后标记已读
+      markMessageRead(currentType.value, currentId.value).then(() => {
+        notificationStore.fetchUnreadCount()
+        uni.$emit('refreshApprovalNotification')
+      }).catch(err => {
+        console.error('标记已读失败:', err)
+      })
       setTimeout(() => fetchDetail(), 500)
     } else {
       uni.showToast({ title: result.msg || '操作失败', icon: 'none' })

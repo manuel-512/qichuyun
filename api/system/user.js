@@ -1,6 +1,15 @@
 import upload from '@/utils/upload'
 import request from '@/utils/request'
 
+/** 用户列表（需 system:user:list，用于客户转移选择接手人） */
+export function listUser(query) {
+  return request({
+    url: '/system/user/list',
+    method: 'get',
+    params: query
+  })
+}
+
 // 用户密码重置
 export function updateUserPwd(oldPassword, newPassword) {
   const data = {

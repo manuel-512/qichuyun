@@ -71,6 +71,50 @@ const statusCalMap = { 0: 'ok', 1: 'late', 2: 'early', 3: 'absent', 4: 'absent',
 const statusTextMap = { 0: '正常出勤', 1: '迟到', 2: '早退', 3: '缺卡', 4: '缺勤', 5: '请假', 6: '调休' }
 const statusClassMap = { 0: 'ok', 1: 'late', 2: 'early', 3: 'absent', 4: 'absent', 5: 'leave', 6: 'dayoff' }
 
+function extractDate(r) {
+  return (r.clockDate || (r.clockTime ? String(r.clockTime) : '')).substring(0, 10)
+}
+
+function isOffRecord(record) {
+  if (!record) return false
+  const status = Number(record.status)
+  const attendanceType = Number(record.attendanceType)
+  return status === 5 || status === 6 || (status === 0 && attendanceType === 3)
+}
+
+function recordTimestamp(record) {
+  if (!record || !record.clockTime) return 0
+  const t = new Date(record.clockTime).getTime()
+  return Number.isFinite(t) ? t : 0
+}
+
+function shouldReplaceRecord(current, candidate) {
+  if (!current) return true
+  const currentOff = isOffRecord(current)
+  const candidateOff = isOffRecord(candidate)
+  if (currentOff !== candidateOff) return currentOff && !candidateOff
+  const currentTs = recordTimestamp(current)
+  const candidateTs = recordTimestamp(candidate)
+  if (candidateTs !== currentTs) return candidateTs > currentTs
+  return Number(candidate.id || 0) > Number(current.id || 0)
+}
+
+function buildGroupedByDate(records) {
+  const grouped = {}
+  ;(records || []).forEach(r => {
+    const date = extractDate(r)
+    if (!date) return
+    if (!grouped[date]) grouped[date] = { clockIn: null, clockOut: null }
+    const clockType = Number(r.clockType)
+    if (clockType === 1 && shouldReplaceRecord(grouped[date].clockIn, r)) {
+      grouped[date].clockIn = r
+    } else if (clockType === 2 && shouldReplaceRecord(grouped[date].clockOut, r)) {
+      grouped[date].clockOut = r
+    }
+  })
+  return grouped
+}
+
 const calendarDays = computed(() => {
   const days = []
   const firstDay = new Date(year.value, month.value - 1, 1)
@@ -79,15 +123,16 @@ const calendarDays = computed(() => {
   const totalDays = lastDay.getDate()
   const today = new Date()
 
+  const grouped = buildGroupedByDate(monthRecords.value)
   const dayStatusMap = {}
-  monthRecords.value.forEach(r => {
-    const date = (r.clockDate || (r.clockTime ? String(r.clockTime) : '')).substring(0, 10)
-    if (!date) return
-    const s = Number(r.status)
-    const prev = dayStatusMap[date]
-    if (prev === undefined || (statusPriority[s] || 0) > (statusPriority[prev] || 0)) {
-      dayStatusMap[date] = s
-    }
+  Object.keys(grouped).forEach(date => {
+    const slotStatuses = [grouped[date].clockIn, grouped[date].clockOut]
+      .filter(Boolean)
+      .map(r => Number(r.status))
+    if (!slotStatuses.length) return
+    dayStatusMap[date] = slotStatuses.reduce((worst, s) => {
+      return (statusPriority[s] || 0) > (statusPriority[worst] || 0) ? s : worst
+    }, slotStatuses[0])
   })
 
   const prevLastDay = new Date(year.value, month.value - 1, 0).getDate()
@@ -110,22 +155,14 @@ const calendarDays = computed(() => {
 
 const allRecords = computed(() => {
   if (!monthRecords.value || monthRecords.value.length === 0) return []
-  const grouped = {}
-  monthRecords.value.forEach(r => {
-    const date = (r.clockDate || (r.clockTime ? String(r.clockTime) : '')).substring(0, 10)
-    if (!date) return
-    if (!grouped[date]) grouped[date] = { clockIn: null, clockOut: null, worstStatus: 0 }
-    if (r.clockType === 1 || r.clockType === '1') grouped[date].clockIn = r
-    else if (r.clockType === 2 || r.clockType === '2') grouped[date].clockOut = r
-    const s = Number(r.status)
-    if ((statusPriority[s] || 0) > (statusPriority[grouped[date].worstStatus] || 0)) {
-      grouped[date].worstStatus = s
-    }
-  })
+  const grouped = buildGroupedByDate(monthRecords.value)
   return Object.entries(grouped)
     .sort((a, b) => b[0].localeCompare(a[0]))
     .map(([date, data]) => {
-      const s = data.worstStatus
+      const slotStatuses = [data.clockIn, data.clockOut].filter(Boolean).map(r => Number(r.status))
+      const s = slotStatuses.length
+        ? slotStatuses.reduce((worst, st) => (statusPriority[st] || 0) > (statusPriority[worst] || 0) ? st : worst, slotStatuses[0])
+        : 0
       const inTime = data.clockIn ? formatTime(data.clockIn.clockTime) : null
       const outTime = data.clockOut ? formatTime(data.clockOut.clockTime) : null
       return {

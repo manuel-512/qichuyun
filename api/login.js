@@ -73,3 +73,21 @@ export function getCodeImg() {
     timeout: 20000
   })
 }
+
+/** 注册页：部门树（匿名） */
+export function registerDeptTree() {
+  return request({
+    url: '/register/deptTree',
+    headers: { isToken: false },
+    method: 'get'
+  })
+}
+
+/** 注册页：角色列表（匿名，不含 admin） */
+export function registerRoleList() {
+  return request({
+    url: '/register/roleList',
+    headers: { isToken: false },
+    method: 'get'
+  })
+}

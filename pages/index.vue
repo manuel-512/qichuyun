@@ -34,78 +34,110 @@
       </view>
     </view>
 
-    <!-- Bento 数据概览 -->
-    <view class="bento-overview animate-children" style="--delay-base: 0.1s">
-      <view class="bento-main">
-        <view class="lbl">本月薪资</view>
-        <view class="val">{{ overviewData.dealRate || 0 }}</view>
-        <view class="sub-lbl">本月已出勤 {{ overviewData.attendanceDays || 0 }} 天</view>
-        <view class="bento-main-bg"></view>
+    <!-- Bento 数据概览 - 紧凑布局 -->
+    <view class="stats-overview">
+      <!-- 左侧：本月新增客户卡片 -->
+      <view class="stat-card-main">
+        <view class="stat-glow"></view>
+        <view class="stat-content">
+          <text class="stat-label">本月新增客户</text>
+          <text class="stat-value">{{ overviewData.monthCustomers || 0 }}</text>
+        </view>
       </view>
-      <view class="bento-side">
-        <view class="bento-card">
-          <view class="lbl">本月新增客户</view>
-          <view class="val">{{ overviewData.monthCustomers || 0 }}</view>
-        </view>
-        <view class="bento-card" :class="{'is-urgent': overviewData.pendingFollowUp > 0}">
-          <view class="lbl">待处理</view>
-          <view class="val">{{ overviewData.pendingFollowUp || 0 }}</view>
-        </view>
+
+      <!-- 右侧：待处理卡片 -->
+      <view class="stat-card-side">
+        <text class="stat-label-small">待处理</text>
+        <text class="stat-value-large">{{ overviewData.pendingFollowUp || 0 }}</text>
+        <text class="stat-hint">需尽快处理</text>
       </view>
     </view>
 
-    <!-- 部门板块 Bento瀑布流 -->
-    <view class="dept-bento animate-children" style="--delay-base: 0.2s">
-      <view class="dept-col">
-        <view class="dept-block block-sales" @click="navigateTo('/pages/customer/list')">
-          <view class="dept-icon"><image src="/static/icons/dept-sales.svg" class="dept-icon-img" mode="aspectFit" /></view>
-          <view class="dept-text-wrap">
-            <view class="dept-name">招商板块</view>
-            <view class="dept-desc">客户/跟进</view>
-          </view>
+    <!-- 调休额度提示 -->
+    <view v-if="showDayoffQuota" class="quota-banner">
+      <text class="quota-label">本月调休可用</text>
+      <text class="quota-value">{{ formatQuota(dayoffQuota.remainingDays) }}天</text>
+      <text class="quota-sub">额度 {{ formatQuota(dayoffQuota.quotaDays) }}天 · 已用 {{ formatQuota(dayoffQuota.usedDays) }}天</text>
+    </view>
+
+    <!-- 4个模块 - 横向紧凑布局 -->
+    <view class="modules-compact">
+      <view class="module-item" @click="navigateTo('/pages/customer/list')">
+        <view class="module-icon module-icon-sales">
+          <image src="/static/icons/dept-sales.svg" class="module-icon-img" mode="aspectFit" />
         </view>
-        <view class="dept-block block-media" @click="showComingSoon">
-          <view class="dept-icon"><image src="/static/icons/dept-media.svg" class="dept-icon-img" mode="aspectFit" /></view>
-          <view class="dept-text-wrap">
-            <view class="dept-name">企宣板块</view>
-            <view class="dept-desc">新媒体运营</view>
-          </view>
-        </view>
+        <text class="module-label">招商板块</text>
       </view>
-      
-      <view class="dept-col">
-        <view class="dept-block block-admin" @click="navigateTo('/pages/admin/index')">
-          <view class="dept-header-row">
-            <view class="dept-icon"><image src="/static/icons/dept-admin.svg" class="dept-icon-img" mode="aspectFit" /></view>
-            <text v-if="showApprovalBadge && overviewData.pendingFollowUp > 0" class="dept-badge">{{ overviewData.pendingFollowUp }}</text>
-          </view>
-          <view class="dept-text-wrap">
-            <view class="dept-name">行政板块</view>
-            <view class="dept-desc">考勤与审批管理</view>
-          </view>
+
+      <view class="module-item" @click="showComingSoon">
+        <view class="module-icon module-icon-media">
+          <image src="/static/icons/dept-media.svg" class="module-icon-img" mode="aspectFit" />
         </view>
-        <view class="dept-block block-finance" @click="navigateTo('/pages/finance/index')">
-          <view class="dept-icon"><image src="/static/icons/dept-finance.svg" class="dept-icon-img" mode="aspectFit" /></view>
-          <view class="dept-text-wrap">
-            <view class="dept-name">财务板块</view>
-            <view class="dept-desc">薪资与报销查验</view>
-          </view>
+        <text class="module-label">企宣板块</text>
+      </view>
+
+      <view class="module-item" @click="navigateTo('/pages/admin/index')">
+        <view class="module-icon module-icon-admin">
+          <image src="/static/icons/dept-admin.svg" class="module-icon-img" mode="aspectFit" />
         </view>
+        <text class="module-label">行政板块</text>
+      </view>
+
+      <view class="module-item" @click="navigateTo('/pages/finance/index')">
+        <view class="module-icon module-icon-finance">
+          <image src="/static/icons/dept-finance.svg" class="module-icon-img" mode="aspectFit" />
+        </view>
+        <text class="module-label">财务板块</text>
       </view>
     </view>
 
-    <!-- 今日待办 -->
-    <view class="todo-section animate-children" style="margin:40px 24px 0; --delay-base: 0.3s" v-if="todos.length > 0">
-      <view class="section-title">
-        今日待办 <text class="more" @click="navigateTo('/pages/messages/index')">查看全部</text>
-      </view>
-      <view class="todo-card" v-for="(todo, idx) in todos" :key="idx" @click="navigateTo('/pages/approval/detail?id=' + (todo.id || '') + '&type=' + (todo.type || 'todo') + '&source=approval')">
-        <view class="todo-bar" :style="{ background: todo.color }"></view>
-        <view class="todo-body">
-          <view class="t">{{ todo.title }}</view>
-          <view class="d">{{ todo.desc }}</view>
+    <!-- 待办事项与今日计划 - 双栏布局 -->
+    <view class="bottom-section">
+      <!-- 左侧：待办事项 -->
+      <view class="todo-section-left">
+        <view class="section-header">
+          <text class="section-title-text">待办事项</text>
         </view>
-        <view class="todo-time">{{ todo.time || '今日' }}</view>
+        <view class="todo-content" v-if="todos.length > 0">
+          <view class="todo-item-simple" v-for="(todo, idx) in todos" :key="idx" @click="navigateTo('/pages/approval/detail?id=' + (todo.id || '') + '&type=' + (todo.type || 'todo') + '&source=approval')">
+            <view class="todo-checkbox"></view>
+            <text class="todo-text">{{ todo.title }}</text>
+          </view>
+        </view>
+        <view class="empty-state" v-else>
+          <view class="empty-icon">✓</view>
+          <text class="empty-text">暂无待办事项</text>
+        </view>
+      </view>
+
+      <!-- 右侧：今日计划 -->
+      <view class="plan-section-right">
+        <view class="section-header">
+          <view class="header-left">
+            <text class="section-title-text">今日计划</text>
+            <view class="plan-badge" v-if="plans.length > 0">{{ plans.filter(p => !p.completed).length }}</view>
+          </view>
+          <text class="plan-progress">{{ completedPlans }}/{{ plans.length }}</text>
+        </view>
+        <view class="plan-input-wrap">
+          <input
+            class="plan-input"
+            placeholder="输入计划内容，按回车添加"
+            v-model="newPlan"
+            @confirm="addPlan"
+          />
+        </view>
+        <view class="plan-list">
+          <view class="plan-item" v-for="(plan, idx) in plans" :key="idx">
+            <view class="plan-checkbox" :class="{ checked: plan.completed }" @click="togglePlan(idx)">
+              <text v-if="plan.completed" class="check-icon">✓</text>
+            </view>
+            <text class="plan-text" :class="{ completed: plan.completed }" @click="togglePlan(idx)">{{ plan.content }}</text>
+            <view class="plan-delete" @click="deletePlan(plan.id)">
+              <text class="delete-icon">×</text>
+            </view>
+          </view>
+        </view>
       </view>
     </view>
 
@@ -212,7 +244,9 @@ import { ref, computed, onMounted, getCurrentInstance } from 'vue'
 import { useUserStore } from '@/store/modules/user'
 import { useThemeStore } from '@/store/modules/theme'
 import { getDashboardData } from '@/api/dashboard'
-import { hasApproveRole } from '@/constants/roles'
+import { getDayoffQuota } from '@/api/dayoff'
+import { getDailyPlanList, addDailyPlan, updateDailyPlan, deleteDailyPlan } from '@/api/dailyPlan'
+import { hasApproveRole, hasGMRole } from '@/constants/roles'
 import { useNotificationStore } from '@/store/modules/notification'
 import CustomTabBar from '@/components/CustomTabBar.vue'
 import PermissionGuide from '@/utils/PermissionGuide.js'
@@ -261,16 +295,80 @@ const overviewData = ref({
   dealRate: 0,
   attendanceDays: 0
 })
+const dayoffQuota = ref({})
+const showDayoffQuota = computed(() => !hasGMRole(userStore.roles))
 
 const unreadCount = computed(() => notificationStore.unreadCount)
 const todos = ref([])
 
+// 今日计划
+const plans = ref([])
+const newPlan = ref('')
+const completedPlans = computed(() => plans.value.filter(p => p.completed).length)
+
+function formatQuota(value) {
+  if (value === null || value === undefined || value === '') return 0
+  return value
+}
+
+async function addPlan() {
+  if (!newPlan.value.trim()) return
+  try {
+    await addDailyPlan({ content: newPlan.value })
+    newPlan.value = ''
+    await loadPlans()
+  } catch (e) {
+    console.error('添加计划失败', e)
+  }
+}
+
+async function togglePlan(idx) {
+  const plan = plans.value[idx]
+  try {
+    await updateDailyPlan({
+      id: plan.id,
+      completed: plan.completed ? 0 : 1
+    })
+    await loadPlans()
+  } catch (e) {
+    console.error('更新计划失败', e)
+  }
+}
+
+async function deletePlan(id) {
+  try {
+    await deleteDailyPlan(id)
+    await loadPlans()
+  } catch (e) {
+    console.error('删除计划失败', e)
+  }
+}
+
+// 加载今日计划
+async function loadPlans() {
+  try {
+    const res = await getDailyPlanList()
+    if (res.code === 200 && res.data) {
+      plans.value = res.data.map(p => ({
+        id: p.id,
+        content: p.content,
+        completed: p.completed === 1
+      }))
+    }
+  } catch (e) {
+    console.error('加载今日计划失败', e)
+  }
+}
+
 // 加载仪表盘数据
 async function loadDashboard() {
   try {
-    const res = await getDashboardData()
-    if (res.code === 200 && res.data) {
-      const d = res.data
+    const [dashboardRes, quotaRes] = await Promise.all([
+      getDashboardData(),
+      showDayoffQuota.value ? getDayoffQuota() : Promise.resolve(null)
+    ])
+    if (dashboardRes && dashboardRes.code === 200 && dashboardRes.data) {
+      const d = dashboardRes.data
       const stats = d.stats || {}
       
       overviewData.value = {
@@ -311,6 +409,15 @@ async function loadDashboard() {
         todos.value = []
       }
     }
+
+    // 加载今日计划
+    if (quotaRes && quotaRes.code === 200) {
+      dayoffQuota.value = quotaRes.data || {}
+    } else if (quotaRes === null) {
+      dayoffQuota.value = {}
+    }
+
+    await loadPlans()
   } catch (e) {
     console.error('加载仪表盘失败', e)
   }
@@ -430,6 +537,14 @@ onPullDownRefresh(async () => { await loadDashboard(); uni.stopPullDownRefresh()
   box-sizing: border-box;
   position: relative;
   overflow: hidden; /* 防止光晕溢出 */
+  --home-glass-bg: rgba(255, 255, 255, 0.5);
+  --home-glass-bg-strong: rgba(255, 255, 255, 0.6);
+  --home-glass-bg-soft: rgba(255, 255, 255, 0.4);
+  --home-glass-border: rgba(255, 255, 255, 0.6);
+  --home-glass-border-strong: rgba(255, 255, 255, 0.8);
+  --home-stat-border: rgba(255, 255, 255, 0.3);
+  --home-stat-glow: rgba(255, 255, 255, 0.1);
+  --home-stat-label: rgba(255, 255, 255, 0.9);
 }
 
 /* 弥散光晕 (Ambient Blobs) */
@@ -520,127 +635,419 @@ onPullDownRefresh(async () => { await loadDashboard(); uni.stopPullDownRefresh()
   box-shadow: 0 2px 6px rgba(239,68,68,0.4);
 }
 
-/* Bento 概览数据区域 */
-.bento-overview {
-  display: flex; gap: 16px; padding: 0 24px; margin-top: 12px;
-  position: relative; z-index: 2;
-}
-.bento-main {
-  flex: 1.3; background: linear-gradient(135deg, var(--brand), var(--brand-light));
-  border-radius: 28px; padding: 24px; color: #FFF; position: relative; overflow: hidden;
-  box-shadow: 0 12px 32px rgba(191, 162, 219, 0.35);
-  display: flex; flex-direction: column; justify-content: center;
-  transition: all 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-.bento-main:active { transform: scale(0.96); box-shadow: 0 8px 24px rgba(191, 162, 219, 0.25); }
-.bento-main .lbl { font-size: 14px; opacity: 0.9; margin-bottom: 6px; font-weight: 500; }
-.bento-main .val { font-size: 34px; font-weight: 800; font-family: var(--font-mono); letter-spacing: -1px; margin-bottom: 12px; }
-.bento-main .sub-lbl { font-size: 12px; color: var(--brand); font-weight: 600; background: rgba(255,255,255,0.9); align-self: flex-start; padding: 6px 14px; border-radius: 20px;}
-.bento-main-bg {
-  position: absolute; right: -30px; bottom: -30px; width: 140px; height: 140px;
-  background: radial-gradient(circle, rgba(255,255,255,0.25) 0%, transparent 60%);
-  border-radius: 50%; pointer-events: none;
+/* ========== 紧凑布局样式 ========== */
+
+/* 顶部统计卡片 */
+.stats-overview {
+  display: flex;
+  gap: 16px;
+  padding: 0 24px;
+  margin-top: 12px;
+  height: 110px;
 }
 
-.bento-side {
-  flex: 1; display: flex; flex-direction: column; gap: 16px;
+.stat-card-main {
+  flex: 1;
+  background: linear-gradient(135deg, var(--brand), var(--brand-light));
+  border-radius: 24px;
+  padding: 16px;
+  position: relative;
+  overflow: hidden;
+  box-shadow: 0 8px 20px rgba(176, 136, 201, 0.2);
+  border: 0.5px solid var(--home-stat-border);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
 }
-.bento-card {
-  flex: 1; background: rgba(255,255,255,0.6); backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px);
-  border-radius: 24px; padding: 20px 16px; border: 1px solid rgba(255,255,255,0.8);
-  box-shadow: var(--shadow-sm); display: flex; flex-direction: column; justify-content: center;
-  transition: all 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-.bento-card:active { transform: scale(0.94); box-shadow: var(--shadow-md); }
-.bento-card .lbl { font-size: 13px; color: var(--text-secondary); margin-bottom: 6px; font-weight: 500; }
-.bento-card .val { font-size: 26px; font-weight: 800; color: var(--text-title); font-family: var(--font-mono); }
-.bento-card.is-urgent {
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.8), rgba(250, 235, 237, 0.9));
-  border-color: rgba(239, 166, 173, 0.4);
-}
-.bento-card.is-urgent .val { color: var(--rose); }
 
-/* Bento 部门板块瀑布流 */
-.dept-bento {
-  display: flex; gap: 16px; padding: 0 24px; margin-top: 24px;
-  position: relative; z-index: 2;
+.stat-glow {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 96px;
+  height: 96px;
+  background: var(--home-stat-glow);
+  border-radius: 50%;
+  filter: blur(40px);
+  margin-right: -32px;
+  margin-top: -32px;
 }
-.dept-col {
-  flex: 1; display: flex; flex-direction: column; gap: 16px;
-}
-.dept-block {
-  background: rgba(255,255,255,0.6); backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px);
-  border-radius: 28px; padding: 20px; box-shadow: var(--shadow-sm);
-  border: 1px solid rgba(255,255,255,0.8);
-  cursor: pointer; transition: all 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
-  display: flex; flex-direction: column; justify-content: space-between;
-}
-.dept-block:active { transform: scale(0.94); box-shadow: var(--shadow-md); }
-.dept-header-row { display: flex; justify-content: space-between; align-items: flex-start; width: 100%; }
-.dept-icon {
-  width: 52px; height: 52px; border-radius: 18px;
-  display: flex; justify-content: center; align-items: center;
-  margin-bottom: 16px; box-shadow: 0 8px 16px rgba(0,0,0,0.04);
-}
-.block-sales .dept-icon { background: var(--emerald-bg); }
-.block-media .dept-icon { background: var(--purple-bg); }
-.block-admin .dept-icon { background: var(--indigo-bg); }
-.block-finance .dept-icon { background: var(--amber-bg); }
-.dept-icon-img { width: 26px; height: 26px; }
-.dept-text-wrap { margin-top: auto; }
-.dept-name { font-size: 16px; font-weight: 800; color: var(--text-title); margin-bottom: 4px; }
-.dept-badge {
-  display: inline-flex; align-items: center; justify-content: center;
-  min-width: 22px; height: 22px; padding: 0 6px;
-  background: var(--rose); color: #FFF; font-size: 12px; font-weight: 800;
-  border-radius: 11px; line-height: 1; box-shadow: 0 4px 12px rgba(239, 166, 173, 0.4);
-}
-.dept-desc { font-size: 12px; color: var(--text-secondary); opacity: 0.85; font-weight: 500; }
 
-.block-sales { min-height: 170px; }
-.block-media { min-height: 140px; }
-.block-admin { min-height: 140px; }
-.block-finance { min-height: 170px; }
-
-/* 待办列表 */
-.section-title {
-  font-size: 15px; font-weight: 700; color: var(--text-title);
-  margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center;
+.stat-content {
+  position: relative;
+  z-index: 1;
 }
-.section-title .more {
-  font-size: 12px; font-weight: 600; color: var(--brand);
-  background: var(--brand-bg); padding: 6px 12px; border-radius: 12px;
-  cursor: pointer; transition: all 0.3s ease;
-}
-.section-title .more:active { opacity: 0.7; transform: scale(0.95); }
 
-.todo-card {
-  background: var(--bg-card); border-radius: 20px;
-  padding: 18px; border: 1px solid var(--border);
+.stat-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--home-stat-label);
+  margin-bottom: 4px;
+}
+
+.stat-value {
+  font-size: 32px;
+  font-weight: 800;
+  color: #fff;
+  font-family: var(--font-mono);
+  letter-spacing: -1px;
+}
+
+.stat-card-side {
+  width: 110px;
+  background: var(--home-glass-bg);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border-radius: 24px;
+  padding: 16px;
+  border: 0.5px solid var(--home-glass-border);
   box-shadow: var(--shadow-sm);
-  display: flex; align-items: center; gap: 16px;
-  cursor: pointer; margin-bottom: 12px;
-  transition: all 0.3s ease;
-}
-.todo-card:active { transform: scale(0.98); box-shadow: var(--shadow-md); }
-.todo-bar { width: 4px; height: 44px; border-radius: 999px; flex-shrink: 0; }
-.todo-body { flex: 1; min-width: 0; }
-.todo-body .t { font-size: 14px; font-weight: 700; color: var(--text-title); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 6px; }
-.todo-body .d { font-size: 12px; color: var(--text-secondary); font-weight: 500; }
-.todo-time {
-  font-size: 11px; color: var(--brand); flex-shrink: 0;
-  font-family: var(--font-mono); font-weight: 700;
-  background: var(--brand-bg); padding: 6px 10px; border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
 }
 
-/* 简单的入场动画效果仿真 */
-.animate-children > view {
-  animation: slideUp 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
+.quota-banner {
+  margin: 12px 24px 0;
+  padding: 14px 16px;
+  border-radius: 20px;
+  background: var(--home-glass-bg-strong);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 0.5px solid var(--home-glass-border);
+  box-shadow: var(--shadow-sm);
 }
-.animate-children > view:nth-child(1) { animation-delay: calc(var(--delay-base) + 0.05s); }
-.animate-children > view:nth-child(2) { animation-delay: calc(var(--delay-base) + 0.10s); }
-.animate-children > view:nth-child(3) { animation-delay: calc(var(--delay-base) + 0.15s); }
-.animate-children > view:nth-child(4) { animation-delay: calc(var(--delay-base) + 0.20s); }
+
+.quota-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.quota-value {
+  font-size: 28px;
+  font-weight: 800;
+  color: var(--text-title);
+  font-family: var(--font-mono);
+  margin-top: 6px;
+}
+
+.quota-sub {
+  display: block;
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.stat-label-small {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--brand);
+}
+
+.stat-value-large {
+  font-size: 40px;
+  font-weight: 800;
+  color: var(--text-title);
+  font-family: var(--font-mono);
+  letter-spacing: -1px;
+}
+
+.stat-hint {
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+/* 4个模块 - 横向紧凑布局 */
+.modules-compact {
+  background: var(--home-glass-bg);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border-radius: 24px;
+  padding: 16px;
+  border: 0.5px solid var(--home-glass-border);
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 16px 24px 0;
+}
+
+.module-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 56px;
+}
+
+.module-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  transition: transform 0.3s ease;
+}
+
+.module-item:active .module-icon {
+  transform: translateY(-2px);
+}
+
+.module-icon-sales {
+  background: var(--emerald-bg);
+}
+
+.module-icon-media {
+  background: var(--purple-bg);
+}
+
+.module-icon-admin {
+  background: var(--indigo-bg);
+}
+
+.module-icon-finance {
+  background: var(--amber-bg);
+}
+
+.module-icon-img {
+  width: 20px;
+  height: 20px;
+}
+
+.module-label {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+/* 待办与今日计划 - 上下布局 */
+.bottom-section {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 0 24px 24px;
+  margin-top: 16px;
+}
+
+.todo-section-left {
+  background: var(--home-glass-bg);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border-radius: 24px;
+  padding: 20px;
+  border: 0.5px solid var(--home-glass-border);
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+  max-height: 200px;
+}
+
+.plan-section-right {
+  background: var(--home-glass-bg);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border-radius: 24px;
+  padding: 20px;
+  border: 0.5px solid var(--home-glass-border);
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+  max-height: 280px;
+}
+
+.section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 16px;
+}
+
+.header-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.section-title-text {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-title);
+}
+
+.plan-badge {
+  background: var(--brand);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 12px;
+}
+
+.plan-progress {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.todo-content {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.todo-item-simple {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  background: var(--home-glass-bg-soft);
+  border-radius: 12px;
+  transition: all 0.2s;
+}
+
+.todo-item-simple:active {
+  background: var(--home-glass-bg-strong);
+}
+
+.todo-checkbox {
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--brand);
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+
+.todo-text {
+  font-size: 13px;
+  color: var(--text-title);
+  font-weight: 500;
+  flex: 1;
+}
+
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 0;
+}
+
+.empty-icon {
+  font-size: 32px;
+  color: var(--brand);
+  margin-bottom: 8px;
+}
+
+.empty-text {
+  font-size: 13px;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.plan-input-wrap {
+  margin-bottom: 16px;
+}
+
+.plan-input {
+  width: 100%;
+  height: 44px;
+  background: var(--home-glass-bg-strong);
+  border: 1px solid var(--home-glass-border-strong);
+  border-radius: 12px;
+  padding: 0 16px;
+  font-size: 13px;
+  color: var(--text-title);
+  box-sizing: border-box;
+}
+
+.plan-input::placeholder {
+  color: var(--text-muted);
+}
+
+.plan-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+  flex: 1;
+  max-height: calc(280px - 140px);
+}
+
+.plan-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  background: var(--home-glass-bg-soft);
+  border-radius: 12px;
+  transition: all 0.2s;
+}
+
+.plan-item:active {
+  background: var(--home-glass-bg-strong);
+}
+
+.plan-checkbox {
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--brand);
+  border-radius: 50%;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s;
+}
+
+.plan-checkbox.checked {
+  background: var(--brand);
+  border-color: var(--brand);
+}
+
+.check-icon {
+  font-size: 12px;
+  color: #fff;
+  font-weight: 700;
+}
+
+.plan-text {
+  font-size: 13px;
+  color: var(--text-title);
+  font-weight: 500;
+  flex: 1;
+  transition: all 0.2s;
+}
+
+.plan-text.completed {
+  color: var(--text-muted);
+  text-decoration: line-through;
+}
+
+.plan-delete {
+  width: 24px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  opacity: 0.5;
+  transition: all 0.2s;
+}
+
+.plan-delete:active {
+  opacity: 1;
+  transform: scale(1.2);
+}
+
+.delete-icon {
+  font-size: 20px;
+  color: var(--text-muted);
+  font-weight: 300;
+}
 
 @keyframes slideUp {
   0% { opacity: 0; transform: translateY(20px); }
@@ -649,6 +1056,15 @@ onPullDownRefresh(async () => { await loadDashboard(); uni.stopPullDownRefresh()
 
 /* ===== 暗色模式覆盖 ===== */
 .dark-mode {
+  --home-glass-bg: rgba(26, 22, 32, 0.82);
+  --home-glass-bg-strong: rgba(34, 28, 41, 0.9);
+  --home-glass-bg-soft: rgba(34, 28, 41, 0.72);
+  --home-glass-border: rgba(201, 178, 230, 0.12);
+  --home-glass-border-strong: rgba(201, 178, 230, 0.18);
+  --home-stat-border: rgba(255, 255, 255, 0.08);
+  --home-stat-glow: rgba(255, 255, 255, 0.06);
+  --home-stat-label: rgba(255, 255, 255, 0.88);
+
   .home-header {
     background: transparent;
     border-bottom-color: rgba(201,178,230,0.15);
@@ -670,6 +1086,20 @@ onPullDownRefresh(async () => { await loadDashboard(); uni.stopPullDownRefresh()
   }
   .bg-blob {
     opacity: 0.15;
+  }
+
+  .stat-card-side,
+  .quota-banner,
+  .modules-compact,
+  .todo-section-left,
+  .plan-section-right {
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
+  }
+
+  .todo-item-simple,
+  .plan-item,
+  .plan-input {
+    box-shadow: inset 0 0 0 1px rgba(201, 178, 230, 0.04);
   }
 
   .bento-card {

@@ -96,6 +96,15 @@ export function transferCustomer(id, targetUserId, targetUserName) {
     })
 }
 
+/** 管理员强制分配（需角色 admin） */
+export function adminAssignCustomer(id, targetUserId, targetUserName) {
+    return request({
+        url: '/system/customer/adminAssign/' + id,
+        method: 'post',
+        params: { targetUserId, targetUserName }
+    })
+}
+
 /**
  * 客户统计
  */

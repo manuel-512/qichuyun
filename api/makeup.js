@@ -69,6 +69,16 @@ export function getAbnormalDates() {
 }
 
 /**
+ * 查询异常补卡槽位（含日期和打卡类型，自动识别上班/下班）
+ */
+export function listAbnormalMakeupSlots() {
+    return request({
+        url: '/system/makeup/abnormalSlots',
+        method: 'get'
+    })
+}
+
+/**
  * 审批通过补卡申请
  * @param {number} id - 补卡申请ID
  */

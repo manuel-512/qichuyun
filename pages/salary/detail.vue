@@ -1,65 +1,147 @@
 <template>
   <view class="container" :class="{'dark-mode': $isDark}">
-    <view v-if="!salary.id" class="loading-text"><text>加载中...</text></view>
-    <template v-else>
+    <view v-if="loading" class="loading-text"><text>加载中...</text></view>
+    <template v-else-if="salary">
       <!-- 实发金额 -->
       <view class="total-card">
         <text class="total-label">实发工资</text>
-        <text class="total-amount">¥{{ formatMoney(salary.actualSalary || salary.netSalary) }}</text>
-        <text class="total-month">{{ salary.month || salary.salaryMonth }}</text>
+        <text class="total-amount">¥{{ formatMoney(salary.netSalary) }}</text>
+        <text class="total-month">{{ salary.month || '-' }}</text>
       </view>
 
       <!-- 收入明细 -->
       <view class="detail-card">
         <text class="card-title">收入项</text>
         <view class="detail-row"><text class="label">基本工资</text><text class="value">¥{{ formatMoney(salary.baseSalary) }}</text></view>
-        <view class="detail-row"><text class="label">岗位工资</text><text class="value">¥{{ formatMoney(salary.positionSalary || salary.postSalary) }}</text></view>
-        <view class="detail-row"><text class="label">绩效奖金</text><text class="value">¥{{ formatMoney(salary.performanceBonus || salary.meritPay) }}</text></view>
-        <view class="detail-row"><text class="label">全勤奖</text><text class="value">¥{{ formatMoney(salary.fullAttendanceBonus) }}</text></view>
-        <view class="detail-row"><text class="label">其他补贴</text><text class="value">¥{{ formatMoney(salary.otherAllowance || salary.otherSubsidy) }}</text></view>
+        <view class="detail-row"><text class="label">考勤工资</text><text class="value">¥{{ formatMoney(salary.attendanceSalary) }}</text></view>
+        <view class="detail-row"><text class="label">加班工资</text><text class="value">¥{{ formatMoney(salary.overtimePay) }}</text></view>
       </view>
 
       <!-- 扣除明细 -->
       <view class="detail-card">
         <text class="card-title">扣除项</text>
-        <view class="detail-row"><text class="label">迟到扣款</text><text class="value deduct">-¥{{ formatMoney(salary.lateDeduction) }}</text></view>
-        <view class="detail-row"><text class="label">早退扣款</text><text class="value deduct">-¥{{ formatMoney(salary.earlyLeaveDeduction) }}</text></view>
-        <view class="detail-row"><text class="label">缺勤扣款</text><text class="value deduct">-¥{{ formatMoney(salary.absentDeduction) }}</text></view>
-        <view class="detail-row"><text class="label">请假扣款</text><text class="value deduct">-¥{{ formatMoney(salary.leaveDeduction) }}</text></view>
+        <view class="detail-row"><text class="label">考勤扣款</text><text class="value deduct">-¥{{ formatMoney(salary.attendanceDeduction) }}</text></view>
         <view class="detail-row"><text class="label">社保个人</text><text class="value deduct">-¥{{ formatMoney(salary.socialInsurance) }}</text></view>
         <view class="detail-row"><text class="label">公积金</text><text class="value deduct">-¥{{ formatMoney(salary.housingFund) }}</text></view>
-        <view class="detail-row"><text class="label">个人所得税</text><text class="value deduct">-¥{{ formatMoney(salary.personalTax || salary.incomeTax) }}</text></view>
+        <view class="detail-row"><text class="label">个人所得税</text><text class="value deduct">-¥{{ formatMoney(salary.tax) }}</text></view>
+        <view class="detail-row"><text class="label">综合扣款</text><text class="value deduct">-¥{{ formatMoney(salary.totalDeduction) }}</text></view>
       </view>
 
       <!-- 出勤信息 -->
       <view class="detail-card">
         <text class="card-title">出勤信息</text>
         <view class="detail-row"><text class="label">应出勤</text><text class="value">{{ salary.requiredDays || '-' }}天</text></view>
-        <view class="detail-row"><text class="label">实际出勤</text><text class="value">{{ salary.actualDays || salary.attendanceDays || '-' }}天</text></view>
-        <view class="detail-row"><text class="label">迟到次数</text><text class="value">{{ salary.lateTimes || 0 }}次</text></view>
-        <view class="detail-row"><text class="label">早退次数</text><text class="value">{{ salary.earlyLeaveTimes || 0 }}次</text></view>
-        <view class="detail-row"><text class="label">请假天数</text><text class="value">{{ salary.leaveDays || 0 }}天</text></view>
+        <view class="detail-row"><text class="label">实际出勤</text><text class="value">{{ salary.actualDays || '-' }}天</text></view>
+        <view class="detail-row"><text class="label">迟到次数</text><text class="value">{{ salary.lateCount || 0 }}次</text></view>
+        <view class="detail-row"><text class="label">早退次数</text><text class="value">{{ salary.earlyLeaveCount || 0 }}次</text></view>
+        <view class="detail-row"><text class="label">缺卡次数</text><text class="value">{{ salary.missedPunchCount || 0 }}次</text></view>
+        <view class="detail-row"><text class="label">缺勤天数</text><text class="value">{{ salary.absentDays || 0 }}天</text></view>
+        <view class="detail-row"><text class="label">发放状态</text><text class="value">{{ salary.statusText }}</text></view>
       </view>
     </template>
+    <view v-else class="loading-text"><text>暂无工资数据</text></view>
   </view>
 </template>
 
 <script setup>
 import { ref } from 'vue'
 import { onPullDownRefresh, onLoad } from '@dcloudio/uni-app'
-import { getSalary } from '@/api/salary'
+import { getPersonalReport, getSalary } from '@/api/salary'
+import { useUserStore } from '@/store/modules/user'
 
-const salary = ref({})
-function formatMoney(v) { if (!v && v !== 0) return '0.00'; return Number(v).toFixed(2) }
+const userStore = useUserStore()
+const loading = ref(true)
+const salary = ref(null)
+const SALARY_STATUS_MAP = { '0': '已发放', '1': '已作废' }
 
-async function loadDetail(id) {
-  try {
-    const res = await getSalary(id)
-    if (res.code === 200 && res.data) salary.value = res.data
-  } catch (e) { console.error('加载工资详情失败', e) }
+function toNumber(v) {
+  if (v === null || v === undefined || v === '') return 0
+  const num = Number(v)
+  return Number.isNaN(num) ? 0 : num
 }
 
-onLoad((options) => { if (options.id) loadDetail(options.id) })
+function formatMoney(v) {
+  if (v === null || v === undefined || v === '') return '0.00'
+  return Number(v).toFixed(2)
+}
+
+function normalizeSalary(data) {
+  if (!data) return null
+  const attendanceDeduction = toNumber(data.attendanceDeduction)
+  const socialInsurance = toNumber(data.socialInsurance)
+  const housingFund = toNumber(data.housingFund)
+  const tax = toNumber(data.tax)
+  return {
+    ...data,
+    baseSalary: toNumber(data.baseSalary),
+    attendanceSalary: toNumber(data.attendanceSalary),
+    overtimePay: toNumber(data.overtimePay),
+    attendanceDeduction,
+    socialInsurance,
+    housingFund,
+    tax,
+    requiredDays: toNumber(data.requiredDays),
+    actualDays: toNumber(data.actualDays),
+    lateCount: toNumber(data.lateCount),
+    earlyLeaveCount: toNumber(data.earlyLeaveCount),
+    missedPunchCount: toNumber(data.missedPunchCount),
+    absentDays: toNumber(data.absentDays),
+    netSalary: toNumber(data.netSalary),
+    totalDeduction: attendanceDeduction + socialInsurance + housingFund + tax,
+    statusText: SALARY_STATUS_MAP[String(data.status)] || '处理中'
+  }
+}
+
+async function loadDetail(id) {
+  loading.value = true
+  try {
+    const res = await getSalary(id)
+    if (res.code === 200 && res.data) {
+      salary.value = normalizeSalary(res.data)
+      return
+    }
+    salary.value = null
+  } catch (e) {
+    console.error('加载工资详情失败', e)
+    salary.value = null
+  } finally {
+    loading.value = false
+  }
+}
+
+async function loadDetailByMonth(employeeId, month) {
+  loading.value = true
+  try {
+    const res = await getPersonalReport(employeeId)
+    if (res.code !== 200) {
+      salary.value = null
+      return
+    }
+    const list = Array.isArray(res.data) ? res.data : []
+    const target = list.find(item => item.month === month)
+    salary.value = target ? normalizeSalary(target) : null
+  } catch (e) {
+    console.error('按月份加载工资详情失败', e)
+    salary.value = null
+  } finally {
+    loading.value = false
+  }
+}
+
+onLoad((options) => {
+  const id = options.id
+  const month = options.month
+  const employeeId = options.employeeId || userStore.id
+  if (id) {
+    loadDetail(id)
+    return
+  }
+  if (month && employeeId) {
+    loadDetailByMonth(employeeId, month)
+    return
+  }
+  loading.value = false
+})
 
 onPullDownRefresh(() => { uni.stopPullDownRefresh() })
 </script>

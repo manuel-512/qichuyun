@@ -2,22 +2,37 @@
  * GPS定位服务 V2 (统一版)
  * 合并V1业务逻辑 + V2技术架构
  * 支持Android前台通知保活 + iOS后台定位
- * 时间段过滤：上班时间-11:30, 13:30-下班时间
+ * 时间段过滤：上班时间-上午结束，下午开始-下班时间
  */
 import { batchUploadGps } from '@/api/gps.js'
+import { getMyTodayRecord } from '@/api/attendance'
 import { useUserStore } from '@/store/modules/user'
 import { getToken } from '@/utils/auth'
 import config from '@/config'
+import IosXtfGpsProvider from '@/utils/IosXtfGpsProvider.js'
 // #ifdef APP-PLUS
+import { KeepLive } from '@/uni_modules/android-keeplive'
 import {
   startForegroundTracking as startUtsGpsTracking,
   stopForegroundTracking as stopUtsGpsTracking,
-  getPluginVersion as getUtsGpsPluginVersion
+  getPluginVersion as getUtsGpsPluginVersion,
+  getRuntimeState as getUtsGpsRuntimeState
 } from '@/uni_modules/uts-gps-tracker'
 // #endif
 
+/**
+ * iOS 默认优先尝试 UTS 原生定位链路。
+ * 若基座未包含插件或门禁失败，则自动回退到经过验证的 JS 定位链路。
+ * Android 继续使用 UTS 原生链路，不受影响。
+ */
+const USE_IOS_UTS_GPS = config?.iosRuntime?.enableNativeGpsTracking === true
+const USE_IOS_XTF_GPS = config?.iosRuntime?.enableXtfGpsTracking === true
+const USE_IOS_KEEP_LIVE = config?.iosRuntime?.enableKeepAlivePlugin === true
+
 class LocationServiceV2 {
   constructor() {
+    /** 当前追踪所绑定的登录用户 ID，用于换账号时检测并强制重启原生服务 */
+    this.trackingEmployeeId = null
     this.isTracking = false
     this.trackingTimer = null
     this.uploadTimer = null
@@ -26,6 +41,11 @@ class LocationServiceV2 {
     this.trackMode = 1            // 1=正常上班 2=外勤
     this.workStartTime = '09:00'  // 默认上班时间
     this.workEndTime = '17:30'    // 默认下班时间
+    this.morningEndTime = '11:30'
+    this.afternoonStartTime = '13:30'
+    this.afternoonCheckinEndTime = '14:00'
+    this.allowMorning = true
+    this.allowAfternoon = true
     this.lastRecordTime = 0
     this.recordInterval = 15000   // 15秒记录一次
     this.notificationShowing = false
@@ -41,6 +61,16 @@ class LocationServiceV2 {
     this._nativePluginUploadSuccessCount = 0
     this._nativePluginGateTimers = []
     this._nativePluginGateFailed = false
+    this._usingIosXtfProvider = false
+    this._iosNativePermissionReady = false
+    this._iosNativePermissionPreparing = false
+    this._iosPermissionGuideShown = false
+    this._iosNativeBootstrapStartedAt = 0
+    this._iosKeepLive = null
+    this._iosKeepLiveTimerSeconds = 0
+    this._attendancePermissionRefreshInFlight = false
+    this._lastAttendancePermissionRefreshAt = 0
+    this._afternoonAttendanceConfirmedDate = ''
 
     // 静音音频保活（防止系统冻结WebView JS）
     this._silentPlayer = null
@@ -68,17 +98,115 @@ class LocationServiceV2 {
    * @param {string} startTime "HH:MM" 格式的上班时间
    * @param {string} endTime "HH:MM" 格式的下班时间
    */
-  setWorkingHours(startTime, endTime) {
+  setWorkingHours(startTime, endTime, allowMorning = true, allowAfternoon = true, morningEndTime, afternoonStartTime, afternoonCheckinEndTime) {
     this.workStartTime = startTime
     this.workEndTime = endTime
-    console.log(`GPS追踪时间段已更新: ${startTime}-11:30, 13:30-${endTime}`)
+    this.allowMorning = allowMorning
+    this.allowAfternoon = allowAfternoon
+    if (typeof morningEndTime === 'string' && morningEndTime) {
+      this.morningEndTime = morningEndTime
+    }
+    if (typeof afternoonStartTime === 'string' && afternoonStartTime) {
+      this.afternoonStartTime = afternoonStartTime
+    }
+    if (typeof afternoonCheckinEndTime === 'string' && afternoonCheckinEndTime) {
+      this.afternoonCheckinEndTime = afternoonCheckinEndTime
+    }
+    const segments = []
+    if (allowMorning) segments.push(`${startTime}-${this.morningEndTime}`)
+    if (allowAfternoon) segments.push(`${this.afternoonStartTime}-${endTime}`)
+    console.log(`GPS追踪时间段已更新: ${segments.join(', ') || 'none'}`)
+  }
+
+  _parseTimeToMinutes(timeStr, fallback = 0) {
+    if (!timeStr) return fallback
+    const parts = String(timeStr).split(':')
+    const h = Number.parseInt(parts[0], 10)
+    const m = Number.parseInt(parts[1] || '0', 10)
+    if (Number.isNaN(h) || Number.isNaN(m)) return fallback
+    return h * 60 + m
+  }
+
+  _getTodayDateKey() {
+    const now = new Date()
+    const year = now.getFullYear()
+    const month = String(now.getMonth() + 1).padStart(2, '0')
+    const date = String(now.getDate()).padStart(2, '0')
+    return `${year}-${month}-${date}`
+  }
+
+  _resolveAttendanceTrackingSegments(records) {
+    if (!records || records.length === 0) {
+      return { allowMorning: false, allowAfternoon: false, hasRecords: false }
+    }
+    const isOffRecord = (record) => {
+      const status = Number(record?.status)
+      const attendanceType = Number(record?.attendanceType)
+      const isPaidLeave = status === 0 && attendanceType === 3
+      return status === 4 || status === 5 || status === 6 || isPaidLeave
+    }
+    const hasOffOnlyRecord = (slotRecords) => {
+      if (!slotRecords.length) return false
+      return slotRecords.some(isOffRecord) && !slotRecords.some(item => !isOffRecord(item))
+    }
+
+    const clockInRecords = records.filter(item => Number(item?.clockType) === 1)
+    const morningRecords = clockInRecords.filter(item => Number(item?.isHalfDay) !== 1)
+    const clockOutRecords = records.filter(item => Number(item?.clockType) === 2)
+
+    const morningOff = hasOffOnlyRecord(morningRecords)
+    const hasClockInRecord = clockInRecords.length > 0
+    const hasValidClockInRecord = clockInRecords.some(item => !isOffRecord(item))
+    const afternoonLockedByClockIn = hasClockInRecord && !hasValidClockInRecord
+    const afternoonOff = hasOffOnlyRecord(clockOutRecords)
+    const allowAfternoon = !afternoonLockedByClockIn && !afternoonOff
+
+    return { allowMorning: !morningOff, allowAfternoon, hasRecords: true }
+  }
+
+  _shouldRefreshAfternoonAttendancePermission() {
+    if (!this.isTracking || !this._usingIosXtfProvider) return false
+    if (!this.allowAfternoon) return false
+    const now = new Date()
+    const currentMinutes = now.getHours() * 60 + now.getMinutes()
+    const afternoonStartMinutes = this._parseTimeToMinutes(this.afternoonStartTime, 13 * 60 + 30)
+    const workEndMinutes = this._parseTimeToMinutes(this.workEndTime, 17 * 60 + 30)
+    if (currentMinutes < afternoonStartMinutes || currentMinutes > workEndMinutes) return false
+    const todayKey = this._getTodayDateKey()
+    if (this._afternoonAttendanceConfirmedDate === todayKey) return false
+    if (this._attendancePermissionRefreshInFlight) return true
+    return Date.now() - this._lastAttendancePermissionRefreshAt >= 15000
+  }
+
+  async _refreshAfternoonAttendancePermission() {
+    if (this._attendancePermissionRefreshInFlight) return
+    this._attendancePermissionRefreshInFlight = true
+    this._lastAttendancePermissionRefreshAt = Date.now()
+    try {
+      const response = await getMyTodayRecord()
+      const records = response?.rows || response?.data || []
+      const { allowMorning, allowAfternoon, hasRecords } = this._resolveAttendanceTrackingSegments(records)
+      this.allowMorning = allowMorning
+      this.allowAfternoon = allowAfternoon
+      if (!hasRecords || !allowAfternoon) {
+        console.warn('[GPS][iOS] 下午打卡截止后复核为缺勤/请假/调休，停止轨迹追踪')
+        this.stopTracking()
+        return
+      }
+      this._afternoonAttendanceConfirmedDate = this._getTodayDateKey()
+      console.log('[GPS][iOS] 下午打卡截止后复核通过，继续保留轨迹追踪')
+    } catch (e) {
+      console.warn('[GPS][iOS] 下午考勤复核失败，稍后重试:', e)
+    } finally {
+      this._attendancePermissionRefreshInFlight = false
+    }
   }
 
   /**
    * 判断当前时间是否在允许的GPS追踪时间段内
    * 隐私保护：只在工作时段追踪
-   *   - 上班时间 ~ 11:30
-   *   - 13:30 ~ 下班时间
+   *   - workStart ~ morningEnd
+   *   - afternoonStart ~ workEnd
    */
   isInAllowedTrackingTime() {
     const now = new Date()
@@ -86,14 +214,19 @@ class LocationServiceV2 {
 
     const [startH, startM] = this.workStartTime.split(':').map(Number)
     const [endH, endM] = this.workEndTime.split(':').map(Number)
+    const [morningEndH, morningEndM] = this.morningEndTime.split(':').map(Number)
+    const [afternoonStartH, afternoonStartM] = this.afternoonStartTime.split(':').map(Number)
 
     const morningStart = startH * 60 + startM
-    const morningEnd = 11 * 60 + 30      // 11:30
-    const afternoonStart = 13 * 60 + 30  // 13:30
+    const morningEnd = morningEndH * 60 + morningEndM
+    const afternoonStart = afternoonStartH * 60 + afternoonStartM
     const afternoonEnd = endH * 60 + endM
 
-    return (currentTime >= morningStart && currentTime <= morningEnd) ||
-           (currentTime >= afternoonStart && currentTime <= afternoonEnd)
+    const inMorning = this.allowMorning &&
+      (currentTime >= morningStart && currentTime <= morningEnd)
+    const inAfternoon = this.allowAfternoon &&
+      (currentTime >= afternoonStart && currentTime <= afternoonEnd)
+    return inMorning || inAfternoon
   }
 
   // ==================== 核心追踪控制 ====================
@@ -110,18 +243,53 @@ class LocationServiceV2 {
       return
     }
 
+    const platform = uni.getSystemInfoSync().platform
+
+    if (platform === 'ios' && !USE_IOS_UTS_GPS && !USE_IOS_XTF_GPS) {
+      this.isTracking = false
+      this.locationCallback = null
+      this.trackingEmployeeId = null
+      console.warn('[GPS][iOS] 稳定模式已启用，当前版本已关闭轨迹追踪')
+      return
+    }
+
     this.isTracking = true
     this.locationCallback = callback
     this.trackMode = trackMode
     this.recordInterval = interval
+    this._attendancePermissionRefreshInFlight = false
+    this._lastAttendancePermissionRefreshAt = 0
+    this._afternoonAttendanceConfirmedDate = ''
+
+    try {
+      const userStore = useUserStore()
+      this.trackingEmployeeId =
+        userStore.id != null && userStore.id !== '' ? String(userStore.id) : null
+    } catch (e) {
+      this.trackingEmployeeId = null
+    }
 
     this.restoreFromLocalStorage()
     try { this._requestLocationPermission() } catch (e) { /* ignore */ }
 
-    const platform = uni.getSystemInfoSync().platform
-    // Android 强制走 UTS 原生执行层，门禁失败直接停止，避免“假启动”
-    if (platform === 'android') {
+    if (platform === 'ios' && USE_IOS_XTF_GPS) {
+      this._startIosXtfTracking(interval)
+      return
+    }
+
+    const useNativeUts = platform === 'android' || (platform === 'ios' && USE_IOS_UTS_GPS)
+    // Android 始终走 UTS；iOS 仅当 USE_IOS_UTS_GPS 为 true 时走 UTS（需 iOS 自定义基座）
+    if (useNativeUts) {
+      if (platform === 'ios') {
+        this._prepareIOSNativeTracking(interval)
+        return
+      }
       if (this._startNativePluginTracking(interval)) {
+        if (platform === 'ios') {
+          this._iosNativePermissionReady = true
+          this._iosNativePermissionPreparing = false
+          this._iosNativeBootstrapStartedAt = Date.now()
+        }
         this.locationCache = []
         this.saveToLocalStorage()
         const h = new Date().getHours()
@@ -129,12 +297,28 @@ class LocationServiceV2 {
         console.log(`GPS追踪已启动(UTS原生服务模式) interval=${interval}ms trackMode=${trackMode} 当前时间=${h}:${m < 10 ? '0' + m : m}`)
         return
       }
+      if (platform === 'android') {
+        this.isTracking = false
+        this.trackingEmployeeId = null
+        this.locationCallback = null
+        console.error('[GPS门禁] UTS 原生定位启动失败（Android），业务流已停止')
+        try {
+          uni.showToast({
+            title: 'GPS原生服务启动失败',
+            icon: 'none',
+            duration: 2500
+          })
+        } catch (e) { /* ignore */ }
+        return
+      }
+      // iOS：不再自动回退 JS 链路，避免再次触发不稳定的 startLocationUpdate 分支
       this.isTracking = false
+      this.trackingEmployeeId = null
       this.locationCallback = null
-      console.error('[GPS门禁] UTS 原生定位启动失败（Android），业务流已停止')
+      console.error('[GPS门禁] iOS 原生 UTS 未就绪，已停止自动回退 JS 定位链路')
       try {
         uni.showToast({
-          title: 'GPS原生服务启动失败',
+          title: 'iOS原生GPS未就绪',
           icon: 'none',
           duration: 2500
         })
@@ -142,7 +326,7 @@ class LocationServiceV2 {
       return
     }
 
-    // 非Android（如iOS）使用现有JS链路
+    // 非 UTS 原生或 iOS 已回退：走 JS 链路（含 iOS 原逻辑）
     // 保活层失败绝不能阻断核心GPS定位
     try {
       this._startBackgroundKeepAlive()
@@ -158,7 +342,7 @@ class LocationServiceV2 {
 
     const h = new Date().getHours()
     const m = new Date().getMinutes()
-    console.log(`GPS追踪已启动 interval=${interval}ms trackMode=${trackMode} 当前时间=${h}:${m < 10 ? '0' + m : m} 允许时段=${this.workStartTime}~11:30/13:30~${this.workEndTime} 当前是否允许=${this.isInAllowedTrackingTime()}`)
+    console.log(`GPS追踪已启动 interval=${interval}ms trackMode=${trackMode} 当前时间=${h}:${m < 10 ? '0' + m : m} 允许时段=${this.workStartTime}~${this.morningEndTime}/${this.afternoonStartTime}~${this.workEndTime} 当前是否允许=${this.isInAllowedTrackingTime()}`)
   }
 
   /**
@@ -168,7 +352,25 @@ class LocationServiceV2 {
     if (!this.isTracking) return
 
     this.isTracking = false
+    this.trackingEmployeeId = null
     this.locationCallback = null
+    this._iosNativePermissionPreparing = false
+    this._attendancePermissionRefreshInFlight = false
+    this._lastAttendancePermissionRefreshAt = 0
+    this._afternoonAttendanceConfirmedDate = ''
+
+    if (this._usingIosXtfProvider) {
+      this._stopIosKeepAlive()
+      this._usingIosXtfProvider = false
+      IosXtfGpsProvider.stopTracking(true)
+      if (this.uploadTimer) {
+        clearInterval(this.uploadTimer)
+        this.uploadTimer = null
+      }
+      this.uploadCachedLocations()
+      console.log('GPS追踪已停止(XTF iOS定位模式)')
+      return
+    }
 
     if (this._usingNativePlugin) {
       this._stopNativePluginTracking()
@@ -198,7 +400,7 @@ class LocationServiceV2 {
     try {
       if (typeof plus === 'undefined') return false
       const platform = uni.getSystemInfoSync().platform
-      if (platform !== 'android') return false
+      if (platform !== 'android' && !(platform === 'ios' && USE_IOS_UTS_GPS)) return false
       // #ifdef APP-PLUS
       if (typeof startUtsGpsTracking !== 'function' ||
           typeof stopUtsGpsTracking !== 'function' ||
@@ -236,6 +438,57 @@ class LocationServiceV2 {
 
       let startRes = null
       // #ifdef APP-PLUS
+      const nativeEventHandler = platform === 'ios'
+        ? (() => {})
+        : ((event) => {
+          if (!event) return
+
+          this._nativePluginEventCount++
+          const eventType = event.type || 'unknown'
+
+          if (eventType === 'start') {
+            if (!event.success) {
+              this._failNativePluginGate('G2', `start failed: ${event.message || 'unknown'}`)
+            } else {
+              this._nativePluginStartSuccess = true
+              console.log(`[GPS门禁][G2] 启动成功 pluginVersion=${event.pluginVersion || pluginVersion}`)
+            }
+            return
+          }
+          if (eventType === 'upload') {
+            if (event.success) {
+              this._nativePluginUploadSuccessCount++
+              if (this._nativePluginUploadSuccessCount === 1) {
+                console.log(`[GPS门禁][G4] 上传成功 count=${event.count} queue=${event.queueSize}`)
+              } else {
+                console.log(`[原生上传] success=true count=${event.count} queue=${event.queueSize}`)
+              }
+            } else {
+              console.warn(`[原生上传] success=false message=${event.message || ''}`)
+            }
+            return
+          }
+          if (eventType === 'location') {
+            this._nativePluginLocationCount++
+            if (this._nativePluginLocationCount === 1) {
+              console.log(`[GPS门禁][G3] 首条定位到达 lat=${event.latitude} lng=${event.longitude}`)
+            }
+            if (this.locationCallback) {
+              this.locationCallback({
+                latitude: event.latitude,
+                longitude: event.longitude,
+                accuracy: event.accuracy || 0,
+                speed: event.speed || 0,
+                altitude: event.altitude || 0
+              })
+            }
+            return
+          }
+          if (eventType === 'error') {
+            console.warn('[原生服务] 错误:', event.message || '')
+          }
+        })
+
       startRes = startUtsGpsTracking({
         title: 'GPS追踪中',
         content: '正在后台记录位置信息（UTS原生服务）',
@@ -245,55 +498,12 @@ class LocationServiceV2 {
         employeeId: Number(userStore.id),
         trackMode: this.trackMode,
         workStartTime: this.workStartTime,
-        workEndTime: this.workEndTime
-      }, (event) => {
-        if (!event) return
-
-        this._nativePluginEventCount++
-        const eventType = event.type || 'unknown'
-
-        if (eventType === 'start') {
-          if (!event.success) {
-            this._failNativePluginGate('G2', `start failed: ${event.message || 'unknown'}`)
-          } else {
-            this._nativePluginStartSuccess = true
-            console.log(`[GPS门禁][G2] 启动成功 pluginVersion=${event.pluginVersion || pluginVersion}`)
-          }
-          return
-        }
-        if (eventType === 'upload') {
-          if (event.success) {
-            this._nativePluginUploadSuccessCount++
-            if (this._nativePluginUploadSuccessCount === 1) {
-              console.log(`[GPS门禁][G4] 上传成功 count=${event.count} queue=${event.queueSize}`)
-            } else {
-              console.log(`[原生上传] success=true count=${event.count} queue=${event.queueSize}`)
-            }
-          } else {
-            console.warn(`[原生上传] success=false message=${event.message || ''}`)
-          }
-          return
-        }
-        if (eventType === 'location') {
-          this._nativePluginLocationCount++
-          if (this._nativePluginLocationCount === 1) {
-            console.log(`[GPS门禁][G3] 首条定位到达 lat=${event.latitude} lng=${event.longitude}`)
-          }
-          if (this.locationCallback) {
-            this.locationCallback({
-              latitude: event.latitude,
-              longitude: event.longitude,
-              accuracy: event.accuracy || 0,
-              speed: event.speed || 0,
-              altitude: event.altitude || 0
-            })
-          }
-          return
-        }
-        if (eventType === 'error') {
-          console.warn('[原生服务] 错误:', event.message || '')
-        }
-      })
+        workEndTime: this.workEndTime,
+        morningEndTime: this.morningEndTime,
+        afternoonStartTime: this.afternoonStartTime,
+        allowMorning: this.allowMorning,
+        allowAfternoon: this.allowAfternoon
+      }, nativeEventHandler)
       // #endif
 
       if (startRes && startRes.success === false) {
@@ -308,7 +518,11 @@ class LocationServiceV2 {
       if (startRes && startRes.success) {
         this._nativePluginStartSuccess = true
       }
-      this._armNativePluginGates()
+      if (platform === 'ios') {
+        console.log('[GPS门禁][iOS] 原生事件桥已静音，跳过 JS 门禁校验，交由原生独立上传轨迹')
+      } else {
+        this._armNativePluginGates()
+      }
       return true
     } catch (e) {
       this._usingNativePlugin = false
@@ -316,6 +530,419 @@ class LocationServiceV2 {
       console.error('[原生服务] 初始化失败:', e)
       return false
     }
+  }
+
+  async _prepareIOSNativeTracking(interval) {
+    this._iosNativePermissionPreparing = true
+    this._iosNativeBootstrapStartedAt = Date.now()
+    console.log('[GPS门禁][iOS] 先通过 JS 单次定位申请权限，再启动原生定位服务')
+    try {
+      if (!this.isTracking) return
+      const permissionState = await this._ensureIOSNativePermissionReady()
+      if (!permissionState.authorized) {
+        throw new Error(permissionState.message || 'iOS 定位权限未开启')
+      }
+      if (this._startNativePluginTracking(interval)) {
+        this._iosNativePermissionReady = true
+        this.locationCache = []
+        this.saveToLocalStorage()
+        console.log('[GPS门禁][iOS] UTS 原生定位启动成功')
+        return
+      }
+      throw new Error('iOS 原生定位服务启动失败')
+    } catch (err) {
+      console.error('[GPS门禁][iOS] 原生定位启动失败:', err)
+      this.isTracking = false
+      this.trackingEmployeeId = null
+      this.locationCallback = null
+      try {
+        uni.showToast({
+          title: 'iOS原生GPS启动失败',
+          icon: 'none',
+          duration: 2500
+        })
+      } catch (e) { /* ignore */ }
+    } finally {
+      this._iosNativePermissionPreparing = false
+    }
+  }
+
+  _getIOSNativePermissionState() {
+    const state = {
+      raw: -1,
+      name: 'unknown',
+      authorized: false,
+      denied: false,
+      promptable: false,
+      message: '定位权限状态未知'
+    }
+    try {
+      // #ifdef APP-PLUS
+      if (typeof getUtsGpsRuntimeState === 'function') {
+        const runtimeState = getUtsGpsRuntimeState() || {}
+        const raw = Number(runtimeState.authorizationStatusRaw)
+        const name = `${runtimeState.authorizationStatusName || ''}`.trim()
+        if (Number.isFinite(raw)) {
+          state.raw = raw
+        }
+        if (name) {
+          state.name = name
+        }
+      }
+      // #endif
+    } catch (e) {
+      console.warn('[GPS门禁][iOS] 获取原生权限状态失败:', e)
+    }
+
+    switch (state.raw) {
+      case 3:
+        state.name = state.name === 'unknown' ? 'authorizedAlways' : state.name
+        state.authorized = true
+        state.message = '定位权限已开启(始终允许)'
+        break
+      case 4:
+        state.name = state.name === 'unknown' ? 'authorizedWhenInUse' : state.name
+        state.authorized = true
+        state.message = '定位权限已开启(使用App期间)'
+        break
+      case 2:
+        state.name = state.name === 'unknown' ? 'denied' : state.name
+        state.denied = true
+        state.message = '定位权限已拒绝'
+        break
+      case 1:
+        state.name = state.name === 'unknown' ? 'restricted' : state.name
+        state.denied = true
+        state.message = '定位权限受限'
+        break
+      case 0:
+        state.name = state.name === 'unknown' ? 'notDetermined' : state.name
+        state.promptable = true
+        state.message = '等待系统定位授权'
+        break
+      default:
+        state.message = state.name === 'unknown' ? '定位权限状态未知' : `定位权限状态: ${state.name}`
+        break
+    }
+    return state
+  }
+
+  async _ensureIOSNativePermissionReady() {
+    const warmupResult = await this._warmupIOSLocationBridge()
+    let permissionState = this._getIOSNativePermissionState()
+    if (permissionState.authorized || warmupResult.authorized) {
+      return {
+        ...permissionState,
+        authorized: true,
+        denied: false,
+        promptable: false,
+        message: permissionState.message || warmupResult.message
+      }
+    }
+
+    return permissionState
+  }
+
+  _requestIOSLocationAuthorization() {
+    return new Promise((resolve) => {
+      this._getCurrentLocationWithFallback().then(() => resolve()).catch(() => resolve())
+    })
+  }
+
+  async _warmupIOSLocationBridge(maxAttempts = 4) {
+    let lastError = null
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        await this._getCurrentLocationWithFallback()
+        const currentState = this._getIOSNativePermissionState()
+        return {
+          ...currentState,
+          authorized: true,
+          denied: false,
+          promptable: false,
+          message: currentState.message || '定位权限已确认'
+        }
+      } catch (err) {
+        lastError = err
+        console.warn(`[GPS门禁][iOS] 定位探测失败 attempt=${attempt}/${maxAttempts}:`, err)
+      }
+
+      const currentState = this._getIOSNativePermissionState()
+      if (currentState.denied) {
+        return currentState
+      }
+      if (this._isIOSLocationTemporarilyUnavailable(lastError)) {
+        return {
+          ...currentState,
+          authorized: true,
+          denied: false,
+          promptable: false,
+          message: '定位权限已确认，等待首个可用坐标'
+        }
+      }
+      if (currentState.authorized) {
+        return {
+          ...currentState,
+          authorized: true,
+          denied: false,
+          promptable: false,
+          message: currentState.message || '定位权限已确认'
+        }
+      }
+      if (attempt < maxAttempts) {
+        await this._sleep(1200)
+      }
+    }
+
+    const finalState = this._getIOSNativePermissionState()
+    if (finalState.authorized) {
+      return {
+        ...finalState,
+        authorized: true,
+        denied: false,
+        promptable: false,
+        message: finalState.message || '定位权限已确认'
+      }
+    }
+    return {
+      ...finalState,
+      message: finalState.message || (lastError ? '定位探测失败' : '定位权限未开启')
+    }
+  }
+
+  _getCurrentLocationWithFallback() {
+    return new Promise((resolve, reject) => {
+      uni.getLocation({
+        type: 'gcj02',
+        geocode: false,
+        highAccuracyExpireTime: 10000,
+        isHighAccuracy: true,
+        success: (res) => {
+          resolve({
+            latitude: res.latitude,
+            longitude: res.longitude,
+            accuracy: res.accuracy || 0,
+            speed: res.speed || 0,
+            altitude: res.altitude || 0,
+            timestamp: Date.now()
+          })
+        },
+        fail: (firstError) => {
+          uni.getLocation({
+            type: 'gcj02',
+            success: (res) => {
+              resolve({
+                latitude: res.latitude,
+                longitude: res.longitude,
+                accuracy: res.accuracy || 0,
+                speed: res.speed || 0,
+                altitude: res.altitude || 0,
+                timestamp: Date.now()
+              })
+            },
+            fail: (secondError) => {
+              reject(secondError || firstError)
+            }
+          })
+        }
+      })
+    })
+  }
+
+  _isIOSLocationTemporarilyUnavailable(error) {
+    const message = String(error?.errMsg || error?.message || error || '')
+    return /PGLocation Code=2|不能获取到位置|getLocation:fail/i.test(message)
+  }
+
+  _showIOSLocationPermissionGuide(permissionState = null) {
+    const state = permissionState || this._getIOSNativePermissionState()
+    if (state.authorized || this._iosPermissionGuideShown) return Promise.resolve()
+    this._iosPermissionGuideShown = true
+    return Promise.resolve()
+  }
+
+  _sleep(ms) {
+    return new Promise(resolve => setTimeout(resolve, ms))
+  }
+
+  _startIosKeepAlive(interval) {
+    try {
+      if (!USE_IOS_KEEP_LIVE || typeof plus === 'undefined') return false
+      const platform = uni.getSystemInfoSync().platform
+      if (platform !== 'ios') return false
+      // #ifdef APP-PLUS
+      if (typeof KeepLive !== 'function') return false
+      // #endif
+
+      if (!this._iosKeepLive) {
+        this._iosKeepLive = new KeepLive()
+      }
+
+      const timerSeconds = Math.max(15, Math.ceil((Number(interval) || 15000) / 1000))
+      this._iosKeepLiveTimerSeconds = timerSeconds
+
+      try {
+        if (typeof this._iosKeepLive.register === 'function') {
+          this._iosKeepLive.register()
+        }
+      } catch (e) {
+        console.warn('[GPS][iOS][KeepLive] register failed:', e)
+      }
+
+      try {
+        if (typeof this._iosKeepLive.clearAllCTimer === 'function') {
+          this._iosKeepLive.clearAllCTimer()
+        } else if (typeof this._iosKeepLive.cancelCSystemTimer === 'function') {
+          this._iosKeepLive.cancelCSystemTimer()
+        }
+      } catch (e) { /* ignore */ }
+
+      if (typeof this._iosKeepLive.onStartCSystemTimer === 'function') {
+        this._iosKeepLive.onStartCSystemTimer(timerSeconds, () => {
+          this._onIosKeepAliveTick()
+        })
+      }
+
+      console.log(`[GPS][iOS][KeepLive] started timer=${timerSeconds}s`)
+      return true
+    } catch (e) {
+      console.warn('[GPS][iOS][KeepLive] start failed:', e)
+      return false
+    }
+  }
+
+  _stopIosKeepAlive() {
+    try {
+      if (!this._iosKeepLive) return
+      if (typeof this._iosKeepLive.clearAllCTimer === 'function') {
+        this._iosKeepLive.clearAllCTimer()
+      } else if (typeof this._iosKeepLive.cancelCSystemTimer === 'function') {
+        this._iosKeepLive.cancelCSystemTimer()
+      }
+      if (typeof this._iosKeepLive.unregister === 'function') {
+        this._iosKeepLive.unregister()
+      }
+      console.log('[GPS][iOS][KeepLive] stopped')
+    } catch (e) {
+      console.warn('[GPS][iOS][KeepLive] stop failed:', e)
+    }
+  }
+
+  _onIosKeepAliveTick() {
+    if (!this.isTracking || !this._usingIosXtfProvider) return
+    IosXtfGpsProvider.getLastLocation()
+      .then((location) => {
+        if (!location) return
+        this.addToCache(location)
+        if (this.locationCallback) {
+          this.locationCallback(location)
+        }
+      })
+      .catch((error) => {
+        console.warn('[GPS][iOS][KeepLive] last location unavailable:', error)
+      })
+      .finally(() => {
+        this.uploadCachedLocations()
+      })
+  }
+
+  _startIosXtfTracking(interval) {
+    this._iosNativePermissionPreparing = true
+    this._iosNativePermissionReady = false
+    this._iosNativeBootstrapStartedAt = Date.now()
+    this._usingIosXtfProvider = false
+    this._usingNativePlugin = false
+
+    try {
+      IosXtfGpsProvider.requestPermission()
+      if (!IosXtfGpsProvider.ensureProviderEnabled()) {
+        throw new Error('系统定位服务未开启')
+      }
+
+      const startResult = IosXtfGpsProvider.startTracking({
+        interval,
+        title: 'GPS追踪中',
+        content: '正在后台记录位置信息',
+        callback: (location) => {
+          if (!this.isTracking) return
+          this._iosNativePermissionPreparing = false
+          this._iosNativePermissionReady = true
+          this._iosNativeBootstrapStartedAt = Date.now()
+          this._usingIosXtfProvider = true
+          this.addToCache(location)
+          if (this.locationCallback) {
+            this.locationCallback(location)
+          }
+        },
+        errorCallback: (error) => {
+          console.warn('[GPS][iOS][XTF] 定位回调异常:', error)
+        }
+      })
+
+      if (!startResult || startResult.started !== true) {
+        throw new Error(startResult?.reason || 'XTF iOS GPS start failed')
+      }
+
+      this._usingIosXtfProvider = true
+      this._startIosKeepAlive(interval)
+      if (this.trackingTimer) {
+        clearInterval(this.trackingTimer)
+        this.trackingTimer = null
+      }
+      if (!this.uploadTimer) {
+        this.uploadTimer = setInterval(() => {
+          this.uploadCachedLocations()
+        }, 60000)
+      }
+
+      IosXtfGpsProvider.getLastLocation()
+        .then((location) => {
+          if (!this.isTracking || !location) return
+          this._iosNativePermissionPreparing = false
+          this._iosNativePermissionReady = true
+          this.addToCache(location)
+          if (this.locationCallback) {
+            this.locationCallback(location)
+          }
+        })
+        .catch(() => {})
+
+      console.log(`[GPS][iOS][XTF] tracking started interval=${interval}ms`)
+      return true
+    } catch (error) {
+      this._iosNativePermissionPreparing = false
+      this._iosNativePermissionReady = false
+      this._usingIosXtfProvider = false
+      this.isTracking = false
+      this.trackingEmployeeId = null
+      this.locationCallback = null
+      if (this.uploadTimer) {
+        clearInterval(this.uploadTimer)
+        this.uploadTimer = null
+      }
+      this._stopIosKeepAlive()
+      try {
+        IosXtfGpsProvider.stopTracking(true)
+      } catch (e) { /* ignore */ }
+      console.error('[GPS][iOS][XTF] start failed:', error)
+      try {
+        uni.showToast({
+          title: error?.message || 'iOS定位启动失败',
+          icon: 'none',
+          duration: 2500
+        })
+      } catch (e) { /* ignore */ }
+      return false
+    }
+  }
+
+  isIOSGpsBootstrapBusy() {
+    const platform = uni.getSystemInfoSync().platform
+    if (platform !== 'ios') return false
+    if (this._iosNativePermissionPreparing) return true
+    if (!USE_IOS_UTS_GPS && !USE_IOS_XTF_GPS) return false
+    const elapsed = Date.now() - (this._iosNativeBootstrapStartedAt || 0)
+    return !!this.isTracking && !this._usingNativePlugin && !this._usingIosXtfProvider && elapsed >= 0 && elapsed < 20000
   }
 
   _stopNativePluginTracking() {
@@ -365,27 +992,36 @@ class LocationServiceV2 {
   _armNativePluginGates() {
     this._clearNativePluginGateTimers()
     if (!this._usingNativePlugin) return
+    const platform = uni.getSystemInfoSync().platform
 
     const g2 = setTimeout(() => {
       if (!this.isTracking || !this._usingNativePlugin || this._nativePluginGateFailed) return
       if (!this._nativePluginStartSuccess) {
-        this._failNativePluginGate('G2', 'startTracking后2秒未收到start success')
+        this._failNativePluginGate('G2', 'startTracking后未收到start success')
       }
-    }, 2000)
+    }, platform === 'ios' ? 8000 : 2000)
 
     const g3 = setTimeout(() => {
       if (!this.isTracking || !this._usingNativePlugin || this._nativePluginGateFailed) return
       if (this._nativePluginLocationCount < 1) {
+        if (platform === 'ios') {
+          console.warn('[GPS门禁][G3] iOS 原生定位尚未拿到首个坐标，继续保持原生链路等待系统返回位置')
+          return
+        }
         this._failNativePluginGate('G3', '15秒内未收到location事件')
       }
-    }, 15000)
+    }, platform === 'ios' ? 90000 : 15000)
 
     const g4 = setTimeout(() => {
       if (!this.isTracking || !this._usingNativePlugin || this._nativePluginGateFailed) return
       if (this._nativePluginUploadSuccessCount < 1) {
+        if (platform === 'ios') {
+          console.warn('[GPS门禁][G4] iOS 原生定位尚未完成首包上传，继续等待原生队列刷盘与上传')
+          return
+        }
         this._failNativePluginGate('G4', '60秒内未收到upload success')
       }
-    }, 60000)
+    }, platform === 'ios' ? 240000 : 60000)
 
     this._nativePluginGateTimers.push(g2, g3, g4)
   }
@@ -395,11 +1031,41 @@ class LocationServiceV2 {
     this._nativePluginGateFailed = true
     console.error(`[GPS门禁][${gateId}] 失败: ${reason}`)
 
+    const platform = uni.getSystemInfoSync().platform
+    if (platform === 'ios' && USE_IOS_UTS_GPS) {
+      try {
+        this._stopNativePluginTracking()
+        console.error(`[GPS门禁][${gateId}] iOS 原生 UTS 失败，已禁止自动回退 JS 定位链路`)
+        this.isTracking = false
+        this.trackingEmployeeId = null
+        this.locationCallback = null
+        if (this.trackingTimer) {
+          clearInterval(this.trackingTimer)
+          this.trackingTimer = null
+        }
+        if (this.uploadTimer) {
+          clearInterval(this.uploadTimer)
+          this.uploadTimer = null
+        }
+        try {
+          uni.showToast({
+            title: `iOS原生GPS失败(${gateId})`,
+            icon: 'none',
+            duration: 2500
+          })
+        } catch (e) { /* ignore */ }
+        return
+      } catch (fallbackError) {
+        console.error('[GPS门禁] iOS 回退 JS 定位失败:', fallbackError)
+      }
+    }
+
     try {
       this._stopNativePluginTracking()
     } catch (e) { /* ignore */ }
 
     this.isTracking = false
+    this.trackingEmployeeId = null
     this.locationCallback = null
     if (this.trackingTimer) {
       clearInterval(this.trackingTimer)
@@ -419,6 +1085,11 @@ class LocationServiceV2 {
   }
 
   _startJsTrackingFallback() {
+    const platform = uni.getSystemInfoSync().platform
+    if (platform === 'ios' && (USE_IOS_UTS_GPS || USE_IOS_XTF_GPS)) {
+      console.warn('[GPS门禁][iOS] 当前版本已禁用 JS 定位回退，避免再次触发不稳定链路')
+      return
+    }
     if (!this.isTracking || this._usingNativePlugin) return
     if (!this.uploadTimer) {
       this.uploadTimer = setInterval(() => {
@@ -442,6 +1113,10 @@ class LocationServiceV2 {
    */
   resumeAfterWake() {
     if (!this.isTracking) return
+    if (this._usingIosXtfProvider) {
+      console.log('[GPS恢复] iOS XTF 模式运行中，无需重启 JS 定位链路')
+      return
+    }
     if (this._usingNativePlugin) {
       console.log('[GPS恢复] 原生服务模式，无需重启JS定位引擎')
       return
@@ -461,7 +1136,13 @@ class LocationServiceV2 {
         if (this.locationCallback) this.locationCallback(loc)
         console.log('[GPS恢复] 即时定位成功:', loc.latitude, loc.longitude)
       })
-      .catch(err => console.warn('[GPS恢复] 即时定位失败:', err))
+      .catch(err => {
+        if (this._isIOSLocationTemporarilyUnavailable(err)) {
+          console.warn('[GPS恢复] 即时定位暂无可用坐标，等待持续定位回调:', err)
+          return
+        }
+        console.warn('[GPS恢复] 即时定位失败:', err)
+      })
 
     // (b) 重启 uni.startLocationUpdate（息屏后旧监听可能已失效）
     try { uni.offLocationChange() } catch (e) { /* ignore */ }
@@ -469,23 +1150,14 @@ class LocationServiceV2 {
 
     setTimeout(() => {
       if (!this.isTracking) return
-      uni.startLocationUpdate({
-        type: 'gcj02',
-        success: () => {
-          console.log('[GPS恢复] uni.startLocationUpdate 已重启')
-          uni.onLocationChange((location) => {
-            const formatted = {
-              latitude: location.latitude,
-              longitude: location.longitude,
-              accuracy: location.accuracy || 0,
-              speed: location.speed || 0,
-              altitude: location.altitude || 0
-            }
-            this.addToCache(formatted)
-            if (this.locationCallback) this.locationCallback(formatted)
-          })
-        },
-        fail: (err) => console.warn('[GPS恢复] uni.startLocationUpdate 重启失败:', err)
+      this._startLocationUpdateWithRetry('GPS恢复', () => {
+        this._registerLocationChangeListener('GPS恢复')
+      }).catch((err) => {
+        if (this._isIOSLocationTemporarilyUnavailable(err)) {
+          console.warn('[GPS恢复] 持续定位暂不可用，等待系统恢复可定位状态:', err)
+          return
+        }
+        console.warn('[GPS恢复] uni.startLocationUpdate 重启失败:', err)
       })
     }, 500)
 
@@ -515,6 +1187,14 @@ class LocationServiceV2 {
    * 获取单次位置
    */
   getCurrentLocation() {
+    const platform = uni.getSystemInfoSync().platform
+    if (platform === 'ios') {
+      if (USE_IOS_XTF_GPS) {
+        return IosXtfGpsProvider.getLastLocation()
+          .catch(() => this._getIOSCurrentLocationWithRetry())
+      }
+      return this._getIOSCurrentLocationWithRetry()
+    }
     return new Promise((resolve, reject) => {
       uni.getLocation({
         type: 'gcj02',
@@ -536,6 +1216,92 @@ class LocationServiceV2 {
     })
   }
 
+  _getIOSCurrentLocationWithRetry(maxAttempts = 3, delayMs = 1200) {
+    return new Promise((resolve, reject) => {
+      let lastError = null
+
+      const attemptGet = (attempt) => {
+        this._getCurrentLocationWithFallback()
+          .then(resolve)
+          .catch(async (err) => {
+            lastError = err
+            if (attempt < maxAttempts && this._isIOSLocationTemporarilyUnavailable(err)) {
+              console.warn(`[GPS][iOS] 单次定位暂不可用，准备重试 ${attempt}/${maxAttempts}:`, err)
+              await this._sleep(delayMs)
+              attemptGet(attempt + 1)
+              return
+            }
+            reject(lastError || err)
+          })
+      }
+
+      attemptGet(1)
+    })
+  }
+
+  _registerLocationChangeListener(tag = 'GPS') {
+    try { uni.offLocationChange() } catch (e) { /* ignore */ }
+    uni.onLocationChange((location) => {
+      const formatted = {
+        latitude: location.latitude,
+        longitude: location.longitude,
+        accuracy: location.accuracy || 0,
+        speed: location.speed || 0,
+        altitude: location.altitude || 0
+      }
+      this.addToCache(formatted)
+      if (this.locationCallback) this.locationCallback(formatted)
+    })
+    console.log(`[${tag}] onLocationChange 已绑定`)
+  }
+
+  _startLocationUpdateWithRetry(tag = 'GPS', onSuccess, maxAttempts = 3, delayMs = 1500) {
+    return new Promise((resolve, reject) => {
+      let lastError = null
+      const platform = uni.getSystemInfoSync().platform
+
+      const attemptStart = (attempt) => {
+        if (!this.isTracking) {
+          resolve(false)
+          return
+        }
+
+        uni.startLocationUpdate({
+          type: 'gcj02',
+          success: () => {
+            console.log(`[${tag}] uni.startLocationUpdate 已启动`)
+            if (typeof onSuccess === 'function') {
+              try {
+                onSuccess()
+              } catch (callbackError) {
+                console.warn(`[${tag}] 定位监听绑定异常:`, callbackError)
+              }
+            }
+            resolve(true)
+          },
+          fail: async (err) => {
+            lastError = err
+            const canRetry =
+              platform === 'ios' &&
+              attempt < maxAttempts &&
+              this._isIOSLocationTemporarilyUnavailable(err)
+
+            if (canRetry) {
+              console.warn(`[${tag}] uni.startLocationUpdate 暂不可用，准备重试 ${attempt}/${maxAttempts}:`, err)
+              await this._sleep(delayMs)
+              attemptStart(attempt + 1)
+              return
+            }
+
+            reject(lastError || err)
+          }
+        })
+      }
+
+      attemptStart(1)
+    })
+  }
+
   // ==================== 定位引擎 ====================
 
   _startLocationTracking() {
@@ -547,25 +1313,22 @@ class LocationServiceV2 {
         this.addToCache(location)
         if (this.locationCallback) this.locationCallback(location)
       })
-      .catch(err => console.error('[GPS引擎] 首次定位失败:', err))
+      .catch(err => {
+        if (this._isIOSLocationTemporarilyUnavailable(err)) {
+          console.warn('[GPS引擎] 首次定位暂无可用坐标，改由持续定位链路接管:', err)
+          return
+        }
+        console.error('[GPS引擎] 首次定位失败:', err)
+      })
 
-    uni.startLocationUpdate({
-      type: 'gcj02',
-      success: () => {
-        console.log('[GPS引擎] uni.startLocationUpdate 已启动')
-        uni.onLocationChange((location) => {
-          const formatted = {
-            latitude: location.latitude,
-            longitude: location.longitude,
-            accuracy: location.accuracy || 0,
-            speed: location.speed || 0,
-            altitude: location.altitude || 0
-          }
-          this.addToCache(formatted)
-          if (this.locationCallback) this.locationCallback(formatted)
-        })
-      },
-      fail: (err) => console.error('[GPS引擎] uni.startLocationUpdate 失败:', err)
+    this._startLocationUpdateWithRetry('GPS引擎', () => {
+      this._registerLocationChangeListener('GPS引擎')
+    }).catch((err) => {
+      if (this._isIOSLocationTemporarilyUnavailable(err)) {
+        console.warn('[GPS引擎] uni.startLocationUpdate 暂不可用，等待后续恢复:', err)
+        return
+      }
+      console.error('[GPS引擎] uni.startLocationUpdate 失败:', err)
     })
 
     // 定时器备份：防止 onLocationChange 在某些ROM上不触发
@@ -590,6 +1353,7 @@ class LocationServiceV2 {
     if (platform === 'android') {
       this._startAndroidKeepAlive()
     } else if (platform === 'ios') {
+      if (USE_IOS_XTF_GPS) return
       this._startIOSBackgroundLocation()
     }
     // #endif
@@ -601,6 +1365,7 @@ class LocationServiceV2 {
     if (platform === 'android') {
       this._stopAndroidKeepAlive()
     } else if (platform === 'ios') {
+      if (USE_IOS_XTF_GPS) return
       this._stopIOSBackgroundLocation()
     }
     // #endif
@@ -1171,6 +1936,10 @@ class LocationServiceV2 {
 
   _startIOSBackgroundLocation() {
     try {
+      if (config?.iosRuntime?.enableJsBackgroundLocationBridge === false) {
+        console.log('iOS JS 后台定位桥已关闭，使用 uni.startLocationUpdate / UTS 原生链路')
+        return
+      }
       const CLLocationManager = plus.ios.importClass('CLLocationManager')
       if (!CLLocationManager) return
 
@@ -1192,6 +1961,10 @@ class LocationServiceV2 {
 
   _stopIOSBackgroundLocation() {
     try {
+      if (config?.iosRuntime?.enableJsBackgroundLocationBridge === false) {
+        this._iosLocationManager = null
+        return
+      }
       if (this._iosLocationManager) {
         this._iosLocationManager.plusCallMethod({
           setAllowsBackgroundLocationUpdates: false
@@ -1222,10 +1995,16 @@ class LocationServiceV2 {
       return
     }
 
+    if (this._shouldRefreshAfternoonAttendancePermission()) {
+      this._refreshAfternoonAttendancePermission()
+      console.log('[GPS][iOS] 下午打卡截止后等待考勤复核，本条轨迹暂不入库')
+      return
+    }
+
     if (!this.isInAllowedTrackingTime()) {
       const h = new Date().getHours()
       const m = new Date().getMinutes()
-      console.log(`[GPS] 不在追踪时段，当前${h}:${m < 10 ? '0' + m : m}，时段: ${this.workStartTime}~11:30 / 13:30~${this.workEndTime}`)
+      console.log(`[GPS] 不在追踪时段，当前${h}:${m < 10 ? '0' + m : m}，时段: ${this.workStartTime}~${this.morningEndTime} / ${this.afternoonStartTime}~${this.workEndTime}`)
       return
     }
 

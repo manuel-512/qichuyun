@@ -4,7 +4,7 @@
     <view class="ambient-blob"></view>
 
     <!-- 公海统计 3个独立的卡片 -->
-    <view class="stats-grid">
+    <view class="stats-grid" v-if="canList">
       <view class="stat-card">
         <text class="stat-num text-black">{{ poolStats.poolCount || 0 }}</text>
         <text class="stat-label">总客户</text>
@@ -19,8 +19,13 @@
       </view>
     </view>
 
+    <view v-if="!canList" class="perm-deny">
+      <text class="perm-deny-title">无访问权限</text>
+      <text class="perm-deny-desc">需要 system:customer:list</text>
+    </view>
+
     <!-- 公海客户列表 -->
-    <scroll-view scroll-y class="list-scroll" @scrolltolower="loadMore" refresher-enabled @refresherrefresh="onRefresh" :refresher-triggered="refreshing">
+    <scroll-view v-else scroll-y class="list-scroll" @scrolltolower="loadMore" refresher-enabled @refresherrefresh="onRefresh" :refresher-triggered="refreshing">
       <view v-if="list.length === 0 && !loading" class="empty"><text>公海暂无客户</text></view>
       
       <view v-for="(item, index) in list" :key="item.id" class="pool-card" :style="{ animationDelay: index * 0.05 + 's' }">
@@ -33,7 +38,7 @@
         </view>
         <view class="card-actions">
           <button class="action-btn outline-btn" size="mini" @click="goDetail(item.id)">查看详情</button>
-          <button class="action-btn solid-btn" size="mini" @click="handleClaim(item)">领取客户</button>
+          <button v-if="canClaim" class="action-btn solid-btn" size="mini" @click="handleClaim(item)">领取客户</button>
         </view>
       </view>
       <view style="height: 60rpx;"></view>
@@ -44,8 +49,11 @@
 <script setup>
 import { ref, onMounted, getCurrentInstance } from 'vue'
 import { listCustomer, claimCustomer, getCustomerStatistics } from '@/api/customer'
+import { canCustomerList, canCustomerEdit } from '@/utils/customerPerms'
 
 const { proxy } = getCurrentInstance()
+const canList = canCustomerList()
+const canClaim = canCustomerEdit()
 const list = ref([])
 const poolStats = ref({})
 const loading = ref(false)
@@ -66,6 +74,7 @@ function getIntentionLabel(intention) {
 }
 
 async function loadStats() {
+  if (!canList) return
   try {
     const res = await getCustomerStatistics()
     if (res.code === 200 && res.data) poolStats.value = res.data
@@ -73,6 +82,10 @@ async function loadStats() {
 }
 
 async function loadList(reset = true) {
+  if (!canList) {
+    list.value = []
+    return
+  }
   if (reset) { pageNum.value = 1; hasMore.value = true }
   loading.value = true
   try {
@@ -88,6 +101,10 @@ function loadMore() { if (!hasMore.value || loading.value) return; pageNum.value
 function onRefresh() { refreshing.value = true; loadList(true); loadStats() }
 
 async function handleClaim(item) {
+  if (!canClaim) {
+    uni.showToast({ title: '无认领权限（需 system:customer:edit）', icon: 'none' })
+    return
+  }
   try {
     await proxy.$modal.confirm(`确认认领客户"${item.customerName}"？`)
     const res = await claimCustomer(item.id)
@@ -111,6 +128,16 @@ onMounted(() => { loadList(); loadStats() })
   position: relative;
   overflow: hidden;
 }
+
+.perm-deny {
+  margin: 32rpx;
+  padding: 40rpx 28rpx;
+  text-align: center;
+  background: rgba(255, 255, 255, 0.9);
+  border-radius: 20rpx;
+}
+.perm-deny-title { display: block; font-size: 30rpx; font-weight: 800; margin-bottom: 12rpx; }
+.perm-deny-desc { font-size: 24rpx; color: #64748b; }
 
 /* 光斑背景 */
 .ambient-blob {

@@ -34,14 +34,16 @@
 
     <!-- 定位信息面板 - 独立于地图外部 -->
     <view class="info-panel" v-if="!showFieldModal">
-      <view style="display: flex; justify-content: space-between; align-items: center;">
+      <view class="info-header">
         <view class="info-addr-wrap">
           <view class="icon-location"></view>
-          <text class="info-addr">{{ currentAddr || '定位中...' }}</text>
+          <view class="addr-text-group">
+            <text class="info-label">当前位置</text>
+            <text class="info-addr">{{ displayAddr }}</text>
+          </view>
         </view>
-        <!-- 轨迹按钮 -->
-        <view @tap="toggleTrack" style="padding: 8rpx 16rpx; background: #3b82f6; border-radius: 6rpx;">
-          <text style="font-size: 22rpx; color: #fff; font-weight: 600;">{{ showTrack ? '隐藏轨迹' : '显示轨迹' }}</text>
+        <view class="track-btn" @tap="toggleTrack">
+          <text class="track-btn-text">{{ showTrack ? '隐藏轨迹' : '显示轨迹' }}</text>
         </view>
       </view>
       <view class="info-meta">
@@ -68,7 +70,7 @@
         <text class="action-text">{{ clockWindow.text }}</text>
       </view>
       <view v-else-if="!isLocated" class="clockin-btn locating">
-        <text class="time-text">•••</text>
+        <text class="time-text">...</text>
         <text class="action-text">正在定位</text>
       </view>
       <view v-else-if="isInRange" class="clockin-btn primary" :class="{ done: clockWindow.disabled || submitting || !canClock }" @click="handleClock">
@@ -85,6 +87,7 @@
     <text class="hint-text warn" v-if="clockWindow.statusHint">{{ clockWindow.statusHint }}</text>
     <text class="hint-text" v-else-if="clockWindow.nextHint">{{ clockWindow.nextHint }}</text>
     <text class="hint-text" v-else-if="!canClock && isLocated">{{ cannotClockReason }}</text>
+    <text class="hint-text warn" v-if="overrideHint">{{ overrideHint }}</text>
     <text class="hint-text ok" v-else-if="gpsAccuracy > 0 && gpsAccuracy <= 100">定位精度 {{ gpsAccuracy }}m</text>
     <text class="hint-text warn" v-else-if="gpsAccuracy > 100">定位精度 {{ gpsAccuracy }}m · 精度不足</text>
 
@@ -116,32 +119,109 @@
         <text class="today-tag ok" v-else-if="clockOutTime && clockOutStatus === 0">正常</text>
       </view>
       <view class="today-footer" v-if="attendanceConfig.workStartTime">
-        <text class="today-footer-text">{{ attendanceConfig.workStartTime }} – {{ attendanceConfig.workEndTime }} · {{ attendanceConfig.isSummer ? '夏令时' : '冬令时' }}</text>
+        <text class="today-footer-text">{{ attendanceConfig.workStartTime }} - {{ attendanceConfig.workEndTime }} · {{ attendanceConfig.isSummer ? '夏令时' : '冬令时' }}</text>
       </view>
     </view>
 
     </scroll-view>
 
     <!-- 外勤打卡弹窗 -->
-    <view class="field-modal" v-if="showFieldModal">
-      <view class="field-modal-content">
-        <text class="field-modal-title">外勤打卡</text>
-        <text class="field-modal-desc">当前不在打卡范围内，请填写外勤信息</text>
-        <input class="field-input" v-model="fieldLocation" placeholder="外勤地点" />
-        <textarea class="field-textarea" v-model="fieldReason" placeholder="外勤事由" :maxlength="200" />
-        <view class="field-photo-row" @click="takeScenePhoto">
-          <view class="icon-camera"></view>
-          <text class="field-photo-label">{{ scenePhotoUrl ? '已拍摄现场照片' : '拍摄现场照片（必填）' }}</text>
-        </view>
-        <view class="field-modal-btns">
-          <button class="field-cancel-btn" @click="showFieldModal = false">取消</button>
-          <button class="field-confirm-btn" @click="confirmFieldClock" :disabled="submitting">
-            {{ submitting ? '提交中...' : '确认打卡' }}
-          </button>
+    <view class="field-modal" v-if="showFieldModal" @click.self="closeFieldModal">
+      <view class="field-modal-dialog">
+        <view class="field-modal-content">
+          <scroll-view scroll-y class="field-modal-scroll" show-scrollbar="false">
+            <view class="field-modal-hero">
+              <view class="field-modal-topline">
+                <view class="field-hero-badge">
+                  <text class="field-hero-badge-text">外勤打卡</text>
+                </view>
+                <text class="field-modal-caption">请确认地址、说明与现场照片</text>
+              </view>
+              <text class="field-modal-title">保持地址与轨迹一致</text>
+              <view class="field-hero-meta">
+                <text class="field-hero-meta-item">自动定位详细地址</text>
+                <text class="field-hero-meta-item">补充信息一并提交</text>
+                <text class="field-hero-meta-item">现场照片必传</text>
+              </view>
+            </view>
+
+            <view class="field-section-card">
+              <view class="field-section-head">
+                <text class="field-section-title">外勤地点</text>
+                <text class="field-refresh-btn" @click="refreshFieldAddress">刷新地址</text>
+              </view>
+              <view class="field-address-chip">
+                <view class="icon-location field-address-icon"></view>
+                <text class="field-address-text">{{ fieldResolvedAddress }}</text>
+              </view>
+              <view class="field-location-meta">
+                <text class="field-meta-pill" v-if="distance >= 0">距考勤点 {{ distanceDisplay }}</text>
+                <text class="field-meta-pill" v-if="gpsAccuracy > 0">定位精度 {{ gpsAccuracy }}m</text>
+                <text class="field-meta-pill" v-if="fieldCoordinateText">{{ fieldCoordinateText }}</text>
+              </view>
+              <input
+                class="field-input"
+                v-model="fieldLocation"
+                maxlength="40"
+                placeholder="可补充楼栋、门牌或客户名称（选填）"
+              />
+              <text class="field-help-text">补充信息会与详细地址一并保存到外勤记录。</text>
+            </view>
+
+            <view class="field-section-card">
+              <view class="field-section-head">
+                <text class="field-section-title">外勤说明</text>
+                <text class="field-count-text">{{ fieldReasonCount }}/200</text>
+              </view>
+              <textarea
+                class="field-textarea"
+                v-model="fieldReason"
+                placeholder="请填写拜访对象、外勤事项或现场情况"
+                :maxlength="200"
+              ></textarea>
+            </view>
+
+            <view class="field-section-card">
+              <view class="field-section-head">
+                <text class="field-section-title">现场照片</text>
+                <text class="field-photo-status" :class="scenePhotoStateClass">{{ scenePhotoStateText }}</text>
+              </view>
+              <view
+                v-if="!scenePhotoPreview"
+                class="field-photo-upload"
+                :class="{ 'is-uploading': scenePhotoUploading }"
+                @click="takeScenePhoto"
+              >
+                <view class="icon-camera"></view>
+                <text class="field-photo-upload-title">{{ scenePhotoUploading ? '照片上传中...' : '拍摄现场照片' }}</text>
+                <text class="field-photo-upload-desc">建议拍摄门头、现场环境或客户接待区域</text>
+              </view>
+              <view v-else class="field-photo-preview-wrap">
+                <image class="field-photo-image" :src="scenePhotoPreview" mode="aspectFill" @click="previewScenePhoto" />
+                <view class="field-photo-actions">
+                  <text class="field-link-btn" @click="previewScenePhoto">预览</text>
+                  <text class="field-link-btn" @click="takeScenePhoto">{{ scenePhotoUploading ? '上传中' : '重拍' }}</text>
+                  <text class="field-link-btn danger" v-if="scenePhotoUploadError" @click="retryScenePhotoUpload">重试上传</text>
+                </view>
+                <text class="field-help-text" v-if="scenePhotoUploadError">{{ scenePhotoUploadError }}</text>
+                <text class="field-help-text" v-else>照片会在提交前上传到服务器，当前状态会实时同步。</text>
+              </view>
+            </view>
+
+            <text class="field-submit-tip">
+              {{ fieldHasPreciseAddress ? '提交后将保留当前定位地址、说明与现场照片。' : '正在解析详细地址，请稍候后再提交。' }}
+            </text>
+          </scroll-view>
+          <view class="field-modal-btns">
+            <button class="field-cancel-btn" @click="closeFieldModal">取消</button>
+            <button class="field-confirm-btn" @click="confirmFieldClock" :disabled="submitting || scenePhotoUploading">
+              {{ submitting ? '提交中...' : scenePhotoUploading ? '照片上传中...' : '确认外勤打卡' }}
+            </button>
+          </view>
         </view>
       </view>
     </view>
-  </template><!-- v-else end -->
+    </template><!-- v-else end -->
   </view>
 </template>
 
@@ -151,7 +231,7 @@ import { getActiveLocation } from '@/api/location'
 import { clockIn, getMyTodayRecord, getConfigForClock } from '@/api/attendance'
 import { getGpsTrack } from '@/api/gps'
 import config from '@/config'
-import { getToken } from '@/utils/auth'
+import upload from '@/utils/upload'
 import { useUserStore } from '@/store/modules/user'
 import { isClockExempt } from '@/constants/roles'
 import LocationService from '@/utils/LocationServiceV2.js'
@@ -211,6 +291,7 @@ const isExemptFromClock = computed(() => isClockExempt(userStore.roles))
 const securityWarning = ref('')
 const isMockLocation = ref(false)
 const gpsAccuracy = ref(0)
+const offSegments = ref({ morning: false, afternoon: false })
 
 function checkMockLocation(res) {
   // #ifdef APP-PLUS
@@ -235,6 +316,43 @@ function checkMockLocation(res) {
   if (securityWarning.value.includes('模拟定位')) securityWarning.value = ''
   return false
 }
+
+function getCurrentMinutes() {
+  const parts = (timeStr.value || '').split(':')
+  const hours = Number.parseInt(parts[0], 10)
+  const minutes = Number.parseInt(parts[1] || '0', 10)
+  if (Number.isNaN(hours) || Number.isNaN(minutes)) {
+    const now = new Date()
+    return now.getHours() * 60 + now.getMinutes()
+  }
+  return hours * 60 + minutes
+}
+
+function getCurrentSegment() {
+  const morningEndMinutes = parseTimeToMinutes(attendanceConfig.value.morningEndTime)
+  const afternoonStartMinutes = parseTimeToMinutes(attendanceConfig.value.afternoonStartTime)
+  if (!morningEndMinutes || !afternoonStartMinutes) return ''
+  const afternoonCheckinStartMinutes = parseTimeToMinutes(
+    attendanceConfig.value.afternoonCheckinStart,
+    afternoonStartMinutes
+  )
+  const currentMinutes = getCurrentMinutes()
+  if (currentMinutes < morningEndMinutes) return 'morning'
+  if (currentMinutes >= afternoonCheckinStartMinutes) return 'afternoon'
+  return ''
+}
+
+const offSegmentInfo = computed(() => {
+  const segment = getCurrentSegment()
+  if (segment === 'morning' && offSegments.value.morning) return { segment, label: '上午' }
+  if (segment === 'afternoon' && offSegments.value.afternoon) return { segment, label: '下午' }
+  return null
+})
+
+const overrideHint = computed(() => {
+  if (!offSegmentInfo.value) return ''
+  return '当前时段已有请假或调休记录，继续打卡会新增正常打卡记录并回补额度'
+})
 
 const canClock = computed(() => {
   if (isMockLocation.value) return false
@@ -265,7 +383,19 @@ const checkRadius = ref(500)
 const userLat = ref(0)
 const userLng = ref(0)
 const currentAddr = ref('')
+const lastValidAddr = ref('')
 const distance = ref(-1)
+
+function isCoordinateText(addr) {
+  return /^-?\d+(\.\d+)?\s*,\s*-?\d+(\.\d+)?$/.test((addr || '').trim())
+}
+
+const displayAddr = computed(() => {
+  const addr = (currentAddr.value || lastValidAddr.value || '').trim()
+  if (!addr) return '定位中...'
+  if (isCoordinateText(addr) && lastValidAddr.value) return lastValidAddr.value
+  return addr
+})
 
 const isInRange = computed(() => distance.value >= 0 && distance.value <= checkRadius.value)
 const isLocated = computed(() => userLat.value !== 0 && userLng.value !== 0)
@@ -344,15 +474,77 @@ function calcDist(lat1, lng1, lat2, lng2) {
 
 // ========== 定位 ==========
 let locationTimer = null
+const addressState = {
+  lastLat: 0,
+  lastLng: 0,
+  isResolved: false,
+  requestId: 0
+}
+
+function getCoordinateAddress() {
+  if (!isLocated.value) return ''
+  return `${Number(userLat.value).toFixed(6)}, ${Number(userLng.value).toFixed(6)}`
+}
+
+function getSubmitAddress() {
+  const addr = (currentAddr.value || lastValidAddr.value || '').trim()
+  if (addr) return addr
+  return getCoordinateAddress()
+}
 
 function processLocationResult(res) {
   if (checkMockLocation(res)) return
   userLat.value = res.latitude
   userLng.value = res.longitude
   gpsAccuracy.value = Math.round(res.accuracy || res.horizontalAccuracy || 0)
-  currentAddr.value = `${res.latitude.toFixed(6)}, ${res.longitude.toFixed(6)}`
+
+  const nativeAddress = (res.address || '').trim()
+  if (nativeAddress) {
+    currentAddr.value = nativeAddress
+    lastValidAddr.value = nativeAddress
+    addressState.lastLat = res.latitude
+    addressState.lastLng = res.longitude
+    addressState.isResolved = true
+  }
+
+  const moveDist = (addressState.lastLat && addressState.lastLng)
+    ? calcDist(res.latitude, res.longitude, addressState.lastLat, addressState.lastLng)
+    : -1
+  if (moveDist < 0 || moveDist >= 50 || !addressState.isResolved) {
+    getAddressFromCoords(res.longitude, res.latitude)
+  }
+
   if (companyLat.value && companyLng.value) {
     distance.value = calcDist(res.latitude, res.longitude, companyLat.value, companyLng.value)
+  }
+}
+
+async function getAddressFromCoords(lng, lat) {
+  const key = config.amapWebApiKey
+  if (!key) return
+  const requestId = ++addressState.requestId
+  try {
+    const response = await uni.request({
+      url: 'https://restapi.amap.com/v3/geocode/regeo',
+      method: 'GET',
+      data: {
+        key,
+        location: `${lng},${lat}`,
+        extensions: 'base'
+      }
+    })
+    if (requestId !== addressState.requestId) return
+    if (response.data.status === '1' && response.data.regeocode) {
+      const formattedAddress = (response.data.regeocode.formatted_address || '').trim()
+      if (!formattedAddress) return
+      currentAddr.value = formattedAddress
+      lastValidAddr.value = formattedAddress
+      addressState.lastLat = lat
+      addressState.lastLng = lng
+      addressState.isResolved = true
+    }
+  } catch (error) {
+    console.error('逆地址解析失败', error)
   }
 }
 
@@ -364,7 +556,9 @@ function getLocation() {
       uni.getLocation({
         type: 'gcj02',
         success(res2) { processLocationResult(res2) },
-        fail() { currentAddr.value = '定位失败，请检查权限' }
+        fail() {
+          if (!lastValidAddr.value) currentAddr.value = '定位失败，请检查权限'
+        }
       })
     }
   })
@@ -377,54 +571,147 @@ const clockInStatus = ref(0)
 const clockOutStatus = ref(0)
 const hasClockIn = ref(false)
 const hasClockOut = ref(false)
+const hasMorningClockIn = ref(false)
+const hasAfternoonClockIn = ref(false)
 
 const attendanceConfig = ref({
-  workStartTime: '', workEndTime: '',
-  lateGraceMinutes: 0, earlyGraceMinutes: 0, isSummer: false
+  workStartTime: '',
+  workEndTime: '',
+  morningEndTime: '',
+  afternoonStartTime: '',
+  afternoonCheckinStart: '',
+  afternoonCheckinEnd: '',
+  lateGraceMinutes: 0,
+  earlyGraceMinutes: 0,
+  isSummer: false
 })
 
-function parseTimeToMinutes(t) {
-  if (!t) return 0
-  const p = t.split(':')
-  return Number.parseInt(p[0]) * 60 + Number.parseInt(p[1] || '0')
+function parseTimeToMinutes(timeStr, fallback = 0) {
+  if (!timeStr) return fallback
+  const parts = timeStr.split(':')
+  const hours = Number.parseInt(parts[0], 10)
+  const minutes = Number.parseInt(parts[1] || '0', 10)
+  if (Number.isNaN(hours) || Number.isNaN(minutes)) return fallback
+  return hours * 60 + minutes
 }
+
 function formatMinutes(m) {
   return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
 }
 
 const clockWindow = computed(() => {
-  if (!attendanceConfig.value.workStartTime || !attendanceConfig.value.workEndTime) {
+  if (!attendanceConfig.value.workStartTime ||
+      !attendanceConfig.value.workEndTime ||
+      !attendanceConfig.value.morningEndTime ||
+      !attendanceConfig.value.afternoonStartTime) {
     return { show: false, type: '', text: '加载配置中...', disabled: true, nextHint: '', statusHint: '' }
   }
-  const now = new Date()
-  const cur = now.getHours() * 60 + now.getMinutes()
-  const start = parseTimeToMinutes(attendanceConfig.value.workStartTime)
-  const end = parseTimeToMinutes(attendanceConfig.value.workEndTime)
-  const mid = start + Math.floor((end - start) / 2)
-  const ciS = start - 30, ciE = start + 30, coS = end - 30, coE = end + 30
 
-  if (cur < mid) {
-    if (cur >= ciS && cur <= ciE) {
+  const now = new Date()
+  const currentMinutes = now.getHours() * 60 + now.getMinutes()
+  const startMinutes = parseTimeToMinutes(attendanceConfig.value.workStartTime)
+  const endMinutes = parseTimeToMinutes(attendanceConfig.value.workEndTime)
+  const morningEndMinutes = parseTimeToMinutes(attendanceConfig.value.morningEndTime, startMinutes + 240)
+  const afternoonStartMinutes = parseTimeToMinutes(
+    attendanceConfig.value.afternoonStartTime,
+    morningEndMinutes + 120
+  )
+  const afternoonCheckinStartMinutes = parseTimeToMinutes(
+    attendanceConfig.value.afternoonCheckinStart,
+    afternoonStartMinutes
+  )
+  const afternoonCheckinEndMinutes = parseTimeToMinutes(
+    attendanceConfig.value.afternoonCheckinEnd,
+    afternoonStartMinutes
+  )
+
+  const clockInStart = startMinutes - 30
+  const clockInEnd = startMinutes + 30
+  const clockOutStart = endMinutes - 30
+  const clockOutEnd = endMinutes + 30
+  const morningClocked = hasMorningClockIn.value
+  const afternoonClocked = hasAfternoonClockIn.value
+
+  if (currentMinutes < morningEndMinutes) {
+    if (currentMinutes >= clockInStart && currentMinutes <= clockInEnd) {
       let statusHint = ''
-      if (!hasClockIn.value) {
+      if (!morningClocked) {
         const grace = attendanceConfig.value.lateGraceMinutes
-        if (cur > start + grace) statusHint = '当前打卡将记为迟到'
+        if (currentMinutes > startMinutes + grace) {
+          statusHint = '当前打卡将记为迟到'
+        }
       }
-      return { show: true, type: 'clockIn', text: '上班打卡', disabled: hasClockIn.value, nextHint: '', statusHint }
+      return { show: true, type: 'clockIn', text: '上班打卡', disabled: morningClocked, nextHint: '', statusHint }
     }
-    if (cur < ciS) return { show: false, type: '', text: '未到打卡时间', disabled: true, nextHint: `上班打卡窗口 ${formatMinutes(ciS)}~${formatMinutes(ciE)}`, statusHint: '' }
-    return { show: false, type: '', text: '不在打卡时间', disabled: true, nextHint: `下班打卡窗口 ${formatMinutes(coS)}~${formatMinutes(coE)}`, statusHint: '' }
-  } else {
-    if (cur >= coS && cur <= coE) {
+    if (currentMinutes < clockInStart) {
+      return {
+        show: false,
+        type: '',
+        text: '未到打卡时间',
+        disabled: true,
+        nextHint: `上班打卡窗口 ${formatMinutes(clockInStart)}~${formatMinutes(clockInEnd)}`,
+        statusHint: ''
+      }
+    }
+    return {
+      show: false,
+      type: '',
+      text: '不在打卡时间',
+      disabled: true,
+      nextHint: `下午上班打卡窗口 ${formatMinutes(afternoonCheckinStartMinutes)}~${formatMinutes(afternoonCheckinEndMinutes)}`,
+      statusHint: ''
+    }
+  }
+
+  if (currentMinutes >= afternoonCheckinStartMinutes && currentMinutes <= afternoonCheckinEndMinutes) {
+    let statusHint = ''
+    if (!afternoonClocked) {
+      const grace = attendanceConfig.value.lateGraceMinutes
+      if (currentMinutes > afternoonStartMinutes + grace) {
+        statusHint = '当前打卡将记为迟到'
+      }
+    }
+    return {
+      show: true,
+      type: 'clockIn',
+      text: '下午上班打卡',
+      disabled: afternoonClocked,
+      nextHint: '',
+      statusHint
+    }
+  }
+
+  if (currentMinutes >= afternoonStartMinutes) {
+    if (currentMinutes >= clockOutStart && currentMinutes <= clockOutEnd) {
       let statusHint = ''
       if (!hasClockOut.value) {
         const grace = attendanceConfig.value.earlyGraceMinutes
-        if (cur < end - grace) statusHint = '当前打卡将记为早退'
+        if (currentMinutes < endMinutes - grace) {
+          statusHint = '当前打卡将记为早退'
+        }
       }
       return { show: true, type: 'clockOut', text: '下班打卡', disabled: hasClockOut.value, nextHint: '', statusHint }
     }
-    if (cur < coS) return { show: false, type: '', text: '不在打卡时间', disabled: true, nextHint: `下班打卡窗口 ${formatMinutes(coS)}~${formatMinutes(coE)}`, statusHint: '' }
+    if (currentMinutes < clockOutStart) {
+      return {
+        show: false,
+        type: '',
+        text: '不在打卡时间',
+        disabled: true,
+        nextHint: `下班打卡窗口 ${formatMinutes(clockOutStart)}~${formatMinutes(clockOutEnd)}`,
+        statusHint: ''
+      }
+    }
     return { show: false, type: '', text: '今日打卡已结束', disabled: true, nextHint: '', statusHint: '' }
+  }
+
+  return {
+    show: false,
+    type: '',
+    text: '午休时间',
+    disabled: true,
+    nextHint: `午休时间 ${attendanceConfig.value.morningEndTime}~${formatMinutes(afternoonCheckinStartMinutes)}`,
+    statusHint: ''
   }
 })
 
@@ -435,25 +722,86 @@ function getStatusCls(s) {
   return { 0:'ok', 1:'late', 2:'early', 3:'absent', 4:'absent', 5:'leave', 6:'off' }[s] || 'ok'
 }
 
+function isOffRecord(record) {
+  if (!record) return false
+  const status = Number(record.status)
+  const attendanceType = Number(record.attendanceType)
+  return status === 5 || status === 6 || (status === 0 && attendanceType === 3)
+}
+
+function recordTimestamp(record) {
+  if (!record || !record.clockTime) return 0
+  const t = new Date(record.clockTime).getTime()
+  return Number.isFinite(t) ? t : 0
+}
+
+function pickDisplayRecord(records, clockType) {
+  const slotRecords = (records || [])
+    .filter(r => Number(r.clockType) === clockType)
+    .slice()
+    .sort((a, b) => recordTimestamp(b) - recordTimestamp(a) || Number(b.id || 0) - Number(a.id || 0))
+  if (!slotRecords.length) return null
+  return slotRecords.find(r => !isOffRecord(r)) || slotRecords[0]
+}
+
+function hasNormalRecord(records, clockType) {
+  return (records || []).some(r => Number(r.clockType) === clockType && !isOffRecord(r))
+}
+
+function isMorningClockInRecord(record) {
+  return Number(record?.clockType) === 1 && !isOffRecord(record) && Number(record?.isHalfDay) !== 1
+}
+
+function isAfternoonClockInRecord(record) {
+  return Number(record?.clockType) === 1 && !isOffRecord(record) && Number(record?.isHalfDay) === 1
+}
+
+function hasOffOnlyRecord(records, clockType) {
+  const slotRecords = (records || []).filter(r => Number(r.clockType) === clockType)
+  if (!slotRecords.length) return false
+  return slotRecords.some(isOffRecord) && !slotRecords.some(r => !isOffRecord(r))
+}
+
+function resolveOffSegments(records) {
+  return {
+    morningOff: hasOffOnlyRecord(records, 1),
+    afternoonOff: hasOffOnlyRecord(records, 2)
+  }
+}
+
 async function loadTodayRecords() {
   try {
+    clockInTime.value = ''
+    clockOutTime.value = ''
+    clockInStatus.value = 0
+    clockOutStatus.value = 0
+    hasClockIn.value = false
+    hasClockOut.value = false
+    hasMorningClockIn.value = false
+    hasAfternoonClockIn.value = false
+    offSegments.value = { morning: false, afternoon: false }
+
     const res = await getMyTodayRecord()
     if (res.code === 200) {
       const rows = res.rows || res.data || []
-      const inR = rows.find(r => r.clockType === 1 || r.clockType === '1')
-      const outR = rows.find(r => r.clockType === 2 || r.clockType === '2')
+      const { morningOff, afternoonOff } = resolveOffSegments(rows)
+      offSegments.value = { morning: morningOff, afternoon: afternoonOff }
+      const inR = pickDisplayRecord(rows, 1)
+      const outR = pickDisplayRecord(rows, 2)
       if (inR) {
         const t = String(inR.clockTime || '')
         clockInTime.value = t.includes(' ') ? t.split(' ')[1].substring(0,5) : t.substring(11,16)
         clockInStatus.value = Number(inR.status) || 0
-        hasClockIn.value = true
       }
+      hasClockIn.value = hasNormalRecord(rows, 1)
+      hasMorningClockIn.value = rows.some(isMorningClockInRecord)
+      hasAfternoonClockIn.value = rows.some(isAfternoonClockInRecord)
       if (outR) {
         const t = String(outR.clockTime || '')
         clockOutTime.value = t.includes(' ') ? t.split(' ')[1].substring(0,5) : t.substring(11,16)
         clockOutStatus.value = Number(outR.status) || 0
-        hasClockOut.value = true
       }
+      hasClockOut.value = hasNormalRecord(rows, 2)
     }
   } catch(e) { console.error(e) }
 }
@@ -472,11 +820,19 @@ async function loadAttendanceConfig() {
         case 'summer_work_start_time': if (isSummer) attendanceConfig.value.workStartTime = val; break
         case 'winter_work_start_time': if (!isSummer) attendanceConfig.value.workStartTime = val; break
         case 'work_end_time': attendanceConfig.value.workEndTime = val; break
+        case 'am_end_time': attendanceConfig.value.morningEndTime = val; break
+        case 'pm_start_time': attendanceConfig.value.afternoonStartTime = val; break
+        case 'pm_checkin_earliest': attendanceConfig.value.afternoonCheckinStart = val; break
+        case 'pm_checkin_latest': attendanceConfig.value.afternoonCheckinEnd = val; break
         case 'late_grace_minutes': attendanceConfig.value.lateGraceMinutes = parseInt(val) || 0; break
         case 'early_grace_minutes': attendanceConfig.value.earlyGraceMinutes = parseInt(val) || 0; break
       }
     })
-    // 设置GPS追踪时间段（隐私保护）
+    if (!attendanceConfig.value.morningEndTime) attendanceConfig.value.morningEndTime = '12:00'
+    if (!attendanceConfig.value.afternoonStartTime) attendanceConfig.value.afternoonStartTime = '13:30'
+    if (!attendanceConfig.value.afternoonCheckinStart) attendanceConfig.value.afternoonCheckinStart = '13:00'
+    if (!attendanceConfig.value.afternoonCheckinEnd) attendanceConfig.value.afternoonCheckinEnd = '14:00'
+    // 设置 GPS 追踪时间段（隐私保护）
     if (attendanceConfig.value.workStartTime && attendanceConfig.value.workEndTime) {
       LocationService.setWorkingHours(attendanceConfig.value.workStartTime, attendanceConfig.value.workEndTime)
     }
@@ -496,16 +852,44 @@ async function onRefresh() {
   } finally { setTimeout(() => { refreshing.value = false }, 500) }
 }
 
+async function confirmOverrideIfNeeded() {
+  if (!offSegmentInfo.value) return true
+  return await new Promise(resolve => {
+    uni.showModal({
+      title: '确认打卡',
+      content: `当前${offSegmentInfo.value.label}时段已有请假/调休记录，继续打卡将新增正常打卡记录并回补额度，是否继续？`,
+      confirmText: '继续打卡',
+      cancelText: '取消',
+      success: res => resolve(!!res.confirm),
+      fail: () => resolve(false)
+    })
+  })
+}
+
 async function handleClock() {
-  if (submitting.value || clockWindow.value.disabled) return
-  submitting.value = true
   try {
-    const res = await clockIn({ gpsLat: userLat.value, gpsLng: userLng.value, address: currentAddr.value })
+    if (submitting.value) return
+    if (!canClock.value) {
+      uni.showToast({ title: cannotClockReason.value || '当前不可打卡', icon: 'none' })
+      return
+    }
+    if (clockWindow.value.disabled) return
+    const allowOverride = await confirmOverrideIfNeeded()
+    if (!allowOverride) return
+    submitting.value = true
+    const submitAddress = getSubmitAddress()
+    const res = await clockIn({
+      gpsLat: userLat.value,
+      gpsLng: userLng.value,
+      address: submitAddress,
+      isHalfDay: clockWindow.value.type === 'clockIn' && getCurrentSegment() === 'afternoon' ? 1 : 0
+    })
     if (res.code === 200) {
       uni.showToast({ title: '打卡成功', icon: 'success' })
       await loadTodayRecords()
-      // 触发打卡成功事件，通知App.vue更新GPS追踪状态
-      uni.$emit('clockSuccess', { clockType: res.data?.clockType || 1 })
+      uni.$emit('clockSuccess', {
+        clockType: clockWindow.value.type === 'clockIn' ? 1 : 2
+      })
     } else {
       uni.showToast({ title: res.msg || '打卡失败', icon: 'none' })
     }
@@ -519,59 +903,190 @@ const showFieldModal = ref(false)
 const fieldLocation = ref('')
 const fieldReason = ref('')
 const scenePhotoUrl = ref('')
+const scenePhotoLocalPath = ref('')
+const scenePhotoUploading = ref(false)
+const scenePhotoUploadError = ref('')
 
-function handleFieldClock() { showFieldModal.value = true }
+const fieldResolvedAddress = computed(() => {
+  const addr = getSubmitAddress()
+  return addr || '定位中...'
+})
 
-function takeScenePhoto() {
-  uni.chooseImage({
-    count: 1, sourceType: ['camera'],
-    success(res) {
-      const tempPath = res.tempFilePaths[0]
-      uni.uploadFile({
-        url: config.baseUrl + '/common/upload',
-        filePath: tempPath,
-        name: 'file',
-        header: {
-          'Authorization': 'Bearer ' + getToken()
-        },
-        success(uploadRes) {
-          try {
-            const data = JSON.parse(uploadRes.data)
-            if (data.code === 200) {
-              scenePhotoUrl.value = data.fileName || data.url
-              uni.showToast({ title: '照片已上传', icon: 'success' })
-            } else {
-              uni.showToast({ title: data.msg || '上传失败', icon: 'none' })
-            }
-          } catch(e) { console.error(e) }
-        },
-        fail() {
-          uni.showToast({ title: '上传失败，请重试', icon: 'none' })
-        }
-      })
+const fieldHasPreciseAddress = computed(() => {
+  const addr = fieldResolvedAddress.value
+  return !!addr && addr !== '定位中...' && addr !== '定位失败，请检查权限' && !isCoordinateText(addr)
+})
+
+const fieldCoordinateText = computed(() => {
+  if (!isLocated.value) return ''
+  return `${Number(userLat.value).toFixed(6)}, ${Number(userLng.value).toFixed(6)}`
+})
+
+const fieldReasonCount = computed(() => fieldReason.value.length)
+
+const scenePhotoPreview = computed(() => scenePhotoLocalPath.value || scenePhotoUrl.value || '')
+
+const scenePhotoStateText = computed(() => {
+  if (scenePhotoUploading.value) return '上传中'
+  if (scenePhotoUrl.value) return '已上传'
+  if (scenePhotoUploadError.value) return '上传失败'
+  return '必传'
+})
+
+const scenePhotoStateClass = computed(() => ({
+  'is-uploading': scenePhotoUploading.value,
+  'is-uploaded': !!scenePhotoUrl.value,
+  'is-error': !!scenePhotoUploadError.value
+}))
+
+const fieldLocationSummary = computed(() => {
+  const extra = fieldLocation.value.trim()
+  if (!extra) return fieldResolvedAddress.value
+  return `${fieldResolvedAddress.value}，${extra}`
+})
+
+function resetFieldForm() {
+  fieldLocation.value = ''
+  fieldReason.value = ''
+  scenePhotoUrl.value = ''
+  scenePhotoLocalPath.value = ''
+  scenePhotoUploadError.value = ''
+}
+
+function handleFieldClock() {
+  if (!canClock.value) {
+    uni.showToast({ title: cannotClockReason.value || '当前不可打卡', icon: 'none' })
+    return
+  }
+  showFieldModal.value = true
+  if (isLocated.value && !fieldHasPreciseAddress.value) {
+    refreshFieldAddress(true)
+  }
+}
+
+function closeFieldModal() {
+  if (scenePhotoUploading.value) {
+    uni.showToast({ title: '照片上传中，请稍候', icon: 'none' })
+    return
+  }
+  showFieldModal.value = false
+}
+
+async function refreshFieldAddress(silent = false) {
+  if (!isLocated.value) {
+    getLocation()
+    if (!silent) {
+      uni.showToast({ title: '正在重新定位，请稍候', icon: 'none' })
     }
+    return
+  }
+  if (!silent) {
+    uni.showToast({ title: '地址刷新中...', icon: 'none' })
+  }
+  await getAddressFromCoords(userLng.value, userLat.value)
+}
+
+function chooseCameraImage() {
+  return new Promise((resolve, reject) => {
+    uni.chooseImage({
+      count: 1,
+      sourceType: ['camera'],
+      sizeType: ['compressed'],
+      success: resolve,
+      fail: reject
+    })
   })
+}
+
+async function uploadScenePhoto(filePath) {
+  if (!filePath) return
+  scenePhotoUploading.value = true
+  scenePhotoUploadError.value = ''
+  scenePhotoUrl.value = ''
+  try {
+    const data = await upload({
+      url: '/common/upload',
+      filePath,
+      name: 'file'
+    })
+    const uploadedUrl = (data.fileName || data.url || '').trim()
+    if (!uploadedUrl) {
+      throw new Error('missing uploaded file url')
+    }
+    scenePhotoUrl.value = uploadedUrl
+    uni.showToast({ title: '现场照片已上传', icon: 'success' })
+  } catch (error) {
+    console.error('现场照片上传失败', error)
+    scenePhotoUploadError.value = '现场照片上传失败，请重新拍摄或重试上传'
+    uni.showToast({ title: scenePhotoUploadError.value, icon: 'none' })
+  } finally {
+    scenePhotoUploading.value = false
+  }
+}
+
+async function takeScenePhoto() {
+  if (scenePhotoUploading.value) return
+  try {
+    const res = await chooseCameraImage()
+    const tempPath = res.tempFilePaths && res.tempFilePaths[0]
+    if (!tempPath) return
+    scenePhotoLocalPath.value = tempPath
+    scenePhotoUploadError.value = ''
+    await uploadScenePhoto(tempPath)
+  } catch (error) {
+    const message = error && error.errMsg ? error.errMsg : ''
+    if (!message || !message.includes('cancel')) {
+      uni.showToast({ title: '拍照失败，请重试', icon: 'none' })
+    }
+  }
+}
+
+function previewScenePhoto() {
+  const current = scenePhotoPreview.value
+  if (!current) return
+  uni.previewImage({
+    current,
+    urls: [current]
+  })
+}
+
+async function retryScenePhotoUpload() {
+  if (!scenePhotoLocalPath.value || scenePhotoUploading.value) return
+  await uploadScenePhoto(scenePhotoLocalPath.value)
 }
 
 async function confirmFieldClock() {
   if (clockWindow.value.disabled) return
-  if (!fieldLocation.value.trim()) { uni.showToast({ title: '请输入外勤地点', icon: 'none' }); return }
-  if (!fieldReason.value.trim()) { uni.showToast({ title: '请输入外勤事由', icon: 'none' }); return }
+  if (!canClock.value) {
+    uni.showToast({ title: cannotClockReason.value || '当前不可打卡', icon: 'none' })
+    return
+  }
+  if (!fieldHasPreciseAddress.value) { uni.showToast({ title: '正在解析详细地址，请稍后重试', icon: 'none' }); return }
+  if (!fieldReason.value.trim()) { uni.showToast({ title: '请填写外勤说明', icon: 'none' }); return }
+  if (scenePhotoUploading.value) { uni.showToast({ title: '照片上传中，请稍候', icon: 'none' }); return }
   if (!scenePhotoUrl.value) { uni.showToast({ title: '请先拍摄现场照片', icon: 'none' }); return }
+  const allowOverride = await confirmOverrideIfNeeded()
+  if (!allowOverride) return
   submitting.value = true
   try {
+    const submitAddress = fieldResolvedAddress.value
     const res = await clockIn({
-      gpsLat: userLat.value, gpsLng: userLng.value, address: currentAddr.value,
-      isFieldWork: 1, fieldLocationName: fieldLocation.value.trim(),
-      fieldReason: fieldReason.value.trim(), scenePhoto: scenePhotoUrl.value
+      gpsLat: userLat.value,
+      gpsLng: userLng.value,
+      address: submitAddress,
+      isFieldWork: 1, fieldLocationName: fieldLocationSummary.value,
+      fieldReason: fieldReason.value.trim(),
+      scenePhoto: scenePhotoUrl.value,
+      isHalfDay: clockWindow.value.type === 'clockIn' && getCurrentSegment() === 'afternoon' ? 1 : 0
     })
     if (res.code === 200) {
       uni.showToast({ title: '外勤打卡成功', icon: 'success' })
       showFieldModal.value = false
-      fieldLocation.value = ''; fieldReason.value = ''; scenePhotoUrl.value = ''
+      resetFieldForm()
       await loadTodayRecords()
-      // 触发打卡成功事件，通知App.vue更新GPS追踪状态
-      uni.$emit('clockSuccess', { clockType: res.data?.clockType || 1 })
+      uni.$emit('clockSuccess', {
+        clockType: clockWindow.value.type === 'clockIn' ? 1 : 2
+      })
     } else {
       uni.showToast({ title: res.msg || '打卡失败', icon: 'none' })
     }
@@ -593,8 +1108,10 @@ async function init() {
       checkRadius.value = Number(res.data.checkRadius) || 500
     }
   } catch(e) { console.error(e) }
+
   getLocation()
   locationTimer = setInterval(getLocation, 5000)
+
   await loadAttendanceConfig()
   await loadTodayRecords()
 }
@@ -639,7 +1156,7 @@ onUnmounted(() => {
 }
 .exempt-title { font-size: 38rpx; font-weight: 700; color: var(--text-title); margin-bottom: 16rpx; }
 .exempt-desc { font-size: 28rpx; color: var(--text-muted); text-align: center; }
-.clock-tab { display: flex; flex-direction: column; height: 100%; overflow: hidden; }
+.clock-tab { display: flex; flex-direction: column; position: relative; height: 100%; min-height: 0; overflow: hidden; }
 
 .security-warn { background: var(--error); padding: 16rpx 30rpx; text-align: center; border-radius: 16rpx; margin: 0 28rpx 8rpx; flex-shrink: 0; }
 .warn-text { font-size: 24rpx; color: var(--text-inverse); font-weight: 700; }
@@ -649,12 +1166,31 @@ onUnmounted(() => {
 
 .info-panel {
   margin: 12rpx 28rpx 0; padding: 20rpx 28rpx; flex-shrink: 0;
-  background: rgba(255,255,255,0.8); backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px);
-  border-radius: 28px; border: 1px solid rgba(255,255,255,0.6); box-shadow: var(--shadow-sm);
+  background: linear-gradient(145deg, rgba(255,255,255,0.94), rgba(246,250,255,0.86));
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border-radius: 28px;
+  border: 1px solid rgba(205, 225, 244, 0.7);
+  box-shadow: 0 12rpx 30rpx rgba(15, 23, 42, 0.08);
 }
-.info-addr-wrap { display: flex; align-items: center; gap: 8rpx; }
+.info-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16rpx;
+}
+.info-addr-wrap { display: flex; align-items: flex-start; gap: 10rpx; flex: 1; min-width: 0; }
+.addr-text-group { flex: 1; min-width: 0; }
+.info-label {
+  font-size: 20rpx;
+  color: var(--text-muted);
+  font-weight: 700;
+  letter-spacing: 1rpx;
+  display: block;
+  margin-bottom: 4rpx;
+}
 .icon-location {
-  width: 20rpx; height: 20rpx; position: relative; flex-shrink: 0;
+  width: 20rpx; height: 20rpx; position: relative; flex-shrink: 0; margin-top: 6rpx;
 }
 .icon-location::before {
   content: ''; position: absolute; width: 16rpx; height: 16rpx;
@@ -665,8 +1201,29 @@ onUnmounted(() => {
   content: ''; position: absolute; width: 6rpx; height: 6rpx;
   background: var(--cyan); border-radius: 50%; left: 7rpx; top: 4rpx;
 }
-.info-addr { font-size: 24rpx; color: var(--text-body); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.info-meta { display: flex; align-items: center; margin-top: 8rpx; gap: 20rpx; }
+.info-addr {
+  display: block;
+  font-size: 24rpx;
+  line-height: 34rpx;
+  color: var(--text-body);
+  font-weight: 700;
+  white-space: normal;
+  word-break: break-all;
+  overflow: hidden;
+}
+.track-btn {
+  padding: 10rpx 16rpx;
+  border-radius: 14rpx;
+  background: linear-gradient(135deg, #2563eb, #1d4ed8);
+  box-shadow: 0 8rpx 18rpx rgba(37, 99, 235, 0.25);
+  flex-shrink: 0;
+}
+.track-btn-text {
+  color: #fff;
+  font-size: 22rpx;
+  font-weight: 700;
+}
+.info-meta { display: flex; align-items: center; flex-wrap: wrap; margin-top: 12rpx; gap: 20rpx; }
 .meta-item { display: flex; align-items: center; gap: 6rpx; }
 .meta-dot { width: 12rpx; height: 12rpx; border-radius: 50%; }
 .meta-dot.company { background: var(--error); }
@@ -676,7 +1233,7 @@ onUnmounted(() => {
 .meta-text.text-ok { color: var(--cyan); }
 .meta-text.dim { color: var(--text-muted); }
 
-.scroll-content { flex: 1; padding: 0 28rpx 40rpx; box-sizing: border-box; }
+.scroll-content { flex: 1; min-height: 0; padding: 0 28rpx 40rpx; box-sizing: border-box; }
 
 .btn-area { display: flex; justify-content: center; margin: 24rpx 0 16rpx; }
 .clockin-btn {
@@ -734,16 +1291,263 @@ onUnmounted(() => {
 .today-footer-text { font-size: 22rpx; color: var(--text-muted); font-weight: 600; }
 
 .field-modal {
-  position: fixed; inset: 0; z-index: 999;
-  background: rgba(15,23,42,0.5);
-  display: flex; align-items: center; justify-content: center; padding: 40rpx;
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  background: rgba(15,23,42,0.58);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  padding: 10rpx 18rpx 8rpx;
+  box-sizing: border-box;
 }
-.field-modal-content { background: var(--bg-card); border-radius: 24rpx; padding: 36rpx; width: 100%; }
-.field-modal-title { font-size: 32rpx; font-weight: 800; color: var(--text-body); display: block; }
-.field-modal-desc { font-size: 24rpx; color: var(--text-muted); margin-top: 8rpx; margin-bottom: 24rpx; display: block; }
-.field-input { width: 100%; height: 84rpx; border: 2rpx solid var(--border); border-radius: 14rpx; padding: 0 24rpx; font-size: 28rpx; margin-bottom: 16rpx; box-sizing: border-box; background: var(--bg-input); }
-.field-textarea { width: 100%; height: 150rpx; border: 2rpx solid var(--border); border-radius: 14rpx; padding: 18rpx 24rpx; font-size: 28rpx; margin-bottom: 16rpx; box-sizing: border-box; background: var(--bg-input); }
-.field-photo-row { padding: 22rpx; background: #f0fdfa; border-radius: 14rpx; margin-bottom: 24rpx; border: 2rpx dashed #99f6e4; display: flex; align-items: center; gap: 12rpx; }
+.field-modal-dialog {
+  width: 100%;
+  height: 100%;
+  max-height: 100%;
+  display: flex;
+  align-items: stretch;
+}
+.field-modal-content {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  height: 100%;
+  max-height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-radius: 24rpx;
+  padding: 0;
+  background: linear-gradient(180deg, rgba(255,255,255,0.98), rgba(247,244,251,0.96));
+  border: 1rpx solid rgba(255,255,255,0.78);
+  box-shadow: 0 20rpx 52rpx rgba(15, 23, 42, 0.15);
+}
+.field-modal-scroll {
+  flex: 1;
+  min-height: 0;
+  padding: 18rpx 18rpx 8rpx;
+  box-sizing: border-box;
+  position: relative;
+  z-index: 1;
+}
+.field-modal-content::before {
+  content: '';
+  position: absolute;
+  top: -140rpx;
+  right: -110rpx;
+  width: 320rpx;
+  height: 320rpx;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(191,162,219,0.28), rgba(191,162,219,0));
+  pointer-events: none;
+}
+.field-modal-hero,
+.field-section-card,
+.field-submit-tip,
+.field-modal-btns {
+  position: relative;
+  z-index: 1;
+}
+.field-modal-hero { margin-bottom: 10rpx; }
+.field-modal-topline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+}
+.field-hero-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 6rpx 14rpx;
+  border-radius: 999rpx;
+  background: rgba(191,162,219,0.14);
+  border: 1rpx solid rgba(191,162,219,0.26);
+}
+.field-hero-badge-text { font-size: 18rpx; color: var(--brand); font-weight: 800; letter-spacing: 1rpx; }
+.field-modal-caption {
+  flex: 1;
+  min-width: 0;
+  text-align: right;
+  font-size: 18rpx;
+  line-height: 28rpx;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+.field-modal-title {
+  display: block;
+  margin-top: 10rpx;
+  font-size: 28rpx;
+  line-height: 36rpx;
+  font-weight: 800;
+  color: var(--text-title);
+}
+.field-hero-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8rpx;
+  margin-top: 10rpx;
+}
+.field-hero-meta-item {
+  padding: 4rpx 12rpx;
+  border-radius: 999rpx;
+  background: rgba(248,250,252,0.9);
+  border: 1rpx solid rgba(226,232,240,0.86);
+  font-size: 18rpx;
+  color: var(--text-secondary);
+  font-weight: 700;
+}
+.field-section-card {
+  margin-bottom: 10rpx;
+  padding: 18rpx;
+  border-radius: 20rpx;
+  background: rgba(255,255,255,0.76);
+  border: 1rpx solid rgba(219,226,236,0.85);
+  box-shadow: inset 0 1rpx 0 rgba(255,255,255,0.65);
+}
+.field-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10rpx;
+  margin-bottom: 10rpx;
+}
+.field-section-title { font-size: 22rpx; color: var(--text-title); font-weight: 800; }
+.field-refresh-btn {
+  flex-shrink: 0;
+  padding: 4rpx 12rpx;
+  border-radius: 999rpx;
+  background: rgba(37,99,235,0.08);
+  color: #2563eb;
+  font-size: 18rpx;
+  font-weight: 700;
+}
+.field-address-chip {
+  display: flex;
+  align-items: flex-start;
+  gap: 10rpx;
+  padding: 14rpx;
+  border-radius: 16rpx;
+  background: linear-gradient(145deg, rgba(255,255,255,0.98), rgba(240,246,255,0.9));
+  border: 1rpx solid rgba(214,226,244,0.8);
+}
+.field-address-icon { transform: scale(1.2); margin-top: 6rpx; }
+.field-address-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 22rpx;
+  line-height: 30rpx;
+  color: var(--text-body);
+  font-weight: 700;
+  word-break: break-all;
+}
+.field-location-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8rpx;
+  margin-top: 10rpx;
+}
+.field-meta-pill {
+  padding: 4rpx 12rpx;
+  border-radius: 999rpx;
+  background: rgba(255,255,255,0.9);
+  border: 1rpx solid rgba(222,226,236,0.9);
+  font-size: 16rpx;
+  color: var(--text-secondary);
+  font-weight: 700;
+}
+.field-input {
+  width: 100%;
+  height: 70rpx;
+  margin-top: 10rpx;
+  padding: 0 18rpx;
+  box-sizing: border-box;
+  border-radius: 16rpx;
+  border: 2rpx solid rgba(214,220,233,0.9);
+  background: rgba(248,250,252,0.9);
+  font-size: 22rpx;
+  color: var(--text-body);
+}
+.field-textarea {
+  width: 100%;
+  min-height: 120rpx;
+  padding: 16rpx 18rpx;
+  box-sizing: border-box;
+  border-radius: 16rpx;
+  border: 2rpx solid rgba(214,220,233,0.9);
+  background: rgba(248,250,252,0.92);
+  font-size: 22rpx;
+  line-height: 30rpx;
+  color: var(--text-body);
+}
+.field-help-text {
+  display: block;
+  margin-top: 8rpx;
+  font-size: 18rpx;
+  line-height: 26rpx;
+  color: var(--text-muted);
+}
+.field-count-text { font-size: 18rpx; color: var(--text-muted); font-weight: 700; }
+.field-photo-upload {
+  min-height: 132rpx;
+  border-radius: 18rpx;
+  border: 2rpx dashed rgba(45,212,191,0.4);
+  background: linear-gradient(145deg, rgba(240,253,250,0.95), rgba(236,253,245,0.88));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6rpx;
+  padding: 18rpx 16rpx;
+}
+.field-photo-upload.is-uploading { opacity: 0.75; }
+.field-photo-upload-title { font-size: 24rpx; color: var(--text-title); font-weight: 800; }
+.field-photo-upload-desc { font-size: 18rpx; line-height: 26rpx; color: var(--text-muted); text-align: center; }
+.field-photo-preview-wrap { border-radius: 18rpx; }
+.field-photo-image {
+  width: 100%;
+  height: 156rpx;
+  border-radius: 16rpx;
+  background: rgba(226,232,240,0.6);
+}
+.field-photo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14rpx;
+  margin-top: 10rpx;
+}
+.field-link-btn { font-size: 20rpx; color: var(--brand); font-weight: 800; }
+.field-link-btn.danger { color: var(--error); }
+.field-photo-status {
+  flex-shrink: 0;
+  padding: 4rpx 12rpx;
+  border-radius: 999rpx;
+  font-size: 16rpx;
+  font-weight: 800;
+  background: rgba(245,158,11,0.12);
+  color: var(--warning);
+}
+.field-photo-status.is-uploading {
+  background: rgba(37,99,235,0.1);
+  color: #2563eb;
+}
+.field-photo-status.is-uploaded {
+  background: rgba(16,185,129,0.14);
+  color: #059669;
+}
+.field-photo-status.is-error {
+  background: rgba(239,68,68,0.12);
+  color: var(--error);
+}
+.field-submit-tip {
+  display: block;
+  margin: 0 0 8rpx;
+  font-size: 18rpx;
+  line-height: 26rpx;
+  color: var(--text-muted);
+}
 .icon-camera {
   width: 32rpx; height: 32rpx; position: relative; flex-shrink: 0;
 }
@@ -757,11 +1561,80 @@ onUnmounted(() => {
   background: var(--cyan); border-radius: 2rpx 2rpx 0 0;
   left: 11rpx; top: 6rpx;
 }
-.field-photo-label { font-size: 26rpx; color: var(--cyan); font-weight: 700; }
-.field-modal-btns { display: flex; gap: 16rpx; }
-.field-cancel-btn { flex: 1; height: 84rpx; border-radius: 14rpx; border: 2rpx solid var(--border); background: var(--bg-card); font-size: 28rpx; color: var(--text-secondary); font-weight: 700; }
-.field-confirm-btn { flex: 1; height: 84rpx; border-radius: 14rpx; border: none; background: var(--cyan); font-size: 28rpx; color: var(--text-inverse); font-weight: 700; }
+.field-modal-btns {
+  display: flex;
+  flex-shrink: 0;
+  gap: 16rpx;
+  padding: 10rpx 18rpx 12rpx;
+  background: linear-gradient(180deg, rgba(247,244,251,0), rgba(247,244,251,0.95) 24%, rgba(247,244,251,0.98));
+  border-top: 1rpx solid rgba(219,226,236,0.72);
+}
+.field-cancel-btn {
+  flex: 1;
+  height: 72rpx;
+  border-radius: 16rpx;
+  border: 2rpx solid rgba(214,220,233,0.9);
+  background: rgba(255,255,255,0.76);
+  font-size: 24rpx;
+  color: var(--text-secondary);
+  font-weight: 700;
+}
+.field-confirm-btn {
+  flex: 1;
+  height: 72rpx;
+  border-radius: 16rpx;
+  border: none;
+  background: linear-gradient(135deg, #14b8a6, #0f766e);
+  box-shadow: 0 18rpx 38rpx rgba(20,184,166,0.24);
+  font-size: 24rpx;
+  color: var(--text-inverse);
+  font-weight: 800;
+}
 .field-confirm-btn[disabled] { opacity: 0.5; }
+
+@media screen and (max-height: 900px) {
+  .field-hero-meta {
+    display: none;
+  }
+}
+
+@media screen and (max-height: 780px) {
+  .field-modal {
+    padding-top: 6rpx;
+    padding-bottom: 6rpx;
+  }
+  .field-modal-scroll {
+    padding-top: 14rpx;
+    padding-left: 14rpx;
+    padding-right: 14rpx;
+    padding-bottom: 6rpx;
+  }
+  .field-modal-title {
+    font-size: 26rpx;
+    line-height: 34rpx;
+  }
+  .field-section-card {
+    padding: 14rpx;
+    margin-bottom: 8rpx;
+  }
+  .field-textarea {
+    min-height: 104rpx;
+  }
+  .field-photo-upload {
+    min-height: 118rpx;
+  }
+  .field-photo-image {
+    height: 140rpx;
+  }
+  .field-modal-btns {
+    padding: 8rpx 14rpx 10rpx;
+  }
+  .field-cancel-btn,
+  .field-confirm-btn {
+    height: 66rpx;
+    font-size: 22rpx;
+  }
+}
 
 /* ===== 暗色模式覆盖 ===== */
 .dark-mode .exempt-card,
@@ -769,9 +1642,35 @@ onUnmounted(() => {
 .dark-mode .today-card,
 .dark-mode .record-item,
 .dark-mode .field-modal {
-  background: rgba(30,41,59,0.6);
-  border-color: rgba(255,255,255,0.1);
+  background: rgba(2,6,23,0.76);
+}
+.dark-mode .field-modal-content,
+.dark-mode .field-section-card {
+  border-color: rgba(148,163,184,0.14);
   box-shadow: 0 12rpx 36rpx rgba(0,0,0,0.3);
+}
+.dark-mode .field-modal-content {
+  background: linear-gradient(180deg, rgba(15,23,42,0.98), rgba(30,41,59,0.96));
+}
+.dark-mode .field-section-card,
+.dark-mode .field-address-chip,
+.dark-mode .field-meta-pill,
+.dark-mode .field-cancel-btn,
+.dark-mode .field-input,
+.dark-mode .field-textarea {
+  background: rgba(15,23,42,0.58);
+  border-color: rgba(148,163,184,0.18);
+}
+.dark-mode .field-photo-upload {
+  background: linear-gradient(145deg, rgba(15,118,110,0.16), rgba(15,23,42,0.72));
+  border-color: rgba(45,212,191,0.28);
+}
+.dark-mode .field-modal-btns {
+  background: linear-gradient(180deg, rgba(15,23,42,0), rgba(15,23,42,0.92) 24%, rgba(15,23,42,0.98));
+  border-top-color: rgba(148,163,184,0.14);
+}
+.dark-mode .field-refresh-btn {
+  background: rgba(59,130,246,0.16);
 }
 .dark-mode .clockin-btn.primary,
 .dark-mode .clockin-btn.field {
@@ -783,3 +1682,4 @@ onUnmounted(() => {
   border-color: rgba(220,38,38,0.3);
 }
 </style>
+

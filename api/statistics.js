@@ -34,3 +34,26 @@ export function getAbnormalStatistics(month) {
         method: 'get'
     })
 }
+
+/**
+ * 查询全公司考勤统计
+ * @param {string} month - 月份，格式 yyyy-MM
+ */
+export function getCompanyStatistics(month) {
+    return request({
+        url: '/system/attendance/statistics/company/' + month,
+        method: 'get'
+    })
+}
+
+/**
+ * 查询全公司单日考勤统计
+ * @param {string} date - 日期，格式 yyyy-MM-dd
+ */
+export function getCompanyDailyStatistics(date) {
+    return request({
+        url: '/system/attendance/statistics/company/day',
+        method: 'get',
+        params: { date }
+    })
+}

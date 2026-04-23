@@ -49,6 +49,7 @@
 
 <script>
 import LocationService from '@/utils/LocationServiceV2.js';
+import { startUnifiedGpsTracking, stopUnifiedGpsTracking, getUnifiedGpsTrackingState } from '@/utils/GpsTrackingAdapter';
 
 export default {
   data() {
@@ -90,19 +91,27 @@ export default {
 
     // 开始持续定位
     startContinuous() {
-      this.isTracking = true;
+      const result = startUnifiedGpsTracking({
+        interval: 15000,
+        callback: (location) => {
+          const loc = {
+            latitude: location.latitude.toFixed(6),
+            longitude: location.longitude.toFixed(6),
+            accuracy: location.accuracy.toFixed(2),
+            time: this.formatTime(new Date())
+          };
 
-      LocationService.startTracking(15000, (location) => {
-        const loc = {
-          latitude: location.latitude.toFixed(6),
-          longitude: location.longitude.toFixed(6),
-          accuracy: location.accuracy.toFixed(2),
-          time: this.formatTime(new Date())
-        };
-
-        this.currentLocation = loc;
-        this.addToHistory(loc);
+          this.currentLocation = loc;
+          this.addToHistory(loc);
+        },
+        source: 'pages/test/gps-test'
       });
+
+      this.isTracking = !!result.started;
+      if (!result.started) {
+        uni.showToast({ title: result.reason || 'GPS未启动', icon: 'none' });
+        return;
+      }
 
       uni.showToast({ title: '已开始持续定位', icon: 'success' });
     },
@@ -110,8 +119,13 @@ export default {
     // 停止持续定位
     stopContinuous() {
       this.isTracking = false;
-      LocationService.stopTracking();
+      stopUnifiedGpsTracking();
       uni.showToast({ title: '已停止持续定位', icon: 'success' });
+    },
+
+    refreshTrackingState() {
+      const state = getUnifiedGpsTrackingState();
+      this.isTracking = !!state.isTracking;
     },
 
     // 添加到历史记录

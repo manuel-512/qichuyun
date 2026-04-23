@@ -7,7 +7,9 @@ import request from '@/utils/request'
 export function listFollowByCustomer(customerId) {
     return request({
         url: '/system/follow/customer/' + customerId,
-        method: 'get'
+        method: 'get',
+        // 兼容旧后端若仍带分页时的兜底（新后端已返回全量）
+        params: { pageNum: 1, pageSize: 999 }
     })
 }
 

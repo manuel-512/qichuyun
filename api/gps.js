@@ -35,3 +35,13 @@ export function getRealtimeLocations(query) {
     params: query
   })
 }
+
+/**
+ * 获取工作时间配置（GPS追踪）
+ */
+export function getWorkTime() {
+  return request({
+    url: '/system/gps/work-time',
+    method: 'get'
+  })
+}

@@ -13,7 +13,7 @@
     </view>
 
     <!-- 搜索栏 -->
-    <view class="search-bar">
+    <view class="search-bar" v-if="canList">
       <view class="search-input-wrap">
         <image src="/static/icons/search.svg" class="search-icon-img" mode="aspectFit" />
         <input class="search-input" v-model="keyword" placeholder="搜索客户名称、联系人..." @confirm="loadList()" />
@@ -21,7 +21,7 @@
     </view>
 
     <!-- 筛选标签 -->
-    <view class="filter-bar">
+    <view class="filter-bar" v-if="canList">
       <scroll-view scroll-x class="filter-scroll">
         <view v-for="tab in tabs" :key="tab.value" class="filter-tab" :class="{ active: currentTab === tab.value }" @click="switchTab(tab.value)">
           <text>{{ tab.label }}</text>
@@ -29,8 +29,14 @@
       </scroll-view>
     </view>
 
+    <!-- 无列表权限 -->
+    <view v-if="!canList" class="perm-deny">
+      <text class="perm-deny-title">无访问权限</text>
+      <text class="perm-deny-desc">需要菜单权限：system:customer:list</text>
+    </view>
+
     <!-- 客户列表 -->
-    <view class="list-container">
+    <view v-else class="list-container">
       <view v-if="list.length === 0 && !loading" class="empty"><text>暂无客户数据</text></view>
       <view v-for="(item, index) in list" :key="item.id" class="cust-card" :style="{ animationDelay: index * 0.05 + 's' }" @click="goDetail(item.id)">
         <view class="cust-top">
@@ -52,8 +58,8 @@
       </view>
     </view>
 
-    <!-- 添加客户按钮 -->
-    <view class="fab-btn" @click="goAdd">
+    <!-- 添加客户按钮（system:customer:add） -->
+    <view v-if="canList && canAdd" class="fab-btn" @click="goAdd">
       <text class="fab-icon">+</text>
     </view>
 
@@ -67,9 +73,13 @@ import { onShow, onPullDownRefresh, onReachBottom } from '@dcloudio/uni-app'
 import { listCustomer } from '@/api/customer'
 import { useThemeStore } from '@/store/modules/theme'
 import CustomTabBar from '@/components/CustomTabBar.vue'
+import { canCustomerList, canCustomerAdd, canViewCustomerDetail } from '@/utils/customerPerms'
 
 const { proxy } = getCurrentInstance()
 const themeStore = useThemeStore()
+
+const canList = canCustomerList()
+const canAdd = canCustomerAdd()
 
 onShow(() => { uni.hideTabBar({ animation: false }) })
 
@@ -148,11 +158,17 @@ function switchTab(val) {
 }
 
 async function loadList(reset = true) {
+  if (!canList) {
+    list.value = []
+    totalCount.value = 0
+    return
+  }
   if (reset) { pageNum.value = 1; hasMore.value = true }
   loading.value = true
   try {
     const query = { pageNum: pageNum.value, pageSize: 10 }
-    if (keyword.value) query.customerName = keyword.value
+    // 与后端 CustomerInfo.searchKeyword 一致：名称 / 联系人 / 电话 综合模糊
+    if (keyword.value) query.searchKeyword = keyword.value
     if (currentTab.value === 'pool') {
       query.isInPool = 1
     } else if (currentTab.value === 'deal') {
@@ -170,8 +186,20 @@ async function loadList(reset = true) {
   finally { loading.value = false }
 }
 
-function goDetail(id) { proxy.$tab.navigateTo('/pages/customer/detail?id=' + id) }
-function goAdd() { proxy.$tab.navigateTo('/pages/customer/customer-add') }
+function goDetail(id) {
+  if (!canViewCustomerDetail()) {
+    uni.showToast({ title: '无客户详情查看权限', icon: 'none' })
+    return
+  }
+  proxy.$tab.navigateTo('/pages/customer/detail?id=' + id)
+}
+function goAdd() {
+  if (!canAdd) {
+    uni.showToast({ title: '无新增客户权限', icon: 'none' })
+    return
+  }
+  proxy.$tab.navigateTo('/pages/customer/customer-add')
+}
 
 onMounted(() => loadList())
 
@@ -189,6 +217,17 @@ onReachBottom(() => {
 
 <style lang="scss" scoped>
 .container { min-height: 100vh; background: var(--bg-base, #F5F5F7); padding-bottom: 120rpx; position: relative; overflow: hidden; }
+
+.perm-deny {
+  margin: 48rpx 48rpx 0;
+  padding: 48rpx 32rpx;
+  text-align: center;
+  background: rgba(255, 255, 255, 0.85);
+  border-radius: 24rpx;
+  border: 1px solid rgba(191, 162, 219, 0.25);
+}
+.perm-deny-title { display: block; font-size: 32rpx; font-weight: 800; color: var(--text-title); margin-bottom: 16rpx; }
+.perm-deny-desc { font-size: 26rpx; color: var(--text-muted); line-height: 1.5; }
 
 /* 光斑背景 */
 .ambient-blob {

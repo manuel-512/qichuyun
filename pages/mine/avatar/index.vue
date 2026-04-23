@@ -5,7 +5,7 @@
 			<view class='cropper-content'>
 				<view v-if="isShowImg" class="uni-corpper" :style="'width:'+cropperInitW+'px;height:'+cropperInitH+'px;background:#000'">
 					<view class="uni-corpper-content" :style="'width:'+cropperW+'px;height:'+cropperH+'px;left:'+cropperL+'px;top:'+cropperT+'px'">
-						<image :src="imageSrc" :style="'width:'+cropperW+'px;height:'+cropperH+'px'"></image>
+						<image :src="imageSrc" mode="scaleToFill" :style="'width:'+cropperW+'px;height:'+cropperH+'px'"></image>
 						<view class="uni-corpper-crop-box" @touchstart.stop="contentStartMove" @touchmove.stop="contentMoveing" @touchend.stop="contentTouchEnd"
 						    :style="'left:'+cutL+'px;top:'+cutT+'px;right:'+cutR+'px;bottom:'+cutB+'px'">
 							<view class="uni-cropper-view-box">
@@ -34,17 +34,15 @@
 					<button class="custom-btn btn-primary" @click="getImageInfo"> 保存上传 </button>
 				</view>
 			</view>
-			<canvas canvas-id="myCanvas" :style="'position:absolute;border: 1px solid red; width:'+imageW+'px;height:'+imageH+'px;top:-9999px;left:-9999px;'"></canvas>
+			<canvas canvas-id="myCanvas" :style="'position:absolute;width:'+naturalW+'px;height:'+naturalH+'px;top:-9999px;left:-9999px;opacity:0;'"></canvas>
 		</view>
 	</view>
 </template>
 
 <script>
-  import config from '@/config'
   import { useUserStore } from '@/store'
   import { uploadAvatar } from "@/api/system/user"
-  
-  const baseUrl = config.baseUrl
+  import { resolveAvatarUrl } from '@/utils/avatarUrl'
 	let sysInfo = uni.getSystemInfoSync()
 	let SCREEN_WIDTH = sysInfo.screenWidth
 	let PAGE_X, // 手按下的x位置
@@ -90,12 +88,15 @@
 				scaleP: 0,
 				imageW: 0,
 				imageH: 0,
+				/** 原图像素宽/高，用于 canvas 绘制与裁剪，避免预览与导出拉伸变形 */
+				naturalW: 0,
+				naturalH: 0,
 
 				// 裁剪框 宽高
 				cutL: 0,
 				cutT: 0,
 				cutB: SCREEN_WIDTH,
-				cutR: '100%',
+				cutR: 0,
 				qualityWidth: DRAW_IMAGE_W,
 				innerAspectRadio: DRAFG_MOVE_RATIO
 			}
@@ -126,11 +127,19 @@
 			},
 			loadImage: function () {
 				var _this = this
+				if (!_this.imageSrc) {
+					return
+				}
 
 				uni.getImageInfo({
 					src: _this.imageSrc,
+					fail: function () {
+						uni.showToast({ title: '无法读取图片', icon: 'none' })
+					},
 					success: function success(res) {
-						IMG_RATIO = 1 / 1
+						const nw = res.width > 0 ? res.width : 1
+						const nh = res.height > 0 ? res.height : 1
+						IMG_RATIO = nw / nh
 						if (IMG_RATIO >= 1) {
 							IMG_REAL_W = SCREEN_WIDTH
 							IMG_REAL_H = SCREEN_WIDTH / IMG_RATIO
@@ -159,6 +168,8 @@
 								// 图片缩放值
 								imageW: IMG_REAL_W,
 								imageH: IMG_REAL_H,
+								naturalW: nw,
+								naturalH: nh,
 								scaleP: IMG_REAL_W / SCREEN_WIDTH,
 								qualityWidth: DRAW_IMAGE_W,
 								innerAspectRadio: IMG_RATIO
@@ -182,6 +193,8 @@
 								// 图片缩放值
 								imageW: IMG_REAL_W,
 								imageH: IMG_REAL_H,
+								naturalW: nw,
+								naturalH: nh,
 								scaleP: IMG_REAL_W / SCREEN_WIDTH,
 								qualityWidth: DRAW_IMAGE_W,
 								innerAspectRadio: IMG_RATIO
@@ -235,32 +248,43 @@
 			// 获取图片
 			getImageInfo() {
 				var _this = this
+				if (!_this.naturalW || !_this.naturalH) {
+					uni.showToast({ title: '请先选择照片', icon: 'none' })
+					return
+				}
 				uni.showLoading({
 					title: '图片生成中...',
 				})
-				// 将图片写入画布
+				const nw = _this.naturalW
+				const nh = _this.naturalH
+				// 按原图像素绘制到 canvas，裁剪区按与预览相同的比例映射到原图，避免压扁
 				const ctx = uni.createCanvasContext('myCanvas')
-				ctx.drawImage(_this.imageSrc, 0, 0, IMG_REAL_W, IMG_REAL_H)
+				ctx.drawImage(_this.imageSrc, 0, 0, nw, nh)
 				ctx.draw(true, () => {
-					// 获取画布要裁剪的位置和宽度   均为百分比 * 画布中图片的宽度    保证了在微信小程序中裁剪的图片模糊  位置不对的问题 canvasT = (_this.cutT / _this.cropperH) * (_this.imageH / pixelRatio)
-					var canvasW = ((_this.cropperW - _this.cutL - _this.cutR) / _this.cropperW) * IMG_REAL_W
-					var canvasH = ((_this.cropperH - _this.cutT - _this.cutB) / _this.cropperH) * IMG_REAL_H
-					var canvasL = (_this.cutL / _this.cropperW) * IMG_REAL_W
-					var canvasT = (_this.cutT / _this.cropperH) * IMG_REAL_H
+					var canvasW = ((_this.cropperW - _this.cutL - _this.cutR) / _this.cropperW) * nw
+					var canvasH = ((_this.cropperH - _this.cutT - _this.cutB) / _this.cropperH) * nh
+					var canvasL = (_this.cutL / _this.cropperW) * nw
+					var canvasT = (_this.cutT / _this.cropperH) * nh
+					const rw = Math.max(1, Math.round(canvasW))
+					const rh = Math.max(1, Math.round(canvasH))
+					const maxEdge = 800
+					const scaleOut = Math.min(1, maxEdge / Math.max(rw, rh))
+					const destWidth = Math.max(1, Math.round(rw * scaleOut))
+					const destHeight = Math.max(1, Math.round(rh * scaleOut))
 					uni.canvasToTempFilePath({
 						x: canvasL,
 						y: canvasT,
 						width: canvasW,
 						height: canvasH,
-						destWidth: canvasW,
-						destHeight: canvasH,
-						quality: 0.5,
+						destWidth: destWidth,
+						destHeight: destHeight,
+						quality: 0.92,
 						canvasId: 'myCanvas',
 						success: function (res) {
 							uni.hideLoading()
 							let data = {name: 'avatarfile', filePath: res.tempFilePath}
 							uploadAvatar(data).then(response => {
-								useUserStore().SET_AVATAR(baseUrl + response.imgUrl)
+								useUserStore().SET_AVATAR(resolveAvatarUrl(response.imgUrl))
 								uni.showToast({ title: "修改成功", icon: 'success' })
 								uni.navigateBack()
 							})

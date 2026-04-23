@@ -461,7 +461,8 @@
 			},
 			platform() {
 				if (typeof navigator !== "undefined") {
-					this.isPhone = navigator.userAgent.toLowerCase().indexOf('mobile') !== -1
+					const ua = (navigator.userAgent || '').toLowerCase()
+					this.isPhone = ua.indexOf('mobile') !== -1
 					return
 				}
 				// #ifdef MP-WEIXIN

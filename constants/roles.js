@@ -12,6 +12,9 @@ export const GM_ROLE_KEYS = ['admin', 'general_manager']
 // 可查看全员考勤的角色
 export const ATTENDANCE_VIEW_ALL_KEYS = ['admin', 'general_manager', 'admin_manager', 'admin_staff', 'finance_manager']
 
+// 可查看全员薪资的角色
+export const SALARY_VIEW_ALL_KEYS = ['admin', 'general_manager', 'finance_manager', 'finance_staff']
+
 // 免打卡角色
 export const CLOCK_EXEMPT_KEYS = ['general_manager']
 
@@ -50,6 +53,15 @@ export function hasApproveRole(roles) {
  */
 export function hasGMRole(roles) {
   return roles && roles.some(r => GM_ROLE_KEYS.includes(r))
+}
+
+/**
+ * 判断角色数组是否可查看全员薪资
+ * @param {Array} roles - 用户角色key数组
+ * @returns {Boolean}
+ */
+export function hasSalaryViewAllRole(roles) {
+  return roles && roles.some(r => SALARY_VIEW_ALL_KEYS.includes(r))
 }
 
 /**

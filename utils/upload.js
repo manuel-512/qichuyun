@@ -28,7 +28,21 @@ export default function upload(config) {
       header: uploadConfig.header,
       formData: uploadConfig.formData,
       success: async (res) => {
-        let result = JSON.parse(res.data)
+        let result = null
+        try {
+          result = JSON.parse(res.data)
+        } catch (e) {
+          const status = res.statusCode || 0
+          let message = '上传失败，服务端响应异常'
+          if (status === 413) {
+            message = '文件过大，超过服务器限制'
+          } else if (status >= 400) {
+            message = `上传失败（${status}）`
+          }
+          toast(message)
+          reject({ message, statusCode: status })
+          return
+        }
         const code = result.code || 200
         const msg = errorCode[code] || result.msg || errorCode['default']
         if (code === 200) {
@@ -74,5 +88,4 @@ export default function upload(config) {
     })
   })
 }
-
 

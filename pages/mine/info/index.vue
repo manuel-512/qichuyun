@@ -6,10 +6,10 @@
       <view class="avatar-wrap">
         <image v-if="userStore.avatar" :src="userStore.avatar" mode="aspectFill" class="avatar-img" />
         <view v-else class="avatar-circle">
-          <text>{{ (user.nickName || '张').substring(0, 1) }}</text>
+          <text>{{ displayNameChar }}</text>
         </view>
       </view>
-      <text class="user-name">{{ user.nickName }}</text>
+      <text class="user-name">{{ displayName }}</text>
       <text class="user-role">{{ roleGroup }} · {{ postGroup }}</text>
     </view>
 
@@ -17,9 +17,9 @@
       <view class="info-row">
         <view class="row-left">
           <uni-icons type="person-filled" size="20" color="#8B5CF6" class="row-icon"></uni-icons>
-          <text class="row-label">昵称</text>
+          <text class="row-label">姓名</text>
         </view>
-        <text class="row-value">{{ user.nickName || '暂无' }}</text>
+        <text class="row-value">{{ displayName }}</text>
       </view>
       
       <view class="info-row">
@@ -69,13 +69,26 @@
 
 <script setup>
   import { getUserProfile } from "@/api/system/user"
-  import { ref } from "vue"
+  import { ref, computed } from "vue"
   import { useUserStore } from '@/store'
 
   const user = ref({})
   const roleGroup = ref("")
   const postGroup = ref("")
   const userStore = useUserStore()
+
+  /** 仅展示库表 real_name，与需求一致；未设置时显示暂无 */
+  const displayName = computed(() => {
+    const u = user.value || {}
+    const r = u.realName != null ? String(u.realName).trim() : ''
+    return r || '暂无'
+  })
+
+  const displayNameChar = computed(() => {
+    const s = displayName.value
+    if (!s || s === '暂无') return '用'
+    return s.substring(0, 1)
+  })
 
   function getUser() {
     getUserProfile().then(response => {

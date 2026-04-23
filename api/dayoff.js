@@ -36,6 +36,29 @@ export function getDayoff(id) {
 }
 
 /**
+ * 管理员直接安排调休（免审批）
+ * @param {Object} data - 调休表单数据
+ */
+export function assignDayoff(data) {
+    return request({
+        url: '/system/dayoff/assign',
+        method: 'post',
+        data: data
+    })
+}
+
+/**
+ * 删除调休申请
+ * @param {Array} ids - 申请ID数组
+ */
+export function delDayoff(ids) {
+    return request({
+        url: '/system/dayoff/' + ids,
+        method: 'delete'
+    })
+}
+
+/**
  * 撤销调休申请（仅待审批状态可撤销）
  * @param {number} id
  */
@@ -48,25 +71,38 @@ export function cancelDayoff(id) {
 
 /**
  * 审批通过调休申请
- * @param {Object} data - { id, approvalComment(可选) }
+ * @param {number} id - 申请ID
+ * @param {string} approvalComment - 审批意见(可选)
  */
-export function approveDayoff(data) {
+export function approveDayoff(id, approvalComment) {
     return request({
-        url: '/system/dayoff/approve',
+        url: '/system/dayoff/approve/' + id,
         method: 'put',
-        data: data
+        data: { approveRemark: approvalComment }
     })
 }
 
 /**
  * 审批拒绝调休申请
  * @param {number} id - 申请ID
- * @param {string} rejectReason - 拒绝原因
+ * @param {string} approveRemark - 拒绝原因
  */
-export function rejectDayoff(id, rejectReason) {
+export function rejectDayoff(id, approveRemark) {
     return request({
         url: '/system/dayoff/reject/' + id,
         method: 'put',
-        data: { rejectReason: rejectReason }
+        data: { approveRemark: approveRemark }
+    })
+}
+
+/**
+ * 获取当前用户调休额度（月度汇总）
+ * @param {string} month - yyyy-MM
+ */
+export function getDayoffQuota(month) {
+    return request({
+        url: '/system/dayoff/quota',
+        method: 'get',
+        params: { month }
     })
 }

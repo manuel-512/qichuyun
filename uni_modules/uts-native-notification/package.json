@@ -1,0 +1,33 @@
+{
+  "id": "uts-native-notification",
+  "displayName": "UTS Native Notification",
+  "version": "1.0.0",
+  "description": "UTS原生系统通知栏消息推送插件，支持审批通知、审批结果通知等",
+  "keywords": ["notification", "push", "approval", "message", "uts"],
+  "dcloudext": {
+    "type": "uts-api",
+    "sale": {
+      "regular": {
+        "price": "0.00"
+      },
+      "sourcecode": {
+        "price": "0.00"
+      }
+    }
+  },
+  "uni_modules": {
+    "dependencies": [],
+    "platforms": {
+      "client": {
+        "App": {
+          "app-vue": "y",
+          "app-nvue": "y"
+        },
+        "Vue": {
+          "vue2": "y",
+          "vue3": "y"
+        }
+      }
+    }
+  }
+}

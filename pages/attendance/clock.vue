@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <view class="clock-page" :class="{'dark-mode': $isDark}">
     <!-- 总经理免打卡提示 -->
     <view v-if="isExemptFromClock" class="exempt-container">
@@ -27,19 +27,16 @@
         </view>
         <text class="nav-title">考勤打卡</text>
         <view class="nav-placeholder"></view>
-      </view>
-    </view>
+      </view></view>
 
     <!-- 安全警告条 -->
     <view class="security-warn" v-if="securityWarning">
-      <text class="warn-text">{{ securityWarning }}</text>
-    </view>
+      <text class="warn-text">{{ securityWarning }}</text></view>
 
     <scroll-view
       class="page-body"
       scroll-y
-      :style="{ paddingTop: (statusBarH + 44) + 'px' }"
-      refresher-enabled
+      :style="{ paddingTop: (statusBarH + 44) + 'px' }"refresher-enabled
       :refresher-triggered="refreshing"
       @refresherrefresh="onRefresh"
     >
@@ -62,17 +59,13 @@
         <!-- 地图浮层信息 -->
         <view class="map-info-panel">
           <view class="map-info-row">
-            <text class="map-info-addr">📍 {{ currentAddr || '定位中...' }}</text>
+            <text class="map-info-addr">📍 {{ displayAddr }}</text>
           </view>
           <view class="map-info-row meta">
             <view class="map-meta-item" v-if="distance >= 0">
               <text class="meta-dot" :class="isInRange ? 'inrange' : 'outrange'"></text>
-              <text class="meta-text" :class="isInRange ? 'text-ok' : ''">{{ isInRange ? '范围内' : distanceDisplay }}</text>
-            </view>
-            <view class="map-meta-item" v-if="gpsAccuracy > 0">
-              <text class="meta-text dim">精度 {{ gpsAccuracy }}m</text>
-            </view>
-          </view>
+              <text class="meta-text" :class="isInRange ? 'text-ok' : ''">距离 {{ distanceDisplay }}</text>
+            </view></view>
         </view>
       </view>
 
@@ -110,8 +103,7 @@
       <text class="hint-text warn" v-if="clockWindow.statusHint">{{ clockWindow.statusHint }}</text>
       <text class="hint-text" v-else-if="clockWindow.nextHint">{{ clockWindow.nextHint }}</text>
       <text class="hint-text" v-else-if="!canClock && isLocated">{{ cannotClockReason }}</text>
-      <text class="hint-text ok" v-else-if="gpsAccuracy > 0 && gpsAccuracy <= 100">定位精度 {{ gpsAccuracy }}m ✓</text>
-      <text class="hint-text warn" v-else-if="gpsAccuracy > 100">定位精度 {{ gpsAccuracy }}m · 精度不足</text>
+      <text class="hint-text warn" v-if="overrideHint">{{ overrideHint }}</text>
 
       <!-- 今日打卡记录 -->
       <view class="today-card">
@@ -124,8 +116,7 @@
               {{ clockInTime || '--:--' }}
             </text>
           </view>
-          <text class="today-tag" :class="clockInTime ? getStatusCls(clockInStatus) : 'muted'" v-if="clockInTime && clockInStatus > 0 && clockInStatus !== 4">{{ getStatusName(clockInStatus) }}</text>
-          <text class="today-tag ok" v-else-if="clockInTime && clockInStatus === 0">正常</text>
+          <text class="today-tag" :class="clockInTime ? getStatusCls(clockInStatus) : 'muted'" v-if="clockInTime && clockInStatus > 0 && clockInStatus !== 4">{{ getStatusName(clockInStatus) }}</text><text class="today-tag ok" v-else-if="clockInTime && clockInStatus === 0">正常</text>
         </view>
         <view class="today-divider"></view>
         <view class="today-row">
@@ -145,38 +136,83 @@
         </view>
       </view>
 
-      <!-- 外勤打卡弹窗 -->
-      <view class="field-modal" v-if="showFieldModal">
-        <view class="field-modal-content">
-          <text class="field-modal-title">外勤打卡</text>
-          <text class="field-modal-desc">当前不在打卡范围内，请填写外勤信息</text>
-          <input class="field-input" v-model="fieldLocation" placeholder="外勤地点" />
-          <textarea class="field-textarea" v-model="fieldReason" placeholder="外勤事由" :maxlength="200" />
-          <view class="field-photo-row" @click="takeScenePhoto">
-            <text class="field-photo-label">📷 {{ scenePhotoUrl ? '✓ 已拍摄现场照片' : '拍摄现场照片（必填）' }}</text>
+      <!-- 外勤打卡面板（钉钉风格，底部滑出） -->
+      <view class="dd-field-mask" v-if="showFieldModal" @click.self="showFieldModal = false"></view>
+      <view class="dd-field-panel" :class="{ 'dd-panel-show': showFieldModal }">
+        <!-- 拖拽条 -->
+        <view class="dd-drag-bar"><view class="dd-drag-line"></view></view>
+        <!-- 标题栏 -->
+        <view class="dd-panel-header">
+          <text class="dd-panel-cancel" @click="showFieldModal = false">取消</text>
+          <text class="dd-panel-title">外勤打卡</text>
+          <view style="width: 80rpx;"></view>
+        </view>
+        <!-- 可滚动内容区 -->
+        <scroll-view class="dd-panel-body" scroll-y>
+          <!-- 位置卡片 -->
+          <view class="dd-location-card">
+            <view class="dd-location-icon-wrap">
+              <text class="dd-location-icon">📍</text>
+            </view>
+            <view class="dd-location-info">
+              <text class="dd-location-addr">{{ displayAddr }}</text>
+              <text class="dd-location-sub" v-if="distance >= 0">距打卡地点 {{ distanceDisplay }}</text><text class="dd-location-sub out" v-else>超出打卡范围</text>
+            </view>
           </view>
-          <view class="field-modal-btns">
-            <button class="field-cancel-btn" @click="showFieldModal = false">取消</button>
-            <button class="field-confirm-btn" @click="confirmFieldClock" :disabled="submitting">
-              {{ submitting ? '提交中...' : '确认打卡' }}
-            </button>
+          <!-- 拍照区域 -->
+          <view class="dd-section">
+            <view class="dd-section-header">
+              <text class="dd-section-title">现场照片</text>
+              <text class="dd-section-required">必填</text>
+            </view>
+            <view class="dd-photo-area" @click="takeScenePhoto">
+              <image v-if="scenePhotoUrl" :src="scenePhotoUrl" class="dd-photo-preview" mode="aspectFill" />
+              <view v-else class="dd-photo-placeholder">
+                <text class="dd-photo-plus">+</text>
+                <text class="dd-photo-hint">拍摄现场照片</text>
+              </view>
+            </view>
           </view>
+          <!-- 备注区域 -->
+          <view class="dd-section">
+            <view class="dd-section-header">
+              <text class="dd-section-title">外勤说明</text>
+              <text class="dd-section-required">必填</text>
+            </view>
+            <view class="dd-remark-wrap">
+              <textarea
+                class="dd-remark-input"
+                v-model="fieldReason"
+                placeholder="请填写外勤原因..."
+                :maxlength="200"
+                auto-height
+              />
+              <text class="dd-remark-counter">{{ fieldReason.length }}/200</text>
+            </view>
+          </view><view style="height: 160rpx;"></view>
+        </scroll-view>
+        <!-- 底部打卡按钮 -->
+        <view class="dd-panel-footer">
+          <button class="dd-clock-btn" @click="confirmFieldClock" :disabled="submitting">
+            <text class="dd-clock-time">{{ timeStr }}</text>
+            <text class="dd-clock-label">{{ submitting ? '提交中...' : '外勤打卡' }}</text>
+          </button>
         </view>
       </view>
-    </scroll-view>
-    </view><!-- v-else end -->
+    </scroll-view></view><!-- v-else end -->
   </view>
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { getActiveLocation } from '@/api/location'
 import { clockIn, getMyTodayRecord, getConfigForClock } from '@/api/attendance'
-import { checkLeaveStatus } from '@/api/leave'
+import { getWorkTime } from '@/api/gps'
 import { getGpsTrack } from '@/api/gps'
 import { useUserStore } from '@/store/modules/user'
+import upload from '@/utils/upload'
 import { isClockExempt } from '@/constants/roles'
-import LocationService from '@/utils/LocationServiceV2.js'
+
 
 // ========== 角色检查 ==========
 const userStore = useUserStore()
@@ -208,7 +244,7 @@ function goToMyTrack() {
 const securityWarning = ref('')
 const isMockLocation = ref(false)
 const gpsAccuracy = ref(0)
-const isOnLeave = ref(false)
+const offSegments = ref({ morning: false, afternoon: false })
 
 // 检测模拟定位
 function checkMockLocation(res) {
@@ -235,17 +271,51 @@ function checkMockLocation(res) {
   return false
 }
 
-// 打卡前置条件检查
+function getCurrentMinutes() {
+  const parts = (timeStr.value || '').split(':')
+  const hours = Number.parseInt(parts[0], 10)
+  const minutes = Number.parseInt(parts[1] || '0', 10)
+  if (Number.isNaN(hours) || Number.isNaN(minutes)) {
+    const now = new Date()
+    return now.getHours() * 60 + now.getMinutes()
+  }
+  return hours * 60 + minutes
+}
+
+function getCurrentSegment() {
+  const morningEndMinutes = parseTimeToMinutes(attendanceConfig.value.morningEndTime)
+  const afternoonStartMinutes = parseTimeToMinutes(attendanceConfig.value.afternoonStartTime)
+  if (!morningEndMinutes || !afternoonStartMinutes) return ''
+  const afternoonCheckinStartMinutes = parseTimeToMinutes(
+    attendanceConfig.value.afternoonCheckinStart,
+    afternoonStartMinutes
+  )
+  const currentMinutes = getCurrentMinutes()
+  if (currentMinutes < morningEndMinutes) return 'morning'
+  if (currentMinutes >= afternoonCheckinStartMinutes) return 'afternoon'
+  return ''
+}
+
+const offSegmentInfo = computed(() => {
+  const segment = getCurrentSegment()
+  if (segment === 'morning' && offSegments.value.morning) return { segment, label: '上午' }
+  if (segment === 'afternoon' && offSegments.value.afternoon) return { segment, label: '下午' }
+  return null
+})
+
+const overrideHint = computed(() => {
+  if (!offSegmentInfo.value) return ''
+  return '当前时段已有请假/调休记录，打卡将新增记录并回补额度'
+})
+
 const canClock = computed(() => {
-  if (isOnLeave.value) return false
   if (isMockLocation.value) return false
   if (gpsAccuracy.value > 0 && gpsAccuracy.value > 100) return false
   return true
 })
 const cannotClockReason = computed(() => {
-  if (isOnLeave.value) return '您当前处于请假/调休期间,无需打卡'
   if (isMockLocation.value) return '检测到模拟定位，禁止打卡'
-  if (gpsAccuracy.value > 100) return `GPS精度不足(${gpsAccuracy.value}m)，请到空旷处重试`
+  if (gpsAccuracy.value > 100) return 'GPS精度不足，请到空旷处重试'
   return ''
 })
 
@@ -267,7 +337,14 @@ const checkRadius = ref(500)
 const userLat = ref(0)
 const userLng = ref(0)
 const currentAddr = ref('')
+const lastValidAddr = ref('')  // 最后一次有效地址，防止被清空
 const distance = ref(-1)
+
+const displayAddr = computed(() => {
+  const addr = (currentAddr.value || lastValidAddr.value || '').trim()
+  if (!addr) return '定位中...'
+  return addr
+})
 
 const isInRange = computed(() => distance.value >= 0 && distance.value <= checkRadius.value)
 const isLocated = computed(() => userLat.value !== 0 && userLng.value !== 0)
@@ -454,56 +531,35 @@ function calcDist(lat1, lng1, lat2, lng2) {
 // ========== 定位 ==========
 let locationTimer = null
 
-function processLocationResult(res) {
-  // 模拟定位检测
-  if (checkMockLocation(res)) return
-
-  userLat.value = res.latitude
-  userLng.value = res.longitude
-  gpsAccuracy.value = Math.round(res.accuracy || res.horizontalAccuracy || 0)
-
-  // 先显示经纬度,等待逆地理编码
-  currentAddr.value = `${res.latitude.toFixed(6)}, ${res.longitude.toFixed(6)}`
-
-  // 调用逆地理编码获取详细地址
-  getAddressFromCoords(res.longitude, res.latitude)
-
-  if (companyLat.value && companyLng.value) {
-    distance.value = calcDist(res.latitude, res.longitude, companyLat.value, companyLng.value)
-  }
-}
-
-// 逆地理编码:经纬度转详细地址
-async function getAddressFromCoords(lng, lat) {
-  try {
-    const key = 'c4e72b05d259b4ff83e2f0a3d617e1c7'
-    const response = await uni.request({
-      url: `https://restapi.amap.com/v3/geocode/regeo`,
-      method: 'GET',
-      data: {
-        key: key,
-        location: `${lng},${lat}`,
-        extensions: 'base'
-      }
-    })
-
-    if (response.data.status === '1' && response.data.regeocode) {
-      currentAddr.value = response.data.regeocode.formatted_address
-    }
-  } catch (error) {
-    console.error('逆地理编码失败:', error)
-  }
-}
-
 function getLocation() {
-  LocationService.getCurrentLocation()
-    .then(res => {
-      processLocationResult(res)
-    })
-    .catch(err => {
-      console.error('定位失败:', err)
-      currentAddr.value = '定位失败，请检查权限'
-    })
+  uni.getLocation({
+    type: 'gcj02',
+    geocode: true,
+    isHighAccuracy: true,
+    highAccuracyExpireTime: 8000,
+    success(res) {
+      if (checkMockLocation(res)) return
+      userLat.value = res.latitude
+      userLng.value = res.longitude
+      gpsAccuracy.value = Math.round(res.accuracy || 0)
+      if (res.address) {
+        currentAddr.value = res.address
+        lastValidAddr.value = res.address
+      }
+      if (companyLat.value && companyLng.value) {
+        distance.value = calcDist(res.latitude, res.longitude, companyLat.value, companyLng.value)
+      }
+    },
+    fail(err) {
+      console.error('定位失败:', JSON.stringify(err))
+    }
+  })
+}
+
+function startLocationTimer() {
+  if (locationTimer) clearInterval(locationTimer)
+  getLocation()
+  locationTimer = setInterval(getLocation, 10000)
 }
 
 // ========== 打卡记录 & 考勤配置 ==========
@@ -513,20 +569,29 @@ const clockInStatus = ref(0)
 const clockOutStatus = ref(0)
 const hasClockIn = ref(false)
 const hasClockOut = ref(false)
+const hasMorningClockIn = ref(false)
+const hasAfternoonClockIn = ref(false)
 
 const attendanceConfig = ref({
   workStartTime: '',
   workEndTime: '',
+  morningEndTime: '',
+  afternoonStartTime: '',
+  afternoonCheckinStart: '',
+  afternoonCheckinEnd: '',
   lateGraceMinutes: 0,
   earlyGraceMinutes: 0,
   isSummer: false
 })
 
 // 时间解析工具
-function parseTimeToMinutes(timeStr) {
-  if (!timeStr) return 0
+function parseTimeToMinutes(timeStr, fallback = 0) {
+  if (!timeStr) return fallback
   const parts = timeStr.split(':')
-  return Number.parseInt(parts[0]) * 60 + Number.parseInt(parts[1] || '0')
+  const hours = Number.parseInt(parts[0], 10)
+  const minutes = Number.parseInt(parts[1] || '0', 10)
+  if (Number.isNaN(hours) || Number.isNaN(minutes)) return fallback
+  return hours * 60 + minutes
 }
 
 function formatMinutes(m) {
@@ -535,7 +600,10 @@ function formatMinutes(m) {
 
 // 时间窗口计算 - 完全对齐Web端后端逻辑
 const clockWindow = computed(() => {
-  if (!attendanceConfig.value.workStartTime || !attendanceConfig.value.workEndTime) {
+  if (!attendanceConfig.value.workStartTime ||
+      !attendanceConfig.value.workEndTime ||
+      !attendanceConfig.value.morningEndTime ||
+      !attendanceConfig.value.afternoonStartTime) {
     return { show: false, type: '', text: '加载配置中...', disabled: true, nextHint: '', statusHint: '' }
   }
 
@@ -544,8 +612,17 @@ const clockWindow = computed(() => {
   const startMinutes = parseTimeToMinutes(attendanceConfig.value.workStartTime)
   const endMinutes = parseTimeToMinutes(attendanceConfig.value.workEndTime)
 
-  // 对齐后端: middleTime = startTime + (endTime - startTime) / 2
-  const middleMinutes = startMinutes + Math.floor((endMinutes - startMinutes) / 2)
+  // 对齐后端: 上班~morningEnd，下午上班窗口，afternoonStart~下班
+  const morningEndMinutes = parseTimeToMinutes(attendanceConfig.value.morningEndTime)
+  const afternoonStartMinutes = parseTimeToMinutes(attendanceConfig.value.afternoonStartTime)
+  const afternoonCheckinStartMinutes = parseTimeToMinutes(
+    attendanceConfig.value.afternoonCheckinStart,
+    afternoonStartMinutes
+  )
+  const afternoonCheckinEndMinutes = parseTimeToMinutes(
+    attendanceConfig.value.afternoonCheckinEnd,
+    afternoonStartMinutes
+  )
 
   // 上班窗口: startTime ± 30min
   const clockInStart = startMinutes - 30
@@ -553,16 +630,15 @@ const clockWindow = computed(() => {
   // 下班窗口: endTime ± 30min
   const clockOutStart = endMinutes - 30
   const clockOutEnd = endMinutes + 30
+  const morningClocked = hasMorningClockIn.value
+  const afternoonClocked = hasAfternoonClockIn.value
 
-  // 对齐后端: 用中间时间点判断上班/下班
-  const isFirstHalf = currentMinutes < middleMinutes
-
-  if (isFirstHalf) {
-    // 上半场 → 上班打卡
+  if (currentMinutes < morningEndMinutes) {
+    // 上午段 → 上班打卡
     if (currentMinutes >= clockInStart && currentMinutes <= clockInEnd) {
       // 在上班打卡窗口内
       let statusHint = ''
-      if (!hasClockIn.value) {
+      if (!morningClocked) {
         const grace = attendanceConfig.value.lateGraceMinutes
         if (currentMinutes > startMinutes + grace) {
           statusHint = '当前打卡将记为迟到'
@@ -573,7 +649,7 @@ const clockWindow = computed(() => {
         type: 'clockIn',
         text: '上班打卡',
         buttonType: 'btn-clockin',
-        disabled: hasClockIn.value,
+        disabled: morningClocked,
         nextHint: '',
         statusHint
       }
@@ -589,11 +665,29 @@ const clockWindow = computed(() => {
     // 过了上班窗口但还在上半场
     return {
       show: false, type: '', text: '不在打卡时间', disabled: true,
-      nextHint: `下班打卡窗口 ${formatMinutes(clockOutStart)}~${formatMinutes(clockOutEnd)}`,
+      nextHint: `下午上班打卡窗口 ${formatMinutes(afternoonCheckinStartMinutes)}~${formatMinutes(afternoonCheckinEndMinutes)}`,
       statusHint: ''
     }
-  } else {
-    // 下半场 → 下班打卡
+  } else if (currentMinutes >= afternoonCheckinStartMinutes && currentMinutes <= afternoonCheckinEndMinutes) {
+    // 下午上班打卡窗口
+    let statusHint = ''
+    if (!afternoonClocked) {
+      const grace = attendanceConfig.value.lateGraceMinutes
+      if (currentMinutes > afternoonStartMinutes + grace) {
+        statusHint = '当前打卡将记为迟到'
+      }
+    }
+    return {
+      show: true,
+      type: 'clockIn',
+      text: '下午上班打卡',
+      buttonType: 'btn-clockin',
+      disabled: afternoonClocked,
+      nextHint: '',
+      statusHint
+    }
+  } else if (currentMinutes >= afternoonStartMinutes) {
+    // 下午段 → 下班打卡
     if (currentMinutes >= clockOutStart && currentMinutes <= clockOutEnd) {
       let statusHint = ''
       if (!hasClockOut.value) {
@@ -626,6 +720,13 @@ const clockWindow = computed(() => {
       nextHint: '',
       statusHint: ''
     }
+  } else {
+    // 午休时间
+    return {
+      show: false, type: '', text: '午休时间', disabled: true,
+      nextHint: `午休时间 ${attendanceConfig.value.morningEndTime}~${formatMinutes(afternoonCheckinStartMinutes)}`,
+      statusHint: ''
+    }
   }
 })
 
@@ -636,25 +737,86 @@ function getStatusCls(s) {
   return { 0:'ok', 1:'late', 2:'early', 3:'absent', 4:'absent', 5:'leave', 6:'off' }[s] || 'ok'
 }
 
+function isOffRecord(record) {
+  if (!record) return false
+  const status = Number(record.status)
+  const attendanceType = Number(record.attendanceType)
+  return status === 5 || status === 6 || (status === 0 && attendanceType === 3)
+}
+
+function recordTimestamp(record) {
+  if (!record || !record.clockTime) return 0
+  const t = new Date(record.clockTime).getTime()
+  return Number.isFinite(t) ? t : 0
+}
+
+function pickDisplayRecord(records, clockType) {
+  const slotRecords = (records || [])
+    .filter(r => Number(r.clockType) === clockType)
+    .slice()
+    .sort((a, b) => recordTimestamp(b) - recordTimestamp(a) || Number(b.id || 0) - Number(a.id || 0))
+  if (!slotRecords.length) return null
+  return slotRecords.find(r => !isOffRecord(r)) || slotRecords[0]
+}
+
+function hasNormalRecord(records, clockType) {
+  return (records || []).some(r => Number(r.clockType) === clockType && !isOffRecord(r))
+}
+
+function isMorningClockInRecord(record) {
+  return Number(record?.clockType) === 1 && !isOffRecord(record) && Number(record?.isHalfDay) !== 1
+}
+
+function isAfternoonClockInRecord(record) {
+  return Number(record?.clockType) === 1 && !isOffRecord(record) && Number(record?.isHalfDay) === 1
+}
+
+function hasOffOnlyRecord(records, clockType) {
+  const slotRecords = (records || []).filter(r => Number(r.clockType) === clockType)
+  if (!slotRecords.length) return false
+  return slotRecords.some(isOffRecord) && !slotRecords.some(r => !isOffRecord(r))
+}
+
+function resolveOffSegments(records) {
+  return {
+    morningOff: hasOffOnlyRecord(records, 1),
+    afternoonOff: hasOffOnlyRecord(records, 2)
+  }
+}
+
 async function loadTodayRecords() {
   try {
+    clockInTime.value = ''
+    clockOutTime.value = ''
+    clockInStatus.value = 0
+    clockOutStatus.value = 0
+    hasClockIn.value = false
+    hasClockOut.value = false
+    hasMorningClockIn.value = false
+    hasAfternoonClockIn.value = false
+    offSegments.value = { morning: false, afternoon: false }
+
     const res = await getMyTodayRecord()
     if (res.code === 200) {
       const rows = res.rows || res.data || []
-      const inR = rows.find(r => r.clockType === 1 || r.clockType === '1')
-      const outR = rows.find(r => r.clockType === 2 || r.clockType === '2')
+      const { morningOff, afternoonOff } = resolveOffSegments(rows)
+      offSegments.value = { morning: morningOff, afternoon: afternoonOff }
+      const inR = pickDisplayRecord(rows, 1)
+      const outR = pickDisplayRecord(rows, 2)
       if (inR) {
         const t = String(inR.clockTime || '')
         clockInTime.value = t.includes(' ') ? t.split(' ')[1].substring(0,5) : t.substring(11,16)
         clockInStatus.value = Number(inR.status) || 0
-        hasClockIn.value = true
       }
+      hasClockIn.value = hasNormalRecord(rows, 1)
+      hasMorningClockIn.value = rows.some(isMorningClockInRecord)
+      hasAfternoonClockIn.value = rows.some(isAfternoonClockInRecord)
       if (outR) {
         const t = String(outR.clockTime || '')
         clockOutTime.value = t.includes(' ') ? t.split(' ')[1].substring(0,5) : t.substring(11,16)
         clockOutStatus.value = Number(outR.status) || 0
-        hasClockOut.value = true
       }
+      hasClockOut.value = hasNormalRecord(rows, 2)
     }
   } catch(e) { console.error(e) }
 }
@@ -684,6 +846,18 @@ async function loadAttendanceConfig() {
         case 'work_end_time':
           attendanceConfig.value.workEndTime = val
           break
+        case 'am_end_time':
+          attendanceConfig.value.morningEndTime = val
+          break
+        case 'pm_start_time':
+          attendanceConfig.value.afternoonStartTime = val
+          break
+        case 'pm_checkin_earliest':
+          attendanceConfig.value.afternoonCheckinStart = val
+          break
+        case 'pm_checkin_latest':
+          attendanceConfig.value.afternoonCheckinEnd = val
+          break
         case 'late_grace_minutes':
           attendanceConfig.value.lateGraceMinutes = parseInt(val) || 0
           break
@@ -694,19 +868,19 @@ async function loadAttendanceConfig() {
     })
     console.log('考勤配置解析结果:', JSON.stringify(attendanceConfig.value))
   } catch(e) { console.error('加载考勤配置失败', e) }
-}
 
-// 检查请假状态
-async function checkLeaveStatusFunc() {
   try {
-    const res = await checkLeaveStatus()
-    if (res.code === 200 && res.data) {
-      isOnLeave.value = res.data.isOnLeave || false
-      if (isOnLeave.value) {
-        securityWarning.value = '您当前处于请假/调休期间'
-      }
-    }
-  } catch(e) { console.error('检查请假状态失败', e) }
+    const timeRes = await getWorkTime()
+    const timeData = timeRes?.data || timeRes || {}
+    if (timeData.workStart) attendanceConfig.value.workStartTime = timeData.workStart
+    if (timeData.workEnd) attendanceConfig.value.workEndTime = timeData.workEnd
+    if (timeData.morningEnd) attendanceConfig.value.morningEndTime = timeData.morningEnd
+    if (timeData.afternoonStart) attendanceConfig.value.afternoonStartTime = timeData.afternoonStart
+    const pmCheckinEarliest = timeData.pmCheckinEarliest || timeData.pm_checkin_earliest
+    const pmCheckinLatest = timeData.pmCheckinLatest || timeData.pm_checkin_latest
+    if (pmCheckinEarliest) attendanceConfig.value.afternoonCheckinStart = pmCheckinEarliest
+    if (pmCheckinLatest) attendanceConfig.value.afternoonCheckinEnd = pmCheckinLatest
+  } catch (e) { console.error('加载工作时间失败', e) }
 }
 
 // ========== 打卡提交 ==========
@@ -719,21 +893,41 @@ async function onRefresh() {
     getLocation()
     await loadAttendanceConfig()
     await loadTodayRecords()
-    await checkLeaveStatusFunc()
   } finally {
     setTimeout(() => { refreshing.value = false }, 500)
   }
 }
 
+async function confirmOverrideIfNeeded() {
+  if (!offSegmentInfo.value) return true
+  return await new Promise(resolve => {
+    uni.showModal({
+      title: '确认打卡',
+      content: `当前${offSegmentInfo.value.label}时段已有请假/调休记录，继续打卡将新增正常打卡记录并回补额度，是否继续？`,
+      confirmText: '继续打卡',
+      cancelText: '取消',
+      success: res => resolve(!!res.confirm),
+      fail: () => resolve(false)
+    })
+  })
+}
+
 async function handleClock() {
-  if (submitting.value) return
-  submitting.value = true
   try {
+    if (submitting.value) return
+    if (!canClock.value) {
+      uni.showToast({ title: cannotClockReason.value || '当前不可打卡', icon: 'none' })
+      return
+    }
     if (clockWindow.value.disabled) return
+    const allowOverride = await confirmOverrideIfNeeded()
+    if (!allowOverride) return
+    submitting.value = true
     const data = {
       gpsLat: userLat.value,
       gpsLng: userLng.value,
-      address: currentAddr.value
+      address: currentAddr.value,
+      isHalfDay: clockWindow.value.type === 'clockIn' && getCurrentSegment() === 'afternoon' ? 1 : 0
     }
     const res = await clockIn(data)
     if (res.code === 200) {
@@ -755,11 +949,14 @@ async function handleClock() {
 
 // ========== 外勤打卡 ==========
 const showFieldModal = ref(false)
-const fieldLocation = ref('')
 const fieldReason = ref('')
 const scenePhotoUrl = ref('')
 
 function handleFieldClock() {
+  if (!canClock.value) {
+    uni.showToast({ title: cannotClockReason.value || '当前不可打卡', icon: 'none' })
+    return
+  }
   showFieldModal.value = true
 }
 
@@ -767,54 +964,60 @@ function takeScenePhoto() {
   uni.chooseImage({
     count: 1,
     sourceType: ['camera'],
-    success(res) {
+    async success(res) {
       const tempPath = res.tempFilePaths[0]
-      uni.uploadFile({
-        url: '/dev-api/common/upload',
-        filePath: tempPath,
-        name: 'file',
-        success(uploadRes) {
-          try {
-            const data = JSON.parse(uploadRes.data)
-            if (data.code === 200) {
-              scenePhotoUrl.value = data.fileName || data.url
-              uni.showToast({ title: '照片已上传', icon: 'success' })
-            }
-          } catch(e) { console.error(e) }
-        }
-      })
+      try {
+        const result = await upload({
+          url: '/common/upload',
+          filePath: tempPath,
+          name: 'file'
+        })
+        scenePhotoUrl.value = result.fileName || result.url
+        uni.showToast({ title: '照片已上传', icon: 'success' })
+      } catch (e) {
+        console.error('上传现场照片失败', e)
+      }
     }
   })
 }
 
 async function confirmFieldClock() {
   if (clockWindow.value.disabled) return
-  if (!fieldLocation.value.trim()) {
-    uni.showToast({ title: '请输入外勤地点', icon: 'none' }); return
+  if (!canClock.value) {
+    uni.showToast({ title: cannotClockReason.value || '当前不可打卡', icon: 'none' })
+    return
   }
   if (!fieldReason.value.trim()) {
-    uni.showToast({ title: '请输入外勤事由', icon: 'none' }); return
+    uni.showToast({ title: '请填写外勤备注', icon: 'none' }); return
   }
   if (!scenePhotoUrl.value) {
     uni.showToast({ title: '请先拍摄现场照片', icon: 'none' }); return
   }
-  submitting.value = true
   try {
+    if (submitting.value) return
+    const allowOverride = await confirmOverrideIfNeeded()
+    if (!allowOverride) return
+    submitting.value = true
+    const locationName = (currentAddr.value || '').trim()
+    const fallbackLocation = isLocated.value
+      ? `${Number(userLat.value).toFixed(6)}, ${Number(userLng.value).toFixed(6)}`
+      : ''
+    const fieldLocationName = locationName || fallbackLocation || '未知位置'
     // 对齐Web端: 不传clockType，由后端自动判断；外勤标记isFieldWork
     const data = {
       gpsLat: userLat.value,
       gpsLng: userLng.value,
       address: currentAddr.value,
       isFieldWork: 1,
-      fieldLocationName: fieldLocation.value.trim(),
+      fieldLocationName,
       fieldReason: fieldReason.value.trim(),
-      scenePhoto: scenePhotoUrl.value
+      scenePhoto: scenePhotoUrl.value,
+      isHalfDay: clockWindow.value.type === 'clockIn' && getCurrentSegment() === 'afternoon' ? 1 : 0
     }
     const res = await clockIn(data)
     if (res.code === 200) {
       uni.showToast({ title: '外勤打卡成功', icon: 'success' })
       showFieldModal.value = false
-      fieldLocation.value = ''
       fieldReason.value = ''
       scenePhotoUrl.value = ''
       await loadTodayRecords()
@@ -834,6 +1037,9 @@ async function confirmFieldClock() {
 
 // ========== 初始化 ==========
 async function init() {
+  currentAddr.value = ''
+  lastValidAddr.value = ''
+
   tick()
   timer = setInterval(tick, 1000)
 
@@ -847,18 +1053,16 @@ async function init() {
     }
   } catch(e) { console.error(e) }
 
-  getLocation()
-  locationTimer = setInterval(getLocation, 5000)
+  startLocationTimer()
 
   await loadAttendanceConfig()
   await loadTodayRecords()
-  await checkLeaveStatusFunc()
 }
 
 onMounted(init)
 onUnmounted(() => {
   if (timer) clearInterval(timer)
-  if (locationTimer) clearInterval(locationTimer)
+  if (locationTimer) { clearInterval(locationTimer); locationTimer = null }
 })
 
 </script>
@@ -884,7 +1088,6 @@ onUnmounted(() => {
   font-family: -apple-system, 'SF Pro Display', 'Helvetica Neue', sans-serif;
 }
 
-/* 导航栏 - 玻璃质感 */
 .nav-bar {
   position: fixed; top: 0; left: 0; right: 0; z-index: 100;
   background: rgba(245, 245, 247, 0.75);
@@ -909,15 +1112,6 @@ onUnmounted(() => {
 .nav-back-icon { font-size: 44rpx; color: var(--text-body); font-weight: 300; }
 .nav-title { font-size: 32rpx; font-weight: 700; color: var(--text-title); letter-spacing: -0.02em; }
 .nav-placeholder { width: 64rpx; }
-.nav-track-btn {
-  width: 64rpx; height: 64rpx;
-  display: flex; align-items: center; justify-content: center;
-  border-radius: 50%;
-  background: #3b82f6;
-  transition: background 0.2s;
-}
-.nav-track-btn:active { background: #2563eb; }
-.nav-track-text { font-size: 22rpx; font-weight: 700; color: #ffffff; }
 
 .page-body {
   height: 100vh;
@@ -925,7 +1119,6 @@ onUnmounted(() => {
   box-sizing: border-box;
 }
 
-/* 安全警告 */
 .security-warn {
   background: var(--error);
   padding: 16rpx 30rpx;
@@ -934,7 +1127,6 @@ onUnmounted(() => {
 }
 .warn-text { font-size: 24rpx; color: var(--text-inverse); font-weight: 700; letter-spacing: 0.05em; }
 
-/* 地图区域 - 悬浮卡片 */
 .map-area {
   position: relative;
   height: 40vh;
@@ -957,122 +1149,74 @@ onUnmounted(() => {
   border: 1rpx solid rgba(255,255,255,0.4);
   box-shadow: 0 8rpx 32rpx rgba(0,0,0,0.08);
 }
-.map-info-row {
-  display: flex;
-  align-items: center;
-}
-.map-info-row.meta {
-  margin-top: 10rpx;
-  gap: 20rpx;
-}
+.map-info-row { display: flex; align-items: center; }
+.map-info-row.meta { margin-top: 10rpx; gap: 20rpx; }
 .map-info-addr {
   font-size: 26rpx; color: var(--text-body); font-weight: 700;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   letter-spacing: -0.01em;
 }
-.map-meta-item {
-  display: flex; align-items: center; gap: 8rpx;
-}
-.meta-dot {
-  width: 14rpx; height: 14rpx; border-radius: 50%;
-  box-shadow: 0 0 8rpx currentColor;
-}
-.meta-dot.company { background: var(--error); color: rgba(239,68,68,0.5); }
+.map-meta-item { display: flex; align-items: center; gap: 8rpx; }
+.meta-dot { width: 14rpx; height: 14rpx; border-radius: 50%; box-shadow: 0 0 8rpx currentColor; }
 .meta-dot.inrange { background: var(--success); color: rgba(16,185,129,0.5); }
 .meta-dot.outrange { background: var(--warning); color: rgba(245,158,11,0.5); }
-.meta-text {
-  font-size: 22rpx; color: var(--text-label); font-weight: 600;
-}
+.meta-text { font-size: 22rpx; color: var(--text-label); font-weight: 600; }
 .meta-text.text-ok { color: var(--success); }
-.meta-text.dim { color: var(--text-muted); }
 
-/* 打卡按钮 - 艺术化同心圆设计 */
-.btn-area {
-  display: flex;
-  justify-content: center;
-  margin: 64rpx 0 24rpx;
-}
+.btn-area { display: flex; justify-content: center; margin: 64rpx 0 24rpx; }
 .clockin-btn {
-  width: 300rpx; height: 300rpx;
-  border-radius: 50%;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
+  width: 300rpx; height: 300rpx; border-radius: 50%;
+  display: flex; flex-direction: column; justify-content: center; align-items: center;
   transition: all 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
-  position: relative;
-  background: var(--bg-card);
+  position: relative; background: var(--bg-card);
 }
 .clockin-btn::before {
   content: ''; position: absolute; inset: 12rpx;
-  border-radius: 50%; border: 2rpx dashed rgba(0,0,0,0.1);
-  transition: all 0.3s;
+  border-radius: 50%; border: 2rpx dashed rgba(0,0,0,0.1); transition: all 0.3s;
 }
 .clockin-btn::after {
   content: ''; position: absolute; inset: 24rpx;
-  border-radius: 50%; background: var(--bg-input);
-  z-index: 0; transition: all 0.3s;
+  border-radius: 50%; background: var(--bg-input); z-index: 0; transition: all 0.3s;
 }
 .clockin-btn:active { transform: scale(0.92); }
-
 .time-text {
-  font-size: 56rpx;
-  font-weight: 800;
-  color: var(--text-title);
-  letter-spacing: -0.04em;
-  font-family: 'JetBrains Mono', 'SF Mono', monospace;
+  font-size: 56rpx; font-weight: 800; color: var(--text-title);
+  letter-spacing: -0.04em; font-family: 'JetBrains Mono', 'SF Mono', monospace;
   position: relative; z-index: 1;
 }
 .action-text {
-  font-size: 22rpx;
-  color: var(--text-label);
-  margin-top: 8rpx;
-  letter-spacing: 0.15em;
-  font-weight: 700;
-  text-transform: uppercase;
+  font-size: 22rpx; color: var(--text-label); margin-top: 8rpx;
+  letter-spacing: 0.15em; font-weight: 700; text-transform: uppercase;
   position: relative; z-index: 1;
 }
-
-/* 渐变与呼吸光环 */
 .clockin-btn.primary {
   background: linear-gradient(135deg, #e0f2fe, #bae6fd);
-  box-shadow: 0 20rpx 50rpx -10rpx rgba(14,165,233,0.3);
-  border: none;
+  box-shadow: 0 20rpx 50rpx -10rpx rgba(14,165,233,0.3); border: none;
 }
 .clockin-btn.primary::before { border-color: rgba(14,165,233,0.3); }
 .clockin-btn.primary::after { background: var(--bg-card); box-shadow: 0 4rpx 16rpx rgba(14,165,233,0.1); }
 .clockin-btn.primary .time-text { color: var(--info); }
 .clockin-btn.primary .action-text { color: var(--info); }
-
 .clockin-btn.done {
-  background: var(--bg-inset);
-  box-shadow: 0 4rpx 20rpx rgba(0,0,0,0.03);
-  pointer-events: none;
+  background: var(--bg-inset); box-shadow: 0 4rpx 20rpx rgba(0,0,0,0.03); pointer-events: none;
 }
 .clockin-btn.done::before { border-color: rgba(0,0,0,0.05); }
 .clockin-btn.done::after { background: var(--bg-input); }
 .clockin-btn.done .time-text { color: var(--text-muted); }
 .clockin-btn.done .action-text { color: var(--text-disabled); }
-
 .clockin-btn.field {
   background: linear-gradient(135deg, #fef3c7, #fde047);
   box-shadow: 0 20rpx 50rpx -10rpx rgba(234,179,8,0.3);
 }
 .clockin-btn.field::before { border-color: rgba(234,179,8,0.3); }
-.clockin-btn.field::after { background: var(--bg-card); box-shadow: 0 4rpx 16rpx rgba(234,179,8,0.1); }
+.clockin-btn.field::after { background: var(--bg-card); }
 .clockin-btn.field .time-text { color: var(--warning); }
 .clockin-btn.field .action-text { color: #eab308; }
-
 .clockin-btn.off {
-  background: var(--bg-card);
-  border: 1rpx solid var(--border);
+  background: var(--bg-card); border: 1rpx solid var(--border);
   box-shadow: 0 10rpx 30rpx rgba(0,0,0,0.02);
 }
-
-.clockin-btn.locating {
-  background: #ecfeff;
-  border: none;
-}
+.clockin-btn.locating { background: #ecfeff; border: none; }
 .clockin-btn.locating::before {
   border: 2rpx solid var(--cyan);
   animation: pulse-ring 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
@@ -1080,53 +1224,30 @@ onUnmounted(() => {
 .clockin-btn.locating::after { background: var(--bg-card); }
 .clockin-btn.locating .time-text { color: var(--cyan); }
 .clockin-btn.locating .action-text { color: var(--cyan); }
-
 @keyframes pulse-ring {
   0% { transform: scale(0.95); opacity: 1; }
   100% { transform: scale(1.3); opacity: 0; }
 }
 
-/* 提示 */
 .hint-text {
-  display: block;
-  text-align: center;
-  font-size: 24rpx;
-  color: var(--text-muted);
-  font-weight: 600;
-  margin-bottom: 40rpx;
-  letter-spacing: 0.05em;
+  display: block; text-align: center; font-size: 24rpx; color: var(--text-muted);
+  font-weight: 600; margin-bottom: 40rpx; letter-spacing: 0.05em;
 }
 .hint-text.warn { color: var(--warning); }
-.hint-text.ok { color: var(--success); }
 
-/* 今日记录卡片 - 圆浮雕质感 */
 .today-card {
-  background: var(--bg-card);
-  border-radius: 32rpx;
-  padding: 10rpx 40rpx;
-  box-shadow: 0 4rpx 24rpx rgba(0,0,0,0.03);
-  border: 1px solid rgba(0,0,0,0.02);
+  background: var(--bg-card); border-radius: 32rpx; padding: 10rpx 40rpx;
+  box-shadow: 0 4rpx 24rpx rgba(0,0,0,0.03); border: 1px solid rgba(0,0,0,0.02);
 }
-.today-row {
-  display: flex;
-  align-items: center;
-  padding: 32rpx 0;
-  gap: 24rpx;
-}
-.today-bar {
-  width: 8rpx; height: 64rpx;
-  border-radius: 8rpx;
-  flex-shrink: 0;
-}
+.today-row { display: flex; align-items: center; padding: 32rpx 0; gap: 24rpx; }
+.today-bar { width: 8rpx; height: 64rpx; border-radius: 8rpx; flex-shrink: 0; }
 .bar-ok { background: var(--info); }
 .bar-wait { background: var(--bg-inset); }
 .today-info { flex: 1; }
-.today-label {
-  font-size: 24rpx; color: var(--text-label); font-weight: 700; display: block;
-}
+.today-label { font-size: 24rpx; color: var(--text-label); font-weight: 700; display: block; }
 .today-val {
-  font-size: 36rpx; font-weight: 800; color: var(--text-title); display: block; margin-top: 4rpx;
-  letter-spacing: -0.02em;
+  font-size: 36rpx; font-weight: 800; color: var(--text-title); display: block;
+  margin-top: 4rpx; letter-spacing: -0.02em;
 }
 .today-val.ok { color: var(--info); }
 .today-val.late { color: var(--error); }
@@ -1134,150 +1255,85 @@ onUnmounted(() => {
 .today-val.absent { color: var(--error); }
 .today-val.leave { color: var(--purple); }
 .today-val.muted { color: var(--text-disabled); font-weight: 600; }
-.today-tag {
-  font-size: 22rpx; font-weight: 700; padding: 6rpx 18rpx;
-  border-radius: 12rpx; flex-shrink: 0;
-}
+.today-tag { font-size: 22rpx; font-weight: 700; padding: 6rpx 18rpx; border-radius: 12rpx; flex-shrink: 0; }
 .today-tag.ok { background: #f0f9ff; color: var(--info); }
 .today-tag.late { background: #fef2f2; color: var(--error); }
 .today-tag.early { background: #fffbeb; color: var(--warning); }
 .today-tag.absent { background: #fef2f2; color: var(--error); }
 .today-tag.leave { background: #f5f3ff; color: var(--purple); }
 .today-divider {
-  height: 2rpx; background: linear-gradient(to right, transparent, var(--border-light) 10%, var(--border-light) 90%, transparent); margin: 0;
+  height: 2rpx;
+  background: linear-gradient(to right, transparent, var(--border-light) 10%, var(--border-light) 90%, transparent);
 }
-.today-footer {
-  padding: 24rpx 0;
-  border-top: 2rpx dashed var(--border-light);
-  text-align: center;
-}
-.today-footer-text {
-  font-size: 24rpx; color: var(--text-muted); font-weight: 600; letter-spacing: 0.02em;
-}
+.today-footer { padding: 24rpx 0; border-top: 2rpx dashed var(--border-light); text-align: center; }
+.today-footer-text { font-size: 24rpx; color: var(--text-muted); font-weight: 600; letter-spacing: 0.02em; }
 
-/* 查看轨迹按钮 */
-.track-btn {
-  display: flex; align-items: center; justify-content: center; gap: 12rpx;
-  margin: 24rpx 0; padding: 28rpx 32rpx;
-  background: linear-gradient(135deg, #eff6ff, #dbeafe);
-  border-radius: 20rpx; border: 2rpx solid #bfdbfe;
-  transition: all 0.3s;
+.dd-field-mask { position: fixed; inset: 0; z-index: 998; background: rgba(0,0,0,0.45); }
+.dd-field-panel {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 999;
+  background: #f5f6f7; border-radius: 24rpx 24rpx 0 0;
+  transform: translateY(100%);
+  transition: transform 0.32s cubic-bezier(0.32, 0.72, 0, 1);
+  max-height: 90vh; display: flex; flex-direction: column;
 }
-.track-btn:active { transform: scale(0.98); background: linear-gradient(135deg, #dbeafe, #bfdbfe); }
-.track-icon { font-size: 32rpx; }
-.track-text { flex: 1; font-size: 28rpx; font-weight: 600; color: var(--info); letter-spacing: 0.02em; }
-.track-arrow { font-size: 32rpx; color: var(--info); font-weight: 300; }
-
-/* 外勤弹窗 */
-.field-modal {
-  position: fixed; inset: 0; z-index: 999;
-  background: rgba(15,23,42,0.6);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  display: flex; align-items: center; justify-content: center;
-  padding: 40rpx;
+.dd-panel-show { transform: translateY(0); }
+.dd-drag-bar { display: flex; justify-content: center; padding: 16rpx 0 8rpx; }
+.dd-drag-line { width: 64rpx; height: 8rpx; border-radius: 4rpx; background: #d9d9d9; }
+.dd-panel-header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 8rpx 32rpx 20rpx;
 }
-.field-modal-content {
-  background: var(--bg-card); border-radius: 32rpx; padding: 48rpx;
-  width: 100%;
-  box-shadow: 0 20rpx 60rpx rgba(0,0,0,0.15);
-  animation: modal-pop 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+.dd-panel-cancel { font-size: 30rpx; color: #666; }
+.dd-panel-cancel:active { opacity: 0.6; }
+.dd-panel-title { font-size: 34rpx; font-weight: 700; color: #1a1a1a; }
+.dd-panel-body { flex: 1; overflow: hidden; padding: 0 24rpx; }
+.dd-location-card {
+  display: flex; align-items: flex-start; gap: 20rpx;
+  background: #fff; border-radius: 20rpx; padding: 28rpx 24rpx; margin-bottom: 20rpx;
 }
-@keyframes modal-pop {
-  0% { transform: scale(0.9); opacity: 0; }
-  100% { transform: scale(1); opacity: 1; }
+.dd-location-icon-wrap {
+  width: 72rpx; height: 72rpx; border-radius: 50%;
+  background: #e8f7f0; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
 }
-.field-modal-title { font-size: 36rpx; font-weight: 800; color: var(--text-title); display: block; letter-spacing: -0.02em; }
-.field-modal-desc { font-size: 26rpx; color: var(--text-label); margin-top: 12rpx; margin-bottom: 32rpx; display: block; }
-.field-input {
-  width: 100%; height: 96rpx; border: 2rpx solid var(--border); border-radius: 16rpx;
-  padding: 0 28rpx; font-size: 30rpx; margin-bottom: 20rpx; box-sizing: border-box;
-  background: var(--bg-input); transition: border-color 0.2s;
+.dd-location-icon { font-size: 36rpx; }
+.dd-location-info { flex: 1; }
+.dd-location-addr { font-size: 28rpx; font-weight: 600; color: #1a1a1a; display: block; line-height: 1.5; }
+.dd-location-sub { font-size: 24rpx; color: #999; margin-top: 8rpx; display: block; }
+.dd-location-sub.out { color: #ff6b35; }
+.dd-section { background: #fff; border-radius: 20rpx; padding: 28rpx 24rpx; margin-bottom: 20rpx; }
+.dd-section-header { display: flex; align-items: center; gap: 12rpx; margin-bottom: 20rpx; }
+.dd-section-title { font-size: 30rpx; font-weight: 600; color: #1a1a1a; }
+.dd-section-required {
+  font-size: 20rpx; color: #fff; background: #ff4d4f;
+  padding: 2rpx 10rpx; border-radius: 6rpx; font-weight: 600;
 }
-.field-input:focus { border-color: var(--info); background: var(--bg-card); }
-.field-textarea {
-  width: 100%; height: 180rpx; border: 2rpx solid var(--border); border-radius: 16rpx;
-  padding: 24rpx 28rpx; font-size: 30rpx; margin-bottom: 20rpx; box-sizing: border-box;
-  background: var(--bg-input); transition: border-color 0.2s;
+.dd-photo-area {
+  width: 160rpx; height: 160rpx; border-radius: 16rpx;
+  border: 2rpx dashed #d9d9d9; overflow: hidden;
 }
-.field-textarea:focus { border-color: var(--info); background: var(--bg-card); }
-.field-photo-row {
-  padding: 28rpx; background: #f0fdfa; border-radius: 16rpx;
-  margin-bottom: 32rpx; border: 2rpx dashed #5eead4;
-  text-align: center; transition: all 0.2s;
+.dd-photo-area:active { opacity: 0.8; }
+.dd-photo-placeholder {
+  width: 100%; height: 100%; background: #f7f8fa;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8rpx;
 }
-.field-photo-row:active { background: #ccfbf1; }
-.field-photo-label { font-size: 28rpx; color: #0d9488; font-weight: 700; }
-.field-modal-btns { display: flex; gap: 20rpx; }
-.field-cancel-btn {
-  flex: 1; height: 96rpx; border-radius: 16rpx; border: 2rpx solid var(--border);
-  background: var(--bg-card); font-size: 30rpx; color: var(--text-secondary); font-weight: 700;
+.dd-photo-plus { font-size: 56rpx; color: #bbb; line-height: 1; }
+.dd-photo-hint { font-size: 22rpx; color: #bbb; }
+.dd-photo-preview { width: 100%; height: 100%; }
+.dd-remark-wrap { position: relative; }
+.dd-remark-input {
+  width: 100%; min-height: 120rpx; font-size: 28rpx; color: #333;
+  background: #f7f8fa; border: 1rpx solid #e8e8e8; border-radius: 16rpx;
+  padding: 20rpx; box-sizing: border-box;
 }
-.field-confirm-btn {
-  flex: 1; height: 96rpx; border-radius: 16rpx; border: none;
-  background: var(--info); font-size: 30rpx; color: var(--text-inverse); font-weight: 700;
-  box-shadow: 0 8rpx 20rpx rgba(14,165,233,0.25);
+.dd-remark-counter { display: block; text-align: right; font-size: 20rpx; color: #bbb; margin-top: 8rpx; }
+.dd-panel-footer { padding: 20rpx 24rpx 48rpx; }
+.dd-clock-btn {
+  width: 100%; height: 96rpx; border-radius: 48rpx; border: none;
+  background: #00c06f;
+  display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 16rpx;
+  box-shadow: 0 8rpx 24rpx rgba(0,192,111,0.3);
 }
-.field-confirm-btn[disabled] { opacity: 0.5; box-shadow: none; }
-
-/* ===== 轨迹切换按钮 ===== */
-.track-toggle-btn {
-  position: absolute;
-  top: 20rpx;
-  right: 20rpx;
-  width: 120rpx;
-  height: 60rpx;
-  background: #ff0000;
-  border-radius: 10rpx;
-  z-index: 999;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.track-toggle-text {
-  font-size: 24rpx;
-  font-weight: 700;
-  color: #ffffff;
-}
-
-/* 轨迹控制按钮 */
-.track-control {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 12rpx;
-  margin: 24rpx 0;
-  padding: 24rpx 32rpx;
-  background: linear-gradient(135deg, #3b82f6, #2563eb);
-  border-radius: 20rpx;
-  box-shadow: 0 4rpx 16rpx rgba(37, 99, 235, 0.3);
-  transition: all 0.3s;
-}
-.track-control:active {
-  transform: scale(0.98);
-  box-shadow: 0 2rpx 8rpx rgba(37, 99, 235, 0.4);
-}
-.track-control-icon {
-  font-size: 32rpx;
-}
-.track-control-text {
-  font-size: 28rpx;
-  font-weight: 700;
-  color: #ffffff;
-  letter-spacing: 0.05em;
-}
-
-/* ===== 暗色模式覆盖 ===== */
-.dark-mode {
-  .today-card, .exempt-card, .map-info-panel, .field-modal-content {
-    background: rgba(30,41,59,0.6);
-    border-color: rgba(255,255,255,0.1);
-    box-shadow: 0 12rpx 36rpx rgba(0,0,0,0.3);
-  }
-
-  .clockin-btn, .field-cancel-btn {
-    background: rgba(30,41,59,0.6);
-    border-color: rgba(255,255,255,0.1);
-  }
-}
+.dd-clock-btn[disabled] { opacity: 0.5; box-shadow: none; }
+.dd-clock-time { font-size: 36rpx; font-weight: 800; color: #fff; font-family: 'SF Mono', monospace; }
+.dd-clock-label { font-size: 28rpx; font-weight: 700; color: rgba(255,255,255,0.9); }
 </style>

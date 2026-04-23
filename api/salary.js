@@ -22,3 +22,24 @@ export function getSalary(id) {
         method: 'get'
     })
 }
+
+/**
+ * 个人工资报表 (近几月汇总)
+ */
+export function getPersonalReport(employeeId) {
+    return request({
+        url: '/salary/report/personal/' + employeeId,
+        method: 'get'
+    })
+}
+
+/**
+ * 查询用户列表用于员工切换
+ */
+export function listUser(query) {
+    return request({
+        url: '/system/user/list',
+        method: 'get',
+        params: query
+    })
+}

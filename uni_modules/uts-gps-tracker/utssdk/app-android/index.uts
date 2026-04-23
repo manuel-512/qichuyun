@@ -27,7 +27,7 @@ import AMapLocationClient from "com.amap.api.location.AMapLocationClient"
 import AMapLocationClientOption from "com.amap.api.location.AMapLocationClientOption"
 import AMapLocationListener from "com.amap.api.location.AMapLocationListener"
 
-const PLUGIN_VERSION = "2026.03.22-uts-v6-castfix"
+const PLUGIN_VERSION = "2026.04.22-uts-v7-attendance-gate"
 const CHANNEL_ID = "gps_uts_tracking_channel"
 const NOTIFICATION_ID_INT = 1001
 const MAX_QUEUE_SIZE = 300
@@ -55,6 +55,13 @@ let employeeId = 0
 let trackMode = 1
 let workStartTime = "09:00"
 let workEndTime = "17:30"
+let morningEndTime = "11:30"
+let afternoonStartTime = "13:30"
+let allowMorning = true
+let allowAfternoon = true
+let attendancePermissionRefreshInFlight = false
+let lastAttendancePermissionRefreshAt = 0
+let afternoonAttendanceConfirmedDate = ""
 
 /** 提前定义，供 toDelayMillis / Integer.parseInt 使用（Kotlin 编译顺序安全） */
 function utsToString(v: any): string {
@@ -141,6 +148,9 @@ export function startForegroundTracking(options: UTSJSONObject, callback: (event
 }
 
 export function stopForegroundTracking(): UTSJSONObject {
+  attendancePermissionRefreshInFlight = false
+  lastAttendancePermissionRefreshAt = 0
+  afternoonAttendanceConfirmedDate = ""
   running = false
 
   triggerUploadAsync()
@@ -171,6 +181,10 @@ export function getRuntimeState(): UTSJSONObject {
   state["interval"] = intervalMs
   state["workStartTime"] = workStartTime
   state["workEndTime"] = workEndTime
+  state["morningEndTime"] = morningEndTime
+  state["afternoonStartTime"] = afternoonStartTime
+  state["allowMorning"] = allowMorning
+  state["allowAfternoon"] = allowAfternoon
   return state
 }
 
@@ -369,6 +383,10 @@ function handleLocation(location: AMapLocation): void {
   const lat = location.getLatitude()
   const lng = location.getLongitude()
   if (!isValidCoordinate(lat, lng)) return
+  if (shouldRefreshAfternoonAttendancePermission()) {
+    refreshAfternoonAttendancePermissionAsync()
+    return
+  }
   if (!isInAllowedTrackingTime()) return
   if (employeeId <= 0) return
 
@@ -403,6 +421,298 @@ function handleLocation(location: AMapLocation): void {
   if (pendingRecords.length >= UPLOAD_TRIGGER_SIZE) {
     triggerUploadAsync()
   }
+}
+
+function shouldRefreshAfternoonAttendancePermission(): boolean {
+  if (!running || !allowAfternoon) return false
+  const now = new Date()
+  const currentMinutes = now.getHours() * 60 + now.getMinutes()
+  const afternoonStart = parseMinutes(afternoonStartTime, 13 * 60 + 30)
+  const afternoonEnd = parseMinutes(workEndTime, 17 * 60 + 30)
+  if (currentMinutes < afternoonStart || currentMinutes > afternoonEnd) return false
+  const todayKey = getTodayDateKey()
+  if (afternoonAttendanceConfirmedDate == todayKey) return false
+  if (attendancePermissionRefreshInFlight) return true
+  return Date.now() - lastAttendancePermissionRefreshAt >= 15000
+}
+
+function refreshAfternoonAttendancePermissionAsync(): void {
+  if (attendancePermissionRefreshInFlight) return
+  attendancePermissionRefreshInFlight = true
+  lastAttendancePermissionRefreshAt = Date.now()
+
+  UTSAndroid.getDispatcher("io").async(function(_): void {
+    try {
+      const responseText = fetchTodayAttendanceResponse()
+      const result = resolveAttendanceTrackingSegmentsFromResponse(responseText)
+      const nextAllowMorning = readBoolean(result, "allowMorning", allowMorning)
+      const nextAllowAfternoon = readBoolean(result, "allowAfternoon", allowAfternoon)
+      const hasRecords = readBoolean(result, "hasRecords", false)
+
+      allowMorning = nextAllowMorning
+      allowAfternoon = nextAllowAfternoon
+
+      if (!hasRecords || !nextAllowAfternoon) {
+        UTSAndroid.getDispatcher("main").async(function(_): void {
+          if (!running) return
+          stopForegroundTracking()
+        })
+        return
+      }
+
+      afternoonAttendanceConfirmedDate = getTodayDateKey()
+    } catch (e) {
+      emitError("下午考勤复核失败: " + safeError(e))
+    } finally {
+      attendancePermissionRefreshInFlight = false
+    }
+  })
+}
+
+function fetchTodayAttendanceResponse(): string {
+  let conn: HttpURLConnection | null = null
+  try {
+    const endpoint = trimTrailingSlash(baseUrl) + "/system/record/myToday"
+    conn = new URL(endpoint).openConnection() as HttpURLConnection
+    conn.setRequestMethod("GET")
+    conn.setConnectTimeout(15000)
+    conn.setReadTimeout(15000)
+    conn.setRequestProperty("Accept", "application/json")
+    conn.setRequestProperty("Authorization", buildAuthHeader(token))
+
+    const status = conn.getResponseCode()
+    const stream = status >= 200 && status < 300 ? conn.getInputStream() : conn.getErrorStream()
+    if (stream == null) {
+      throw new Error("empty response stream")
+    }
+
+    const reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))
+    const resp = readAll(reader)
+    reader.close()
+
+    if (status != 200 || resp.indexOf("\"code\":200") < 0) {
+      throw new Error("http=" + status + " body=" + resp)
+    }
+    return resp
+  } finally {
+    const c = conn
+    if (c != null) {
+      c.disconnect()
+    }
+  }
+}
+
+function resolveAttendanceTrackingSegmentsFromResponse(responseText: string): UTSJSONObject {
+  const result = {} as UTSJSONObject
+  const records = parseTodayAttendanceRecords(responseText)
+  if (records.length == 0) {
+    result["allowMorning"] = false
+    result["allowAfternoon"] = false
+    result["hasRecords"] = false
+    return result
+  }
+
+  const clockInRecords = [] as Array<UTSJSONObject>
+  const morningRecords = [] as Array<UTSJSONObject>
+  const clockOutRecords = [] as Array<UTSJSONObject>
+
+  for (let i = 0; i < records.length; i++) {
+    const item = records[i]
+    const clockType = readNumber(item, "clockType", -1)
+    const isHalfDay = readNumber(item, "isHalfDay", 0)
+    if (clockType == 1) {
+      clockInRecords.push(item)
+      if (isHalfDay != 1) {
+        morningRecords.push(item)
+      }
+    } else if (clockType == 2) {
+      clockOutRecords.push(item)
+    }
+  }
+
+  const morningOff = hasOffOnlyAttendanceRecord(morningRecords)
+  const hasClockInRecord = clockInRecords.length > 0
+  let hasValidClockInRecord = false
+  for (let i = 0; i < clockInRecords.length; i++) {
+    if (!isOffAttendanceRecord(clockInRecords[i])) {
+      hasValidClockInRecord = true
+      break
+    }
+  }
+  const afternoonLockedByClockIn = hasClockInRecord && !hasValidClockInRecord
+  const afternoonOff = hasOffOnlyAttendanceRecord(clockOutRecords)
+
+  result["allowMorning"] = !morningOff
+  result["allowAfternoon"] = !afternoonLockedByClockIn && !afternoonOff
+  result["hasRecords"] = true
+  return result
+}
+
+function parseTodayAttendanceRecords(responseText: string): Array<UTSJSONObject> {
+  const rowsArrayText = extractJsonArrayByKey(responseText, "rows")
+  const arrayText = rowsArrayText.length > 0 ? rowsArrayText : extractJsonArrayByKey(responseText, "data")
+  if (arrayText.length == 0) return [] as Array<UTSJSONObject>
+
+  const objectTexts = splitTopLevelJsonObjects(arrayText)
+  const records = [] as Array<UTSJSONObject>
+  for (let i = 0; i < objectTexts.length; i++) {
+    const objectText = objectTexts[i]
+    const record = {} as UTSJSONObject
+    record["clockType"] = extractNumberFieldFromJsonObject(objectText, "clockType", -1)
+    record["status"] = extractNumberFieldFromJsonObject(objectText, "status", -1)
+    record["attendanceType"] = extractNumberFieldFromJsonObject(objectText, "attendanceType", -1)
+    record["isHalfDay"] = extractNumberFieldFromJsonObject(objectText, "isHalfDay", 0)
+    records.push(record)
+  }
+  return records
+}
+
+function extractJsonArrayByKey(text: string, key: string): string {
+  const keyToken = "\"" + key + "\""
+  const keyIndex = text.indexOf(keyToken)
+  if (keyIndex < 0) return ""
+
+  const start = text.indexOf("[", keyIndex)
+  if (start < 0) return ""
+
+  let depth = 0
+  let inString = false
+  let escaping = false
+  for (let i = start; i < text.length; i++) {
+    const ch = text.charAt(i)
+    if (escaping) {
+      escaping = false
+      continue
+    }
+    if (inString && ch == "\\") {
+      escaping = true
+      continue
+    }
+    if (ch == "\"") {
+      inString = !inString
+      continue
+    }
+    if (inString) continue
+    if (ch == "[") {
+      depth += 1
+      continue
+    }
+    if (ch == "]") {
+      depth -= 1
+      if (depth == 0) {
+        return text.substring(start, i + 1)
+      }
+    }
+  }
+  return ""
+}
+
+function splitTopLevelJsonObjects(arrayText: string): Array<string> {
+  const result = [] as Array<string>
+  let depth = 0
+  let inString = false
+  let escaping = false
+  let objectStart = -1
+
+  for (let i = 0; i < arrayText.length; i++) {
+    const ch = arrayText.charAt(i)
+    if (escaping) {
+      escaping = false
+      continue
+    }
+    if (inString && ch == "\\") {
+      escaping = true
+      continue
+    }
+    if (ch == "\"") {
+      inString = !inString
+      continue
+    }
+    if (inString) continue
+
+    if (ch == "{") {
+      if (depth == 0) {
+        objectStart = i
+      }
+      depth += 1
+      continue
+    }
+    if (ch == "}") {
+      depth -= 1
+      if (depth == 0 && objectStart >= 0) {
+        result.push(arrayText.substring(objectStart, i + 1))
+        objectStart = -1
+      }
+    }
+  }
+
+  return result
+}
+
+function extractNumberFieldFromJsonObject(text: string, key: string, fallback: number): number {
+  const keyToken = "\"" + key + "\""
+  const keyIndex = text.indexOf(keyToken)
+  if (keyIndex < 0) return fallback
+
+  const colonIndex = text.indexOf(":", keyIndex + keyToken.length)
+  if (colonIndex < 0) return fallback
+
+  let start = colonIndex + 1
+  while (start < text.length) {
+    const ch = text.charAt(start)
+    if (ch != " " && ch != "\n" && ch != "\r" && ch != "\t") {
+      break
+    }
+    start += 1
+  }
+  if (start >= text.length) return fallback
+  if (text.indexOf("null", start) == start) return fallback
+
+  let end = start
+  while (end < text.length) {
+    const ch = text.charAt(end)
+    const isNumberChar =
+      (ch >= "0" && ch <= "9") ||
+      ch == "-" ||
+      ch == "+" ||
+      ch == "."
+    if (!isNumberChar) break
+    end += 1
+  }
+  if (end <= start) return fallback
+
+  const parsed = parseFloat(text.substring(start, end))
+  if (!Number.isFinite(parsed)) return fallback
+  return Math.floor(parsed)
+}
+
+function isOffAttendanceRecord(record: UTSJSONObject): boolean {
+  const status = readNumber(record, "status", -1)
+  const attendanceType = readNumber(record, "attendanceType", -1)
+  const isPaidLeave = status == 0 && attendanceType == 3
+  return status == 4 || status == 5 || status == 6 || isPaidLeave
+}
+
+function hasOffOnlyAttendanceRecord(records: Array<UTSJSONObject>): boolean {
+  if (records.length == 0) return false
+
+  let hasOffRecord = false
+  let hasValidRecord = false
+  for (let i = 0; i < records.length; i++) {
+    if (isOffAttendanceRecord(records[i])) {
+      hasOffRecord = true
+    } else {
+      hasValidRecord = true
+      break
+    }
+  }
+  return hasOffRecord && !hasValidRecord
+}
+
+function getTodayDateKey(): string {
+  const now = new Date()
+  const pad = (n: number): string => n < 10 ? "0" + n : utsToString(n)
+  return now.getFullYear() + "-" + pad(now.getMonth() + 1) + "-" + pad(now.getDate())
 }
 
 function emitStart(success: boolean, message: string): void {
@@ -490,6 +800,13 @@ function applyOptions(options: UTSJSONObject): void {
   trackMode = readNumber(options, "trackMode", 1)
   workStartTime = readString(options, "workStartTime", "09:00")
   workEndTime = readString(options, "workEndTime", "17:30")
+  morningEndTime = readString(options, "morningEndTime", "11:30")
+  afternoonStartTime = readString(options, "afternoonStartTime", "13:30")
+  allowMorning = readBoolean(options, "allowMorning", true)
+  allowAfternoon = readBoolean(options, "allowAfternoon", true)
+  attendancePermissionRefreshInFlight = false
+  lastAttendancePermissionRefreshAt = 0
+  afternoonAttendanceConfirmedDate = ""
 }
 
 function normalizeInterval(value: number): number {
@@ -516,6 +833,17 @@ function readNumber(obj: UTSJSONObject, key: string, fallback: number): number {
   return fallback
 }
 
+function readBoolean(obj: UTSJSONObject, key: string, fallback: boolean): boolean {
+  const raw = obj[key]
+  if (raw == null) return fallback
+  if (typeof raw === "boolean") return raw
+  if (typeof raw === "number") return raw != 0
+  const text = utsToString(raw).toLowerCase()
+  if (text == "true" || text == "1") return true
+  if (text == "false" || text == "0") return false
+  return fallback
+}
+
 function readDouble(obj: UTSJSONObject, key: string, fallback: number): number {
   const raw = obj[key]
   if (raw == null) return fallback
@@ -538,11 +866,14 @@ function isInAllowedTrackingTime(): boolean {
   const now = new Date()
   const currentMinutes = now.getHours() * 60 + now.getMinutes()
   const morningStart = parseMinutes(workStartTime, 9 * 60)
-  const morningEnd = 11 * 60 + 30
-  const afternoonStart = 13 * 60 + 30
+  const morningEnd = parseMinutes(morningEndTime, 11 * 60 + 30)
+  const afternoonStart = parseMinutes(afternoonStartTime, 13 * 60 + 30)
   const afternoonEnd = parseMinutes(workEndTime, 17 * 60 + 30)
-  return (currentMinutes >= morningStart && currentMinutes <= morningEnd) ||
+  const inMorning = allowMorning &&
+    (currentMinutes >= morningStart && currentMinutes <= morningEnd)
+  const inAfternoon = allowAfternoon &&
     (currentMinutes >= afternoonStart && currentMinutes <= afternoonEnd)
+  return inMorning || inAfternoon
 }
 
 function parseMinutes(hhmm: string, fallback: number): number {

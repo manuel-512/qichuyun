@@ -13,6 +13,11 @@
           </view>
           <text class="page-title">{{ pageTitle }}</text>
         </view>
+        <view class="header-right">
+          <view class="mark-all-btn" v-if="unreadCount > 0" @click="handleMarkAllRead">
+            <text class="mark-all-text">全部已读</text>
+          </view>
+        </view>
       </view>
     </view>
 
@@ -48,13 +53,21 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { useThemeStore } from '@/store/modules/theme'
+import { useNotificationStore } from '@/store/modules/notification'
+import { markMessageRead, markTypeAllRead } from '@/api/dashboard'
 
 const themeStore = useThemeStore()
+const notificationStore = useNotificationStore()
 const sysInfo = uni.getSystemInfoSync()
 const statusBarHeight = ref(sysInfo.statusBarHeight || 44)
 
 const messageType = ref('')
 const list = ref([])
+
+// 当前列表中的未读数量
+const unreadCount = computed(() => {
+  return list.value.filter(item => !item.isRead || item.isRead === 0 || item.isRead === false).length
+})
 
 const pageTitle = computed(() => {
   const map = {
@@ -123,11 +136,58 @@ function formatDate(d) {
   return String(month).padStart(2,'0') + '/' + String(date).padStart(2,'0')
 }
 
+// 全部已读（按当前消息类型）
+async function handleMarkAllRead() {
+  if (!messageType.value || unreadCount.value === 0) return
+
+  uni.showModal({
+    title: '提示',
+    content: `确定将"${pageTitle.value}"的全部消息标记为已读？`,
+    success: async (res) => {
+      if (res.confirm) {
+        uni.showLoading({ title: '处理中...' })
+        try {
+          await markTypeAllRead(messageType.value)
+          // 刷新全局未读数
+          await notificationStore.fetchUnreadCount()
+          // 更新本地列表的已读状态
+          list.value.forEach(item => {
+            item.isRead = 1
+          })
+          uni.showToast({ title: '已全部已读', icon: 'success' })
+        } catch (e) {
+          console.error('标记全部已读失败:', e)
+          uni.showToast({ title: '操作失败', icon: 'none' })
+        } finally {
+          uni.hideLoading()
+        }
+      }
+    }
+  })
+}
+
 function handleRead(item) {
   console.log('handleRead called, item:', JSON.stringify(item))
   console.log('item.id:', item.id, 'item.type:', item.type)
 
   if (item.id && item.type) {
+    // 如果该条消息未读，先标记为已读
+    const isUnread = !item.isRead || item.isRead === 0 || item.isRead === false
+    if (isUnread) {
+      markMessageRead(item.type, item.id).then(() => {
+        console.log('标记已读成功')
+        // 更新本地列表中的已读状态
+        const idx = list.value.findIndex(i => i.id === item.id)
+        if (idx !== -1) {
+          list.value[idx].isRead = 1
+        }
+        // 刷新全局未读数
+        notificationStore.fetchUnreadCount()
+      }).catch(err => {
+        console.error('标记已读失败:', err)
+      })
+    }
+
     const source = item.source || 'notification'
     const url = `/pages/approval/detail?id=${item.id}&type=${item.type}&source=${source}`
     console.log('Navigating to:', url)
@@ -207,6 +267,18 @@ onMounted(() => {
   .back-icon-img { width: 20px; height: 20px; }
 }
 .page-title { font-size: 18px; font-weight: 700; color: var(--text-title, #0F172A); letter-spacing: -0.02em; }
+.header-right {
+  display: flex; align-items: center; gap: 10px;
+}
+.mark-all-btn {
+  padding: 4px 10px;
+  background: var(--brand);
+  border-radius: 12px;
+  &:active { opacity: 0.8; transform: scale(0.96); }
+  .mark-all-text {
+    font-size: 11px; font-weight: 700; color: #FFFFFF;
+  }
+}
 
 .list-container {
   flex: 1;

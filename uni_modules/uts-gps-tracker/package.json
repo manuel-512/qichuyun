@@ -2,7 +2,7 @@
   "id": "uts-gps-tracker",
   "displayName": "UTS GPS Tracker",
   "version": "1.0.6",
-  "description": "UTS GPS tracking and batch upload (Android foreground service)",
+  "description": "UTS GPS tracking and batch upload (Android foreground service + iOS native tracker)",
   "keywords": [
     "gps",
     "location",

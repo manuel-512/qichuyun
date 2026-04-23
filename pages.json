@@ -205,6 +205,12 @@
       }
     },
     {
+      "path": "pages/customer/transfer",
+      "style": {
+        "navigationBarTitleText": "选择接手人"
+      }
+    },
+    {
       "path": "pages/call/list",
       "style": {
         "navigationBarTitleText": "通话记录",

@@ -21,7 +21,7 @@
         <button class="action-btn outline" @click="callPhone">
           <uni-icons type="phone-filled" size="18" color="var(--brand)"></uni-icons> <text style="margin-left: 8rpx;">电话</text>
         </button>
-        <button class="action-btn solid" @click="goAddFollow">
+        <button v-if="permFollowAdd" class="action-btn solid" @click="goAddFollow">
           <uni-icons type="chatbubble-filled" size="18" color="#fff"></uni-icons> <text style="margin-left: 8rpx;">跟进</text>
         </button>
       </view>
@@ -81,25 +81,25 @@
       <view v-if="follows.length === 0" class="empty-state">暂无跟进数据</view>
       
       <view class="timeline-container" v-else>
-        <view v-for="(item, index) in follows" :key="item.id" class="timeline-item">
+        <view v-for="item in follows" :key="item.id" class="timeline-item">
           <view class="timeline-dot"></view>
           <view class="timeline-content">
             <view class="tl-header">
               <text class="tl-title">{{ getFollowTypeText(item.followType) }}</text>
               <text class="tl-time">{{ formatDate(item.followTime || item.createTime) }}</text>
             </view>
-            <view class="tl-body">{{ item.followContent }}</view>
-            <view class="tl-footer">{{ item.createBy || customer.ownerName }} · 客户经理</view>
+            <view class="tl-body">{{ followRecordBody(item) }}</view>
+            <view class="tl-footer">{{ (item.followerSnapshot && String(item.followerSnapshot).trim()) || item.followBy || customer.ownerName || '未填写' }}</view>
             
             <!-- 编辑/删除操作 -->
-            <view class="tl-actions">
-              <text class="tl-act-btn edit" @click.stop="goEditFollow(item)">✏️ 编辑</text>
-              <text class="tl-act-btn delete" @click.stop="handleDelFollow(item)">🗑️ 删除</text>
+            <view class="tl-actions" v-if="permFollowEdit || permFollowRemove">
+              <text v-if="permFollowEdit" class="tl-act-btn edit" @click.stop="goEditFollow(item)">编辑</text>
+              <text v-if="permFollowRemove" class="tl-act-btn delete" @click.stop="handleDelFollow(item)">删除</text>
             </view>
             
             <!-- AI智能分析小卡片 (独立API，基于followId) -->
             <!-- 加载状态 -->
-            <view class="ai-mini-card" v-if="followAiLoading">
+            <view class="ai-mini-card" v-if="followAiLoading && !getFollowAnalysis(item.id)">
               <view class="ai-header"><view class="sparkle-icon"></view>AI 深度分析</view>
               <view style="text-align: center; padding: 40rpx 0; color: var(--text-muted); font-size: 26rpx;">
                 <view class="loading-spinner" style="width: 40rpx; height: 40rpx; margin: 0 auto 16rpx; border-width: 3rpx;"></view>
@@ -167,14 +167,39 @@
 
     <!-- AI等级分析 -->
     <view class="tab-content" v-if="activeTab === 'analysis'">
+      <view v-if="analysisProgress.visible" class="analysis-progress-card first-load">
+        <view class="analysis-progress-head">
+          <view class="analysis-progress-copy">
+            <text class="progress-badge">AI 分析进度</text>
+            <text class="progress-hint">{{ analysisProgress.message }}</text>
+          </view>
+          <text class="progress-number">{{ analysisProgress.percent }}%</text>
+        </view>
+        <view class="progress-bar-track">
+          <view class="progress-bar-fill" :class="analysisProgress.status" :style="{ width: analysisProgress.percent + '%' }"></view>
+        </view>
+        <view class="analysis-stage-track">
+          <template v-for="(stage, idx) in ANALYSIS_PROGRESS_STAGES" :key="stage.key">
+            <view class="analysis-stage-item" :class="{ active: getAnalysisStageIndex() >= idx + 1 }">
+              <view class="analysis-stage-dot"></view>
+              <text>{{ stage.label }}</text>
+            </view>
+            <view
+              v-if="idx < ANALYSIS_PROGRESS_STAGES.length - 1"
+              class="analysis-stage-line"
+              :class="{ active: getAnalysisStageIndex() >= idx + 2 }"
+            ></view>
+          </template>
+        </view>
+      </view>
       <!-- 加载状态 -->
-      <view v-if="aiLoading && !aiAnalysis" class="ai-loading">
+      <view v-if="aiLoading && !aiAnalysis && !analysisProgress.visible" class="ai-loading">
         <view class="loading-spinner"></view>
         <text class="loading-text">AI正在分析中...</text>
       </view>
 
       <!-- 无数据状态 -->
-      <view v-else-if="!aiAnalysis" class="empty-state">
+      <view v-else-if="!aiAnalysis && !analysisProgress.visible" class="empty-state">
         <text>暂无AI分析数据</text>
         <button class="action-btn solid small" @click="handleReAnalyze">开始分析</button>
       </view>
@@ -188,8 +213,8 @@
             <text class="analysis-source" v-if="aiAnalysis.fromLlm">大模型分析</text>
             <text class="analysis-source rule" v-else>规则引擎</text>
           </view>
-          <button class="reanalyze-btn-top" :disabled="aiAnalyzing" @click="handleReAnalyze">
-            {{ aiAnalyzing ? '分析中...' : '重新分析' }}
+          <button class="reanalyze-btn-top" :disabled="analysisBusy" @click="handleReAnalyze">
+            {{ analysisBusy ? '分析中...' : '重新分析' }}
           </button>
         </view>
 
@@ -225,19 +250,19 @@
         </view>
 
         <!-- 等级变化轨迹 -->
-        <view class="card-block" v-if="levelHistory.length > 0">
+        <view class="card-block" v-if="levelHistoryDisplay.length > 0">
           <view class="block-title"><view class="v-line"></view>等级变化轨迹</view>
           <view class="level-timeline-box">
-            <view class="level-tl-item" v-for="(h, hi) in levelHistory" :key="h.id">
-              <view :class="['level-tl-badge', getLevelClass(h.aiLevel)]">{{ h.aiLevel }}级</view>
-              <view class="level-tl-bar">
-                <view class="level-tl-fill" :style="{width: h.aiScore + '%'}"></view>
+            <view class="level-tl-item" v-for="h in levelHistoryDisplay" :key="h.key">
+              <view class="level-tl-row">
+                <view :class="['level-tl-badge', getLevelClass(h.aiLevel)]">{{ h.aiLevel }}级</view>
+                <view class="level-tl-bar">
+                  <view class="level-tl-fill" :style="{width: h.aiScore + '%'}"></view>
+                </view>
+                <view class="level-tl-score">{{ h.aiScore }}分</view>
+                <view class="level-tl-dur">{{ h.daysInLevel || 0 }}天</view>
               </view>
-              <view class="level-tl-score">{{ h.aiScore }}分</view>
-              <view class="level-tl-dur">{{ h.daysInLevel || 0 }}天</view>
-            </view>
-            <view class="level-tl-period" v-for="(h, hi) in levelHistory" :key="'p'+h.id">
-              {{ formatDate(h.analyzedAt) }}
+              <view class="level-tl-period">{{ h.periodText || formatDate(h.analyzedAt) }}</view>
             </view>
           </view>
         </view>
@@ -278,30 +303,51 @@
         </view>
 
         <!-- 产业链位置 -->
-        <view class="card-block">
-          <view class="block-title"><view class="v-line"></view>产业链位置</view>
-          <view class="chain-text" v-if="aiAnalysis.industryChain">{{ aiAnalysis.industryChain }}</view>
-          <view class="chain-box">
-            <view class="chain-node upstream">上游供应商</view>
-            <view class="chain-arrow">↓</view>
-            <view class="chain-node current">
-              <view class="c-name">{{ customer.customerName }}</view>
-              <view class="c-desc">{{ customer.industryType || '制造加工' }}</view>
+        <view class="card-block chain-card-block">
+          <view class="chain-panel-head">
+            <view class="chain-panel-copy">
+              <view class="block-title"><view class="v-line"></view>产业链位置</view>
+              <view class="chain-panel-meta">
+                <text class="chain-source-badge" :class="industryChain.chainText ? 'manual' : (aiAnalysis.industryChain ? 'ai' : 'empty')">{{ industryChain.chainText ? '手动维护' : (aiAnalysis.industryChain ? 'AI 分析' : '待补充') }}</text>
+                <text class="chain-summary">{{ chainItems.length ? `共 ${chainItems.length} 个节点` : '尚未配置链路节点' }}</text>
+              </view>
             </view>
-            <view class="chain-arrow">↓</view>
-            <view class="chain-node downstream">下游客户 / 整车厂</view>
+            <view class="chain-actions" v-if="permEdit">
+              <button class="chain-action-btn edit" @click="openChainEditor">编辑链路</button>
+              <button class="chain-action-btn delete" @click="confirmDeleteChain">清空</button>
+            </view>
           </view>
+          <view class="chain-panel-tip" v-if="chainItems.length">聚焦客户在产业链中的上下游位置，用于快速判断供应关系与商务推进顺序。</view>
+          <view class="chain-box chain-flow" v-if="chainItems.length">
+            <template v-for="(node, idx) in chainItems" :key="node.key">
+              <view class="chain-step">
+                <view class="chain-node" :class="[node.position || (node.isCurrent ? 'current' : 'sub'), { current: node.isCurrent, sub: !node.isCurrent }]">
+                  <view class="chain-node-meta">
+                    <text class="chain-node-index">{{ idx + 1 }}</text>
+                    <text class="chain-node-tag">{{ getChainNodeLabel(node, idx, chainItems.length) }}</text>
+                  </view>
+                  <template v-if="node.isCurrent">
+                    <view class="c-name chain-node-text">{{ node.text }}</view>
+                    <view class="c-desc">{{ customer.industryType || '当前客户' }}</view>
+                  </template>
+                  <template v-else>
+                    <view class="chain-node-text">{{ node.text }}</view>
+                  </template>
+                </view>
+                <view v-if="idx < chainItems.length - 1" class="chain-arrow">↓</view>
+              </view>
+            </template>
+          </view>
+          <view v-else class="empty-state" style="padding: 32rpx 0 0;">暂未配置产业链位置</view>
         </view>
       </template>
     </view>
 
-    <!-- 通话记录 -->
     <view class="tab-content" v-if="activeTab === 'calls'">
-      <!-- 上传按钮 -->
       <view class="upload-section">
         <button class="upload-btn" @click="handleUploadRecording">
           <uni-icons type="mic-filled" size="24" color="var(--brand)"></uni-icons>
-          <text>上传通话录音</text>
+          <text>{{ uploadRecordingLabel }}</text>
         </button>
       </view>
 
@@ -309,39 +355,58 @@
 
       <view class="call-timeline" v-else>
         <view class="call-record-item" v-for="item in callRecords" :key="item.id">
-          <!-- 通话基本信息 -->
           <view class="call-info-card">
             <view class="call-meta">
-              <text class="call-time">{{ formatDate(item.createTime) }}</text>
-              <text class="call-duration" v-if="item.duration">{{ item.duration }}秒</text>
+              <view class="call-type-badge">
+                <text class="type-icon">{{ Number(item.callType) === 1 ? '↗' : '↘' }}</text>
+                <text>{{ Number(item.callType) === 1 ? '呼出通话' : '呼入通话' }}</text>
+              </view>
               <view class="call-actions">
+                <text class="action-btn" v-if="canSyncCall(item)" @click="syncCallToFollow(item)">同步到跟进</text>
                 <text class="action-btn" @click="editCallRecord(item)">编辑</text>
                 <text class="action-btn delete" @click="deleteCallRecord(item.id)">删除</text>
               </view>
             </view>
 
-            <!-- 识别文本 -->
-            <view class="call-content-box" v-if="item.summary || item.transcriptText">
-              <text class="content-label"><uni-icons type="compose" size="14" color="var(--text-title)"></uni-icons> 通话摘要</text>
-              <text class="content-text">{{ item.summary || item.transcriptText }}</text>
+            <view class="call-submeta">
+              <text class="call-time">{{ formatDateTime(item.callTime || item.createTime) }}</text>
+              <text class="call-duration" v-if="getCallDurationText(item)">{{ getCallDurationText(item) }}</text>
+              <text class="call-status" v-if="item.status">{{ getStatusText(item.status) }}</text>
             </view>
+
+            <view class="call-content-box" v-if="callSummaryText(item)">
+              <text class="content-label">通话摘要</text>
+              <text class="content-text">{{ callSummaryText(item) }}</text>
+            </view>
+
+            <view class="call-content-box" v-else-if="item.status && item.status !== 'completed'">
+              <view class="processing-status">
+                <view class="status-header">
+                  <view class="loading-spinner small"></view>
+                  <text class="status-text">{{ getStatusText(item.status) }}</text>
+                </view>
+                <view class="progress-bar">
+                  <view class="progress-fill" :style="{ width: (item.progress || 0) + '%' }"></view>
+                </view>
+                <text class="progress-text">{{ item.progress || 0 }}%</text>
+              </view>
+              <text class="error-message" v-if="item.status === 'failed' && item.errorMessage">{{ item.errorMessage }}</text>
+            </view>
+
             <view class="call-content-box" v-else>
-              <text class="content-text" style="color: #999;">AI识别中，请稍候...</text>
+              <text class="content-text content-text--muted">录音已上传，等待 AI 生成摘要...</text>
             </view>
           </view>
 
-          <!-- AI智能分析 -->
           <view class="ai-mini-card" v-if="getCallAnalysis(item)">
-            <view class="ai-header"><view class="sparkle-icon"></view>AI 深度分析</view>
+            <view class="ai-header"><view class="sparkle-icon"></view>AI 通话分析</view>
 
-            <!-- 意向度评分 -->
             <view class="ai-score">
               <text class="score-label">意向度评分</text>
               <text class="score-val">{{ getCallAnalysis(item).score }}分（{{ getScoreLabel(getCallAnalysis(item).score) }}）</text>
             </view>
-            <view class="ai-progress"><view class="ai-bar" :style="{width: getCallAnalysis(item).score + '%'}"></view></view>
+            <view class="ai-progress"><view class="ai-bar" :style="{ width: getCallAnalysis(item).score + '%' }"></view></view>
 
-            <!-- 当前阶段 + 客户情绪 -->
             <view class="ai-meta-row" v-if="getCallAnalysis(item).stage || getCallAnalysis(item).emotion">
               <view class="ai-meta-item" v-if="getCallAnalysis(item).stage">
                 <text class="meta-label">当前阶段</text>
@@ -353,7 +418,6 @@
               </view>
             </view>
 
-            <!-- 关键信息提取 -->
             <view class="ai-keyinfo" v-if="getCallAnalysis(item).key_info && getCallAnalysis(item).key_info.length">
               <view class="keyinfo-title">关键信息提取</view>
               <view class="keyinfo-tags">
@@ -363,7 +427,6 @@
               </view>
             </view>
 
-            <!-- 下一步行动 -->
             <view class="ai-next" v-if="getCallAnalysis(item).next_action">
               <view class="next-title"><view class="bulb-icon"></view>行动建议</view>
               <view class="next-desc">
@@ -376,7 +439,6 @@
               </view>
             </view>
 
-            <!-- AI建议 -->
             <view class="ai-follow-suggest" v-if="getCallAnalysis(item).suggestion">
               <text class="suggest-label">AI建议：</text>
               <text class="suggest-text">{{ getCallAnalysis(item).suggestion }}</text>
@@ -386,28 +448,123 @@
       </view>
     </view>
 
-    <!-- 底部功能区 -->
-    <view class="bottom-actions">
-      <view class="grid-actions">
-        <button class="grid-btn" @click="goEdit"><text>编辑资料</text></button>
-        <button class="grid-btn" v-if="customer.isInPool !== 1" @click="handleTransfer"><text>转移该客户</text></button>
-        <button class="grid-btn" v-if="customer.isInPool !== 1" @click="handleRelease"><text>释放至公海</text></button>
-        <button class="grid-btn danger" @click="handleDelete"><text>删除客户</text></button>
+    <view v-if="chainEditorOpen" class="mask chain-editor-mask" @click.self="closeChainEditor">
+      <view class="sheet chain-editor-sheet">
+        <view class="row-between section-head editor-head">
+          <view>
+            <view class="section-title">编辑产业链位置</view>
+            <view class="editor-subtitle">手动维护内容会优先展示，并覆盖 AI 结果。</view>
+          </view>
+          <text class="link editor-close" @click="closeChainEditor">关闭</text>
+        </view>
+        <view class="editor-hero">
+          <view class="editor-hero-badge">产业链编排</view>
+          <view class="editor-hero-title">围绕当前客户，精细维护上下游节点关系</view>
+          <view class="editor-hero-desc">更适合表达供应链位置、合作链路和商务推进顺序，保存后会在客户详情中优先展示。</view>
+        </view>
+        <view class="action-row small-gap wrap editor-toolbar">
+          <button class="editor-btn" @click="insertNodeBeforeCurrent">上方插入</button>
+          <button class="editor-btn" @click="insertNodeAfterCurrent">下方插入</button>
+          <button class="editor-btn" @click="appendNode">追加节点</button>
+        </view>
+        <view class="muted editor-tip">当前客户节点固定不删，只调整上下游关系。</view>
+        <view class="editor-list">
+          <view v-for="(node, idx) in chainEditorNodes" :key="node.key" class="editor-item" :class="{ current: node.isCurrent }">
+            <view class="editor-index">{{ idx + 1 }}</view>
+            <view class="editor-main">
+              <view class="editor-node-head">
+                <text class="editor-node-tag" :class="[node.position || (node.isCurrent ? 'current' : 'sub'), { current: node.isCurrent }]">{{ getChainNodeLabel(node, idx, chainEditorNodes.length) }}</text>
+                <text class="editor-node-note">{{ node.isCurrent ? '当前客户节点固定保留' : '可调整顺序或删除' }}</text>
+              </view>
+              <view v-if="node.isCurrent" class="editor-fixed current">{{ node.text || customer.customerName || '当前客户' }}</view>
+              <input v-else v-model="node.text" class="editor-input" placeholder="请输入企业名称" />
+              <view class="action-row small-gap wrap editor-item-actions">
+                <button class="editor-btn" @click="insertNodeAt(idx, 'before')">上方插入</button>
+                <button class="editor-btn" @click="insertNodeAt(idx, 'after')">下方插入</button>
+                <button class="editor-btn" :disabled="!canMoveNode(idx, -1)" @click="moveNode(idx, -1)">上移</button>
+                <button class="editor-btn" :disabled="!canMoveNode(idx, 1)" @click="moveNode(idx, 1)">下移</button>
+                <button class="editor-btn danger" :disabled="node.isCurrent" @click="removeNode(idx)">删除</button>
+              </view>
+            </view>
+          </view>
+        </view>
+        <view class="action-row editor-footer">
+          <button class="editor-btn ghost" @click="closeChainEditor">取消</button>
+          <button class="editor-btn primary" :disabled="chainSaving" @click="saveChainEdit">{{ chainSaving ? '保存中...' : '保存' }}</button>
+        </view>
       </view>
+    </view>
+
+    <view v-if="callEditorOpen" class="mask dialog-mask" @click.self="closeCallEditor">
+      <view class="sheet dialog-sheet">
+        <view class="row-between dialog-head">
+          <view>
+            <view class="section-title">编辑通话内容</view>
+            <view class="dialog-subtitle">保存后会自动重新分析这条通话记录。</view>
+          </view>
+          <text class="link dialog-close" @click="closeCallEditor">关闭</text>
+        </view>
+        <textarea
+          v-model="callEditorContent"
+          class="dialog-textarea"
+          maxlength="1000"
+          placeholder="请输入通话内容概括"
+        ></textarea>
+        <view class="dialog-meta">
+          <text>建议填写摘要、关键诉求和下一步动作。</text>
+          <text>{{ callEditorContent.length }}/1000</text>
+        </view>
+        <view class="dialog-actions">
+          <button class="editor-btn ghost" @click="closeCallEditor">取消</button>
+          <button class="editor-btn primary" :disabled="callEditorSaving" @click="saveCallEdit">{{ callEditorSaving ? '保存中...' : '保存' }}</button>
+        </view>
+      </view>
+    </view>
+
+    <view v-if="confirmDialog.visible" class="mask dialog-mask" @click.self="closeConfirmDialog">
+      <view class="sheet dialog-sheet confirm-sheet">
+        <view class="section-title">{{ confirmDialog.title }}</view>
+        <view class="dialog-message">{{ confirmDialog.message }}</view>
+        <view class="dialog-actions">
+          <button class="editor-btn ghost" @click="closeConfirmDialog">取消</button>
+          <button class="editor-btn" :class="confirmDialog.danger ? 'danger-fill' : 'primary'" :disabled="confirmDialog.loading" @click="handleConfirmDialog">{{ confirmDialog.loading ? '处理中...' : confirmDialog.confirmText }}</button>
+        </view>
+      </view>
+    </view>
+
+    <view v-if="showBottomActions" class="bottom-bar-spacer" :style="bottomBarSpacerStyle"></view>
+
+    <view v-if="showBottomActions" class="bottom-bar">
+      <button v-if="permEdit" class="bottom-btn" @click="goEdit">编辑资料</button>
+      <button v-if="permEdit && customer.isInPool !== 1" class="bottom-btn" @click="goTransfer">转移客户</button>
+      <button v-if="permAdminAssign && customer.isInPool !== 1" class="bottom-btn" @click="goAdminAssign">管理员分配</button>
+      <button v-if="permEdit && customer.isInPool !== 1" class="bottom-btn" @click="handleRelease">释放至公海</button>
+      <button v-if="permRemove" class="bottom-btn danger" @click="handleDelete">删除客户</button>
     </view>
   </view>
 </template>
 
 <script setup>
-import { ref, getCurrentInstance, watch } from 'vue'
-import { onLoad, onShow, onPullDownRefresh } from '@dcloudio/uni-app'
-import { getCustomer, delCustomer, releaseCustomer, transferCustomer } from '@/api/customer'
-import { listFollowByCustomer, delFollow, addFollow } from '@/api/follow'
-import { getCustomerAiAnalysis, reAnalyzeCustomer, getFollowAiList, getLevelHistory } from '@/api/customerAi'
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { onHide, onLoad, onPullDownRefresh, onShow, onUnload } from '@dcloudio/uni-app'
+import { getCustomer, delCustomer, releaseCustomer } from '@/api/customer'
+import { listFollowByCustomer, delFollow } from '@/api/follow'
+import { getCustomerAiAnalysis, reAnalyzeCustomer, getCustomerAiProgress, getFollowAiList, getLevelHistory } from '@/api/customerAi'
+import { getCustomerIndustryChain, saveCustomerIndustryChain } from '@/api/customerIndustryChain'
 import { listCallRecord, delCallRecord } from '@/api/callRecord'
+import { addCall, analyzeCall, updateCall } from '@/api/call'
+import { syncToFollow } from '@/api/audioAnalysis'
 import upload from '@/utils/upload'
+import { canAdminAssignCustomer, canCustomerEdit, canCustomerRemove, canFollowAdd, canFollowEdit, canFollowRemove, canViewCustomerDetail } from '@/utils/customerPerms'
 
-const { proxy } = getCurrentInstance()
+const permEdit = canCustomerEdit()
+const permRemove = canCustomerRemove()
+const permFollowAdd = canFollowAdd()
+const permFollowEdit = canFollowEdit()
+const permFollowRemove = canFollowRemove()
+const permAdminAssign = canAdminAssignCustomer()
+const showBottomActions = permEdit || permRemove || permAdminAssign
+
 const customerId = ref(null)
 const customer = ref({})
 const follows = ref([])
@@ -418,559 +575,662 @@ const aiAnalyzing = ref(false)
 const followAiMap = ref({})
 const followAiLoading = ref(false)
 const levelHistory = ref([])
-const suggestionExpanded = ref(false)
+const industryChain = ref({})
 const callRecords = ref([])
 const callAiMap = ref({})
-let pollingTimer = null
+const chainEditorOpen = ref(false)
+const chainEditorNodes = ref([])
+const chainSaving = ref(false)
+const callEditorOpen = ref(false)
+const callEditorRecordId = ref(null)
+const callEditorContent = ref('')
+const callEditorSaving = ref(false)
+const suggestionExpanded = ref(false)
+const confirmDialog = reactive({ visible: false, title: '', message: '', confirmText: '确定', loading: false, danger: false, onConfirm: null })
 
-// 监听tab切换，加载通话记录
-watch(activeTab, (newTab) => {
-  if (newTab === 'calls' && callRecords.value.length === 0) {
-    loadCallRecords()
+const ANALYSIS_PROGRESS_STAGES = [
+  { key: 'profile', label: '客户画像', cap: 24, message: '正在整理客户基本资料...' },
+  { key: 'follow', label: '记录清洗', cap: 48, message: '正在汇总跟进与通话数据...' },
+  { key: 'llm', label: '模型推理', cap: 78, message: '正在调用大模型分析客户等级...' },
+  { key: 'result', label: '输出结论', cap: 92, message: '正在生成建议和风险结论...' }
+]
+
+const analysisProgress = reactive({ visible: false, percent: 0, message: '', status: '' })
+const analysisBusy = computed(() => aiLoading.value || aiAnalyzing.value || analysisProgress.visible)
+const levelHistoryDisplay = computed(() => buildLevelHistoryDisplay())
+const chainItems = computed(() => getDisplayChainItems())
+const uploadRecordingLabel = computed(() => isAppIOS() ? '从文件导入录音并分析' : '上传通话录音并分析')
+const bottomActionCount = computed(() => {
+  let count = 0
+  if (permEdit) count += 1
+  if (permEdit && customer.value?.isInPool !== 1) count += 1
+  if (permAdminAssign && customer.value?.isInPool !== 1) count += 1
+  if (permEdit && customer.value?.isInPool !== 1) count += 1
+  if (permRemove) count += 1
+  return count
+})
+const bottomBarRows = computed(() => Math.max(1, Math.ceil(bottomActionCount.value / 2)))
+const bottomBarSpacerStyle = computed(() => ({ '--bottom-bar-rows': bottomBarRows.value }))
+
+let chainNodeSeq = 0
+let analysisProgressTimer = null
+let analysisProgressHideTimer = null
+let analysisProgressPollTimer = null
+let callPollingTimer = null
+
+const AUDIO_FILE_EXTENSIONS = ['m4a', 'mp3', 'wav', 'amr', 'aac', '3gp', 'caf', 'mp4']
+const AUDIO_PICKER_EXTENSIONS = AUDIO_FILE_EXTENSIONS.map((item) => `.${item}`)
+const AUDIO_UPLOAD_TIMEOUT = 120000
+
+watch(activeTab, (tab) => {
+  if (tab === 'calls') loadCallRecords()
+  if (tab === 'follows') loadFollowAi()
+  if (tab === 'analysis') {
+    loadAiAnalysis({ trackProgress: !aiAnalysis.value })
+    loadIndustryChain()
   }
 })
 
 onLoad((options) => {
-  if (options && options.id) {
+  if (!canViewCustomerDetail()) {
+    uni.showToast({ title: '你没有查看客户详情的权限', icon: 'none' })
+    setTimeout(() => uni.navigateBack(), 1200)
+    return
+  }
+  if (options?.id) {
     customerId.value = options.id
-    loadDetail()
-    loadFollows()
-    loadFollowAi()
-    loadAiAnalysis()
-    loadLevelHistory()
+    bootstrapDetail(true)
   }
 })
 
 onShow(() => {
-  if (customerId.value) {
-    loadDetail()
-    loadFollows()
-    loadFollowAi()
-    loadAiAnalysis()
-    loadLevelHistory()
-  }
+  if (customerId.value) bootstrapDetail(false)
 })
 
 onPullDownRefresh(async () => {
   if (customerId.value) {
-    await Promise.all([loadDetail(), loadFollows(), loadFollowAi(), loadAiAnalysis(), loadLevelHistory()])
+    await loadDetail()
+    await loadFollows()
+    await Promise.all([loadFollowAi(), loadAiAnalysis(), loadIndustryChain(), loadLevelHistory(), activeTab.value === 'calls' ? loadCallRecords() : Promise.resolve()])
   }
   uni.stopPullDownRefresh()
 })
 
-const loadDetail = async () => {
-  try {
-    const res = await getCustomer(customerId.value)
-    if (res.code === 200) customer.value = res.data
-  } catch (error) {}
+onHide(() => stopAnalysisProgress({ reset: true }))
+onUnload(() => { stopAnalysisProgress({ reset: true }); stopCallPolling() })
+onBeforeUnmount(() => { stopAnalysisProgress({ reset: true }); stopCallPolling() })
+
+async function bootstrapDetail(trackProgress) {
+  await loadDetail()
+  await loadFollows()
+  await Promise.all([loadFollowAi(), loadAiAnalysis({ trackProgress }), loadIndustryChain(), loadLevelHistory(), activeTab.value === 'calls' ? loadCallRecords() : Promise.resolve()])
 }
 
-const loadFollows = async () => {
+async function loadDetail() {
   if (!customerId.value) return
-  try {
-    const res = await listFollowByCustomer(customerId.value)
-    if (res.code === 200) follows.value = res.rows || []
-  } catch (error) {}
+  const res = await getCustomer(customerId.value).catch(() => null)
+  if (res?.code === 200) customer.value = res.data || {}
 }
 
-const loadAiAnalysis = async () => {
+async function loadFollows() {
   if (!customerId.value) return
-  aiLoading.value = true
-  try {
-    const res = await getCustomerAiAnalysis(customerId.value)
-    if (res.code === 200) aiAnalysis.value = res.data
-  } catch (error) {} finally { aiLoading.value = false }
+  const res = await listFollowByCustomer(customerId.value).catch(() => null)
+  if (res?.code === 200) follows.value = res.rows || res.data || []
 }
 
-const handleReAnalyze = async () => {
-  if (aiAnalyzing.value) return
-  aiAnalyzing.value = true
-  try {
-    const res = await reAnalyzeCustomer(customerId.value)
-    if (res.code === 200) {
-      aiAnalysis.value = res.data
-      loadLevelHistory()
-      uni.showToast({ title: '分析完成', icon: 'success' })
-    }
-  } catch (error) {
-    uni.showToast({ title: '分析失败，请重试', icon: 'none' })
-  } finally { aiAnalyzing.value = false }
-}
-
-const getAiTags = () => {
-  if (!aiAnalysis.value || !aiAnalysis.value.tags) return []
-  try { return JSON.parse(aiAnalysis.value.tags) } catch { return [] }
-}
-
-const loadCallRecords = async () => {
+async function loadFollowAi() {
   if (!customerId.value) return
-  try {
-    const res = await listCallRecord({ customerId: customerId.value })
-    if (res.code === 200) {
-      callRecords.value = res.rows || []
-      // 加载每条通话记录的AI分析
-      for (const call of callRecords.value) {
-        if (call.aiAnalysis) {
-          try {
-            callAiMap.value[call.id] = JSON.parse(call.aiAnalysis)
-          } catch (e) {}
-        }
+  followAiMap.value = {}
+  if (!Array.isArray(follows.value) || follows.value.length === 0) return
+  followAiLoading.value = true
+  const res = await getFollowAiList(customerId.value).catch(() => null)
+  if (res?.code === 200 && Array.isArray(res.data)) {
+    const map = {}
+    res.data.forEach((item) => {
+      const key = item.followId ?? item.follow_id
+      if (key !== undefined && key !== null) {
+        map[key] = item
+        map[String(key)] = item
       }
-    }
-  } catch (error) {}
+    })
+    followAiMap.value = map
+  }
+  followAiLoading.value = false
 }
 
-// 轮询检查识别状态
-const startPollingCallRecords = (uploadedRecordId) => {
-  let pollCount = 0
-  const maxPolls = 60 // 最多轮询60次(2分钟)
-
-  if (pollingTimer) clearInterval(pollingTimer)
-
-  pollingTimer = setInterval(async () => {
-    pollCount++
-    await loadCallRecords()
-
-    // 查找刚上传的记录
-    const record = callRecords.value.find(r => r.id === uploadedRecordId) || callRecords.value[0]
-
-    // 如果识别完成(有文本且不是错误信息)
-    if (record && record.transcriptText && !record.transcriptText.startsWith('识别失败')) {
-      clearInterval(pollingTimer)
-      pollingTimer = null
-      uni.showToast({ title: '识别完成', icon: 'success' })
-    }
-
-    // 超时停止
-    if (pollCount >= maxPolls) {
-      clearInterval(pollingTimer)
-      pollingTimer = null
-    }
-  }, 2000)
+async function loadLevelHistory() {
+  if (!customerId.value) return
+  const res = await getLevelHistory(customerId.value).catch(() => null)
+  if (res?.code === 200) {
+    const all = Array.isArray(res.data) ? res.data : []
+    const llm = all.filter((item) => item.fromLlm === true || item.fromLlm === 1)
+    levelHistory.value = llm.length ? llm : all
+  }
+}
+async function loadAiAnalysis(options = {}) {
+  suggestionExpanded.value = false
+  if (!customerId.value) return
+  const trackProgress = options.trackProgress === true
+  if (trackProgress) {
+    startAnalysisProgress()
+    startAnalysisProgressPolling()
+  }
+  aiLoading.value = true
+  const res = await getCustomerAiAnalysis(customerId.value).catch(() => null)
+  if (res?.code === 200) {
+    aiAnalysis.value = res.data
+    if (trackProgress) completeAnalysisProgress(buildAnalysisCompleteMessage(res.data, false))
+  } else if (trackProgress) {
+    failAnalysisProgress((res && res.msg) || 'AI 等级分析加载失败')
+  }
+  aiLoading.value = false
 }
 
-const getCallAnalysis = (callRecord) => {
-  const raw = callAiMap.value[callRecord.id]
+async function handleReAnalyze() {
+  if (!customerId.value || aiAnalyzing.value) return
+  aiAnalyzing.value = true
+  startAnalysisProgress()
+  startAnalysisProgressPolling()
+  const res = await reAnalyzeCustomer(customerId.value).catch(() => null)
+  if (res?.code === 200) {
+    aiAnalysis.value = res.data
+    await loadLevelHistory()
+    completeAnalysisProgress(buildAnalysisCompleteMessage(res.data, true))
+    uni.showToast({ title: '分析完成', icon: 'success' })
+  } else {
+    const msg = (res && res.msg) || '分析失败，请重试'
+    failAnalysisProgress(msg)
+    uni.showToast({ title: msg, icon: 'none' })
+  }
+  aiAnalyzing.value = false
+}
+
+async function fetchAnalysisProgress() {
+  if (!customerId.value) return
+  const res = await getCustomerAiProgress(customerId.value).catch(() => null)
+  if (res?.code !== 200 || !res.data) return
+  applyAnalysisProgress(res.data)
+  if (['completed', 'failed'].includes(res.data.status)) stopAnalysisProgressPolling()
+}
+
+async function loadIndustryChain() {
+  if (!customerId.value) return
+  const res = await getCustomerIndustryChain(customerId.value).catch(() => null)
+  if (res?.code === 200) industryChain.value = res.data || {}
+}
+
+function startAnalysisProgress() {
+  stopAnalysisProgress({ reset: true })
+  analysisProgress.visible = true
+  analysisProgress.percent = 6
+  analysisProgress.message = ANALYSIS_PROGRESS_STAGES[0].message
+  analysisProgressTimer = setInterval(() => {
+    if (analysisProgress.percent >= 92) return
+    analysisProgress.percent = Math.min(92, analysisProgress.percent + (analysisProgress.percent < 24 ? 4 : analysisProgress.percent < 48 ? 3 : analysisProgress.percent < 78 ? 2 : 1))
+    syncAnalysisProgressMessage()
+  }, 550)
+}
+function startAnalysisProgressPolling() { stopAnalysisProgressPolling(); fetchAnalysisProgress(); analysisProgressPollTimer = setInterval(fetchAnalysisProgress, 800) }
+function stopAnalysisProgressPolling() { if (analysisProgressPollTimer) { clearInterval(analysisProgressPollTimer); analysisProgressPollTimer = null } }
+function stopAnalysisProgress({ reset = false } = {}) {
+  if (analysisProgressTimer) { clearInterval(analysisProgressTimer); analysisProgressTimer = null }
+  if (analysisProgressHideTimer) { clearTimeout(analysisProgressHideTimer); analysisProgressHideTimer = null }
+  stopAnalysisProgressPolling()
+  if (reset) { analysisProgress.visible = false; analysisProgress.percent = 0; analysisProgress.message = ''; analysisProgress.status = '' }
+}
+function getAnalysisStageIndex() { const percent = Number(analysisProgress.percent || 0); if (percent >= 100) return ANALYSIS_PROGRESS_STAGES.length; const idx = ANALYSIS_PROGRESS_STAGES.findIndex((stage) => percent <= stage.cap); return idx === -1 ? ANALYSIS_PROGRESS_STAGES.length : idx + 1 }
+function syncAnalysisProgressMessage() { const index = Math.max(0, getAnalysisStageIndex() - 1); analysisProgress.message = ANALYSIS_PROGRESS_STAGES[Math.min(index, ANALYSIS_PROGRESS_STAGES.length - 1)]?.message || '正在生成分析结论...' }
+function applyAnalysisProgress(progress) { if (!progress) return; analysisProgress.visible = true; analysisProgress.percent = Math.max(Number(analysisProgress.percent || 0), Math.min(100, Number(progress.progress || 0))); analysisProgress.message = progress.message || analysisProgress.message; analysisProgress.status = progress.status === 'completed' ? 'success' : progress.status === 'failed' ? 'exception' : '' }
+function completeAnalysisProgress(message) { stopAnalysisProgress(); analysisProgress.visible = true; analysisProgress.percent = 100; analysisProgress.status = 'success'; analysisProgress.message = message; analysisProgressHideTimer = setTimeout(() => stopAnalysisProgress({ reset: true }), 1200) }
+function failAnalysisProgress(message) { stopAnalysisProgress(); analysisProgress.visible = true; analysisProgress.percent = 100; analysisProgress.status = 'exception'; analysisProgress.message = message; analysisProgressHideTimer = setTimeout(() => stopAnalysisProgress({ reset: true }), 1800) }
+function buildAnalysisCompleteMessage(data, updated) { return `AI 等级分析${updated ? '已更新' : '已完成'}${data?.fromLlm === true ? '（大模型）' : data?.fromLlm === false ? '（规则引擎）' : ''}` }
+
+async function loadCallRecords() {
+  if (!customerId.value) return
+  const res = await listCallRecord({ customerId: customerId.value }).catch(() => null)
+  if (res?.code === 200) {
+    callRecords.value = res.rows || res.data || []
+    const map = {}
+    callRecords.value.forEach((item) => {
+      if (!item.aiAnalysis) return
+      try { map[item.id] = typeof item.aiAnalysis === 'string' ? JSON.parse(item.aiAnalysis) : item.aiAnalysis } catch (error) { map[item.id] = null }
+    })
+    callAiMap.value = map
+    ensureCallPolling()
+  }
+}
+function hasPendingCalls() { return callRecords.value.some((item) => item.status && !['completed', 'failed'].includes(item.status)) }
+function ensureCallPolling() { if (!hasPendingCalls()) return stopCallPolling(); if (!callPollingTimer) callPollingTimer = setInterval(async () => { await loadCallRecords(); if (!hasPendingCalls()) stopCallPolling() }, 2500) }
+function stopCallPolling() { if (callPollingTimer) { clearInterval(callPollingTimer); callPollingTimer = null } }
+
+function isAppPlus() { return typeof plus !== 'undefined' }
+function isAppAndroid() { return isAppPlus() && plus.os?.name === 'Android' }
+function isAppIOS() { return isAppPlus() && plus.os?.name === 'iOS' }
+function getAudioExtension(nameOrPath) {
+  const text = String(nameOrPath || '').trim()
+  const dotIndex = text.lastIndexOf('.')
+  return dotIndex >= 0 ? text.slice(dotIndex + 1).toLowerCase() : ''
+}
+function getAudioBaseName(nameOrPath) {
+  const text = String(nameOrPath || '').trim().replace(/\\/g, '/')
+  return text ? text.slice(text.lastIndexOf('/') + 1) : ''
+}
+function buildAudioFileName(nameOrPath) {
+  const ext = getAudioExtension(nameOrPath) || 'm4a'
+  return `${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${ext}`
+}
+function normalizePickedFile(raw) {
   if (!raw) return null
-
-  // 解析 JSON 字符串字段
-  const parsed = { ...raw }
-  if (typeof raw.key_info === 'string') {
-    try { parsed.key_info = JSON.parse(raw.key_info) } catch (e) { parsed.key_info = [] }
-  }
-  if (typeof raw.next_action === 'string') {
-    try { parsed.next_action = JSON.parse(raw.next_action) } catch (e) { parsed.next_action = null }
-  }
-  return parsed
+  const path = raw.path || raw.tempFilePath || raw.filePath || ''
+  const name = raw.name || getAudioBaseName(path)
+  return path ? { path, name, size: Number(raw.size || 0) } : null
 }
-
-const handleUploadRecording = () => {
-  // #ifdef APP-PLUS
-  plus.android.requestPermissions(['android.permission.READ_EXTERNAL_STORAGE'], () => {
-    uni.showLoading({ title: '正在查找录音文件...' })
-
+function isUserCancelled(error) {
+  const message = String(error?.errMsg || error?.message || error || '').toLowerCase()
+  return message.includes('cancel')
+}
+function ensureAudioFile(file) {
+  if (!file?.path) throw new Error('未选择有效的录音文件')
+  const ext = getAudioExtension(file.name || file.path)
+  if (!ext || !AUDIO_FILE_EXTENSIONS.includes(ext)) throw new Error('请选择 m4a、mp3、wav、amr、aac、3gp 等音频文件')
+}
+function chooseAudioWithUniApi(chooser) {
+  return new Promise((resolve, reject) => {
+    if (typeof chooser !== 'function') {
+      reject(new Error('当前平台暂不支持直接选择录音文件'))
+      return
+    }
+    chooser({
+      count: 1,
+      type: chooser === uni.chooseFile ? 'all' : 'file',
+      extension: AUDIO_PICKER_EXTENSIONS,
+      success: (res) => {
+        const file = normalizePickedFile(
+          res?.tempFiles?.[0]
+          || res?.tempFile
+          || (res?.tempFilePaths?.[0] ? { path: res.tempFilePaths[0], name: getAudioBaseName(res.tempFilePaths[0]) } : null)
+        )
+        resolve(file)
+      },
+      fail: (error) => {
+        if (isUserCancelled(error)) {
+          resolve(null)
+          return
+        }
+        reject(new Error('选择录音文件失败'))
+      }
+    })
+  })
+}
+async function chooseGenericAudioFile() {
+  if (typeof uni.chooseFile === 'function') {
+    try {
+      const file = await chooseAudioWithUniApi(uni.chooseFile)
+      if (file || file === null) return file
+    } catch (error) {}
+  }
+  if (typeof uni.chooseMessageFile === 'function') return chooseAudioWithUniApi(uni.chooseMessageFile)
+  throw new Error('当前平台暂不支持选择录音文件')
+}
+function requestAndroidAudioPermissions() {
+  return new Promise((resolve, reject) => {
+    if (!isAppAndroid()) {
+      resolve()
+      return
+    }
+    try {
+      const Build = plus.android.importClass('android.os.Build')
+      const permissions = ['android.permission.READ_EXTERNAL_STORAGE']
+      if (Build.VERSION.SDK_INT >= 33) permissions.push('android.permission.READ_MEDIA_AUDIO')
+      plus.android.requestPermissions(permissions, (result) => {
+        const denied = [...(result?.deniedAlways || []), ...(result?.deniedPresent || [])]
+        if (denied.length) {
+          reject(new Error('需要授予音频读取权限后才能选择录音'))
+          return
+        }
+        resolve()
+      }, () => reject(new Error('读取存储权限申请失败')))
+    } catch (error) {
+      reject(new Error('读取音频权限校验失败'))
+    }
+  })
+}
+function scanAndroidRecordingFiles() {
+  return new Promise((resolve, reject) => {
     try {
       const File = plus.android.importClass('java.io.File')
       const Environment = plus.android.importClass('android.os.Environment')
-      const externalStorage = Environment.getExternalStorageDirectory().getAbsolutePath()
-
-      let audioFiles = []
-      let debugInfo = []
-
-      const scanDir = (dirPath, depth = 0) => {
-        if (depth > 3) return
+      const rootPath = Environment.getExternalStorageDirectory().getAbsolutePath()
+      const targetDirs = ['Recordings', 'Sounds', 'Music', 'Download'].map((item) => `${rootPath}/${item}`)
+      const files = []
+      const visited = {}
+      const walk = (dirPath, depth = 0) => {
+        if (!dirPath || visited[dirPath] || depth > 2) return
+        visited[dirPath] = true
         const dir = new File(dirPath)
         if (!dir.exists() || !dir.isDirectory()) return
-
-        const files = dir.listFiles()
-        if (!files) return
-
-        for (let i = 0; i < files.length; i++) {
-          const file = files[i]
-          if (file.isDirectory()) {
-            debugInfo.push(`目录: ${file.getName()}`)
-            scanDir(file.getAbsolutePath(), depth + 1)
-          } else {
-            const name = file.getName()
-            debugInfo.push(`文件: ${name}`)
-            if (/\.(m4a|mp3|wav|amr|aac|3gp)$/i.test(name)) {
-              audioFiles.push({
-                name: name,
-                path: file.getAbsolutePath(),
-                time: file.lastModified()
-              })
-            }
+        const list = dir.listFiles()
+        if (!list) return
+        for (let i = 0; i < list.length; i += 1) {
+          const entry = list[i]
+          if (entry.isDirectory()) {
+            walk(entry.getAbsolutePath(), depth + 1)
+            continue
           }
+          const name = String(entry.getName() || '')
+          if (!AUDIO_FILE_EXTENSIONS.includes(getAudioExtension(name))) continue
+          files.push({ path: entry.getAbsolutePath(), name, size: Number(entry.length() || 0), time: Number(entry.lastModified() || 0) })
         }
       }
-
-      scanDir(externalStorage + '/Recordings')
-      audioFiles.sort((a, b) => b.time - a.time)
-      uni.hideLoading()
-
-      if (audioFiles.length === 0) {
-        uni.showModal({
-          title: '调试信息',
-          content: `扫描路径: ${externalStorage}/Recordings\n找到内容:\n${debugInfo.slice(0, 20).join('\n')}`,
-          showCancel: false
-        })
-        return
-      }
-
+      targetDirs.forEach((dirPath) => walk(dirPath, 0))
+      resolve(files.sort((a, b) => b.time - a.time).slice(0, 12))
+    } catch (error) {
+      reject(new Error('扫描系统录音失败'))
+    }
+  })
+}
+async function chooseAndroidAudioFile() {
+  try {
+    const file = await chooseGenericAudioFile()
+    if (file || file === null) return file
+  } catch (error) {
+    await requestAndroidAudioPermissions()
+    const files = await scanAndroidRecordingFiles()
+    if (!files.length) throw error
+    return new Promise((resolve, reject) => {
       uni.showActionSheet({
-        itemList: audioFiles.slice(0, 10).map(f => f.name),
-        success: (res) => {
-          const selectedFile = audioFiles[res.tapIndex]
-          uni.showLoading({ title: '上传中...' })
-          upload({
-            url: '/system/audioAnalysis/upload',
-            filePath: selectedFile.path,
-            name: 'file',
-            formData: { customerId: customerId.value }
-          }).then(uploadRes => {
-            uni.hideLoading()
-            if (uploadRes.code === 200) {
-              uni.showToast({ title: '上传成功，AI分析中...', icon: 'success' })
-              loadCallRecords()
-              // 启动轮询检查识别状态
-              startPollingCallRecords(uploadRes.data?.id)
-            }
-          }).catch(() => {
-            uni.hideLoading()
-            uni.showToast({ title: '上传失败', icon: 'none' })
-          })
+        itemList: files.map((item) => item.name),
+        success: (res) => resolve(files[res.tapIndex] || null),
+        fail: (sheetError) => {
+          if (isUserCancelled(sheetError)) {
+            resolve(null)
+            return
+          }
+          reject(new Error('选择录音文件失败'))
         }
       })
-    } catch (e) {
-      uni.hideLoading()
-      uni.showToast({ title: '错误: ' + e.message, icon: 'none' })
-    }
-  }, () => {
-    uni.showToast({ title: '需要存储权限', icon: 'none' })
-  })
-  // #endif
-  // #ifdef H5 || MP-WEIXIN
-  uni.chooseMessageFile({
-    count: 1,
-    type: 'file',
-    extension: ['.m4a', '.mp3', '.wav'],
-    success: async (res) => {
-      uni.showLoading({ title: '上传中...' })
-      try {
-        const uploadRes = await upload({
-          url: '/system/audioAnalysis/upload',
-          filePath: res.tempFiles[0].path,
-          name: 'file',
-          formData: { customerId: customerId.value }
-        })
-        uni.hideLoading()
-        if (uploadRes.code === 200) {
-          uni.showToast({ title: '上传成功，AI分析中...', icon: 'success' })
-          loadCallRecords()
-          // 启动轮询检查识别状态
-          startPollingCallRecords(uploadRes.data?.id)
-        }
-      } catch (error) {
-        uni.hideLoading()
-        uni.showToast({ title: '上传失败', icon: 'none' })
-      }
-    }
-  })
-  // #endif
-}
-
-const editCallContent = (callRecord) => {
-  uni.showModal({
-    title: '编辑通话内容',
-    editable: true,
-    placeholderText: '请输入通话内容概括',
-    content: callRecord.callContent || '',
-    success: async (res) => {
-      if (res.confirm && res.content) {
-        try {
-          const updateRes = await updateCall({
-            id: callRecord.id,
-            customerId: customerId.value,
-            callContent: res.content
-          })
-          if (updateRes.code === 200) {
-            // 触发AI分析
-            const analyzeRes = await analyzeCall(callRecord.id)
-            if (analyzeRes.code === 200 && analyzeRes.data.aiAnalysis) {
-              callAiMap.value[callRecord.id] = JSON.parse(analyzeRes.data.aiAnalysis)
-            }
-            loadCallRecords()
-            uni.showToast({ title: '更新成功', icon: 'success' })
-          }
-        } catch (error) {
-          uni.showToast({ title: '更新失败', icon: 'none' })
-        }
-      }
-    }
-  })
-}
-
-const editCallRecord = (callRecord) => {
-  editCallContent(callRecord)
-}
-
-const deleteCallRecord = (recordId) => {
-  uni.showModal({
-    title: '确认删除',
-    content: '确定要删除这条通话记录吗？',
-    success: async (res) => {
-      if (res.confirm) {
-        try {
-          const delRes = await delCallRecord(recordId)
-          if (delRes.code === 200) {
-            uni.showToast({ title: '删除成功', icon: 'success' })
-            loadCallRecords()
-          }
-        } catch (error) {
-          uni.showToast({ title: '删除失败', icon: 'none' })
-        }
-      }
-    }
-  })
-}
-
-const saveToFollow = async (callRecord) => {
-  if (!callRecord.callContent) {
-    uni.showToast({ title: '请先补充通话内容', icon: 'none' })
-    return
-  }
-
-  try {
-    const res = await addFollow({
-      customerId: customerId.value,
-      followType: 1,
-      followContent: callRecord.callContent,
-      followTime: callRecord.callTime
     })
-    if (res.code === 200) {
-      uni.showToast({ title: '已保存到跟进记录', icon: 'success' })
-      loadFollows()
+  }
+  return null
+}
+async function chooseAudioFile() {
+  if (isAppIOS()) {
+    try {
+      return await chooseGenericAudioFile()
+    } catch (error) {
+      throw new Error('iOS 选择录音失败，请先将录音保存到“文件”App后再导入')
     }
+  }
+  if (isAppAndroid()) return chooseAndroidAudioFile()
+  return chooseGenericAudioFile()
+}
+function resolveLocalAudioPath(filePath) {
+  if (!isAppPlus() || !plus.io || !filePath) return Promise.resolve(filePath)
+  if (!/^(content:\/\/|file:\/\/|\/)/i.test(filePath)) return Promise.resolve(filePath)
+  const targetPath = filePath.startsWith('/') ? `file://${filePath}` : filePath
+  return new Promise((resolve) => {
+    plus.io.resolveLocalFileSystemURL(targetPath, (entry) => {
+      const localUrl = entry?.toLocalURL ? entry.toLocalURL() : (entry?.fullPath || filePath)
+      resolve(localUrl || filePath)
+    }, () => resolve(filePath))
+  })
+}
+function copyAudioToPrivateDoc(filePath, originalName) {
+  if (!isAppIOS() || !isAppPlus() || !plus.io || !filePath) return Promise.resolve(filePath)
+  const targetPath = filePath.startsWith('/') ? `file://${filePath}` : filePath
+  return new Promise((resolve) => {
+    plus.io.resolveLocalFileSystemURL(targetPath, (entry) => {
+      plus.io.requestFileSystem(plus.io.PRIVATE_DOC, (fs) => {
+        fs.root.getDirectory('audio_uploads', { create: true }, (dirEntry) => {
+          entry.copyTo(dirEntry, buildAudioFileName(originalName || entry.name), (copiedEntry) => {
+            const localUrl = copiedEntry?.toLocalURL ? copiedEntry.toLocalURL() : (copiedEntry?.fullPath || filePath)
+            resolve(localUrl || filePath)
+          }, () => resolve(filePath))
+        }, () => resolve(filePath))
+      }, () => resolve(filePath))
+    }, () => resolve(filePath))
+  })
+}
+async function normalizeAudioUploadPath(file) {
+  const resolvedPath = await resolveLocalAudioPath(file.path)
+  return isAppIOS() ? copyAudioToPrivateDoc(resolvedPath, file.name) : resolvedPath
+}
+async function uploadRecordingFile(file) {
+  ensureAudioFile(file)
+  if (!customerId.value) throw new Error('缺少客户信息，无法上传录音')
+  uni.showLoading({ title: '上传中...' })
+  try {
+    const filePath = await normalizeAudioUploadPath(file)
+    const uploadRes = await upload({
+      url: '/system/audioAnalysis/upload',
+      filePath,
+      name: 'file',
+      formData: { customerId: customerId.value },
+      timeout: AUDIO_UPLOAD_TIMEOUT
+    })
+    if (uploadRes?.code === 200) {
+      uni.showToast({ title: '上传成功，AI 正在处理中', icon: 'success' })
+      await loadCallRecords()
+      return
+    }
+    throw new Error((uploadRes && uploadRes.msg) || '上传失败')
+  } finally {
+    uni.hideLoading()
+  }
+}
+async function handleUploadRecording() {
+  try {
+    const file = await chooseAudioFile()
+    if (!file) return
+    await uploadRecordingFile(file)
   } catch (error) {
-    uni.showToast({ title: '保存失败', icon: 'none' })
+    uni.showToast({ title: error?.message || '上传失败', icon: 'none' })
   }
 }
-
-const loadLevelHistory = async () => {
-  if (!customerId.value) return
+function canSyncCall(item) { return Boolean((item.summary || item.transcriptText || item.callContent) && !item.syncedToFollow) }
+async function syncCallToFollow(item) { const res = await syncToFollow(item.id).catch(() => null); if (res?.code === 200) { uni.showToast({ title: '已转为跟进', icon: 'success' }); await Promise.all([loadCallRecords(), loadFollows(), loadFollowAi()]) } else { uni.showToast({ title: (res && res.msg) || '同步失败', icon: 'none' }) } }
+function openCallEditor(item) {
+  callEditorRecordId.value = item?.id || null
+  callEditorContent.value = item?.summary || item?.transcriptText || item?.callContent || ''
+  callEditorOpen.value = true
+}
+function closeCallEditor() {
+  if (callEditorSaving.value) return
+  callEditorOpen.value = false
+  callEditorRecordId.value = null
+  callEditorContent.value = ''
+}
+async function saveCallEdit() {
+  if (!callEditorRecordId.value || callEditorSaving.value) return
+  callEditorSaving.value = true
   try {
-    const res = await getLevelHistory(customerId.value)
-    if (res.code === 200) {
-      const allHistory = res.data || []
-      const llmHistory = allHistory.filter(h => h.fromLlm === true || h.fromLlm === 1)
-      const sourceHistory = llmHistory.length > 0 ? llmHistory : allHistory
-
-      if (sourceHistory.length === 0) {
-        levelHistory.value = []
-        return
+    const updateRes = await updateCall({ id: callEditorRecordId.value, customerId: customerId.value, callContent: callEditorContent.value || '' }).catch(() => null)
+    if (updateRes?.code === 200) {
+      const analyzeRes = await analyzeCall(callEditorRecordId.value).catch(() => null)
+      if (analyzeRes?.code === 200) {
+        const payload = analyzeRes.data?.aiAnalysis || analyzeRes.data
+        if (payload) callAiMap.value[callEditorRecordId.value] = typeof payload === 'string' ? JSON.parse(payload) : payload
       }
-
-      // 保留最新记录 + 等级变化的历史节点
-      const filtered = [sourceHistory[0]] // 最新记录
-      for (let i = 1; i < sourceHistory.length; i++) {
-        if (sourceHistory[i].aiLevel !== sourceHistory[i - 1].aiLevel) {
-          filtered.push(sourceHistory[i]) // 等级变化节点
-        }
-      }
-
-      levelHistory.value = filtered
+      await loadCallRecords()
+      callEditorSaving.value = false
+      closeCallEditor()
+      uni.showToast({ title: '更新成功', icon: 'success' })
+    } else {
+      uni.showToast({ title: (updateRes && updateRes.msg) || '更新失败', icon: 'none' })
     }
-  } catch (error) {}
-}
-
-const getLevelFactors = () => {
-  if (!aiAnalysis.value || !aiAnalysis.value.levelFactors) return []
-  try { return JSON.parse(aiAnalysis.value.levelFactors) } catch { return [] }
-}
-
-const calcDuration = (item, index) => {
-  const start = new Date(item.analyzedAt)
-  const list = levelHistory.value
-  const end = index < list.length - 1 ? new Date(list[index + 1].analyzedAt) : new Date()
-  const days = Math.max(1, Math.round((end - start) / (1000 * 60 * 60 * 24)))
-  return days + '天'
-}
-
-const formatPeriod = (item, index) => {
-  const start = new Date(item.analyzedAt)
-  const list = levelHistory.value
-  const end = index < list.length - 1 ? new Date(list[index + 1].analyzedAt) : null
-  const fmt = (d) => d.getFullYear() + '.' + String(d.getMonth() + 1).padStart(2, '0')
-  return fmt(start) + ' - ' + (end ? fmt(end) : '至今')
-}
-
-const getCurrentLevelDuration = () => {
-  if (!levelHistory.value || levelHistory.value.length === 0) {
-    return aiAnalysis.value?.levelReason || '综合评估'
+  } finally {
+    callEditorSaving.value = false
   }
-  const latest = levelHistory.value[0]
-  const days = latest.daysInLevel || 0
-  return `当前${latest.aiLevel}级已持续${days}天`
 }
-
-const loadFollowAi = async () => {
-  if (!customerId.value) return
-  followAiLoading.value = true
+function showConfirmDialog(options = {}) {
+  confirmDialog.visible = true
+  confirmDialog.title = options.title || '操作确认'
+  confirmDialog.message = options.message || '确定继续当前操作吗？'
+  confirmDialog.confirmText = options.confirmText || '确定'
+  confirmDialog.danger = options.danger === true
+  confirmDialog.loading = false
+  confirmDialog.onConfirm = typeof options.onConfirm === 'function' ? options.onConfirm : null
+}
+function closeConfirmDialog(force = false) {
+  if (confirmDialog.loading && !force) return
+  confirmDialog.visible = false
+  confirmDialog.title = ''
+  confirmDialog.message = ''
+  confirmDialog.confirmText = '确定'
+  confirmDialog.loading = false
+  confirmDialog.danger = false
+  confirmDialog.onConfirm = null
+}
+async function handleConfirmDialog() {
+  if (confirmDialog.loading || typeof confirmDialog.onConfirm !== 'function') return
+  confirmDialog.loading = true
   try {
-    const res = await getFollowAiList(customerId.value)
-    if (res.code === 200 && res.data) {
-      const map = {}
-      res.data.forEach(item => { map[item.followId] = item })
-      followAiMap.value = map
+    const shouldClose = await confirmDialog.onConfirm()
+    if (shouldClose !== false) {
+      closeConfirmDialog(true)
+      return
     }
-  } catch (error) {}
-  finally {
-    followAiLoading.value = false
+  } finally {
+    if (confirmDialog.visible) confirmDialog.loading = false
   }
 }
-
-const getFollowAnalysis = (followId) => {
-  const raw = followAiMap.value[followId]
-  if (!raw) return null
-
-  // 解析 JSON 字符串字段
-  const parsed = { ...raw }
-  if (typeof raw.key_info === 'string') {
-    try { parsed.key_info = JSON.parse(raw.key_info) } catch (e) { parsed.key_info = [] }
-  }
-  if (typeof raw.next_action === 'string') {
-    try { parsed.next_action = JSON.parse(raw.next_action) } catch (e) { parsed.next_action = null }
-  }
-  return parsed
-}
-
-const getScoreLabel = (score) => {
-  if (score >= 80) return '高'
-  if (score >= 60) return '中高'
-  if (score >= 40) return '中'
-  return '低'
-}
-
-const getEmotionEmoji = (emotion) => {
-  if (emotion === '积极') return '😊'
-  if (emotion === '消极') return '😟'
-  return '😐'
-}
-
-const getPriorityText = (priority) => {
-  if (priority === 'high') return '高'
-  if (priority === 'medium') return '中'
-  return '低'
-}
-
-const getRiskClass = (level) => {
-  if (level === 'high') return 'danger'
-  if (level === 'medium') return 'warning'
-  return 'safe'
-}
-
-const getRiskText = (level) => {
-  if (level === 'high') return '高'
-  if (level === 'medium') return '中'
-  return '低'
-}
-
-const getLevelClass = (level) => {
-  return (level || 'c').toLowerCase()
-}
-
-const getAvatarText = (name) => {
-  if (!name) return '客'
-  return name.charAt(0)
-}
-
-const formatDate = (dateStr) => {
-  if (!dateStr) return '-'
-  return dateStr.substring(0, 10)
-}
-
-const getFollowTypeText = (type) => {
-  const map = { 1: '电话沟通', 2: '微信联络', 3: '邮件往来', 4: '现场拜访', 'CALL': '电话沟通', 'VISIT': '现场拜访', 'EMAIL': '邮件联系', 'MEETING': '业务会议' }
-  return map[type] || type || '其他跟进'
-}
-
-const callPhone = () => {
-  if (customer.value.contactPhone) {
-    uni.makePhoneCall({
-      phoneNumber: customer.value.contactPhone,
-      success: async () => {
-        try {
-          const res = await addCall({
-            customerId: customerId.value,
-            callType: 1,
-            callTime: new Date().toISOString().slice(0, 19).replace('T', ' '),
-            callDuration: 0,
-            callContent: ''
-          })
-          if (res.code === 200) {
-            loadCallRecords()
-            activeTab.value = 'calls'
-          }
-        } catch (error) {}
+function editCallRecord(item) { openCallEditor(item) }
+function deleteCallRecord(id) {
+  showConfirmDialog({
+    title: '删除通话记录',
+    message: '删除后无法恢复，这条通话记录及其分析结果都会一起失效。',
+    confirmText: '确认删除',
+    danger: true,
+    onConfirm: async () => {
+      const res = await delCallRecord(id).catch(() => null)
+      if (res?.code === 200) {
+        uni.showToast({ title: '删除成功', icon: 'success' })
+        await loadCallRecords()
+        return true
       }
-    })
-  } else {
-    uni.showToast({ title: '暂无联系电话', icon: 'none' })
-  }
-}
-
-const goAddFollow = () => { uni.navigateTo({ url: '/pages/customer/follow-add?customerId=' + customerId.value }) }
-const goEditFollow = (item) => { uni.navigateTo({ url: '/pages/customer/follow-add?customerId=' + customerId.value + '&id=' + item.id }) }
-const handleDelFollow = (item) => {
-  uni.showModal({
-    title: '删除跟进记录', content: '确定要删除这条跟进记录吗？不可恢复。', confirmColor: '#DC2626',
-    success: async (res) => {
-      if (res.confirm) {
-        try {
-          const result = await delFollow(item.id)
-          if (result.code === 200) {
-            uni.showToast({ title: '删除成功', icon: 'success' })
-            loadFollows()
-          } else { uni.showToast({ title: result.msg || '删除失败', icon: 'none' }) }
-        } catch (e) { uni.showToast({ title: '删除失败', icon: 'none' }) }
-      }
-    }
-  })
-}
-const goEdit = () => { uni.navigateTo({ url: '/pages/customer/customer-add?id=' + customerId.value }) }
-
-const handleTransfer = () => {
-  uni.showModal({
-    title: '转移客户', content: '确定要转移该客户给其他负责人吗？',
-    success: async (res) => {
-      if (res.confirm) {
-        await transferCustomer(customerId.value, '', '')
-        uni.showToast({ title: '转移成功', icon: 'success' }); setTimeout(() => { uni.navigateBack() }, 1000)
-      }
+      uni.showToast({ title: (res && res.msg) || '删除失败', icon: 'none' })
+      return false
     }
   })
 }
 
-const handleRelease = () => {
-  uni.showModal({
-    title: '释放客户', content: '确定要将该客户释放到公海吗？',
-    success: async (res) => {
-      if (res.confirm) {
-        await releaseCustomer(customerId.value)
-        uni.showToast({ title: '释放成功', icon: 'success' }); setTimeout(() => { uni.navigateBack() }, 1000)
+function openChainEditor() { chainEditorNodes.value = buildChainNodes(); chainEditorOpen.value = true }
+function closeChainEditor() { chainEditorOpen.value = false }
+async function saveChainEdit() { if (!customerId.value || chainSaving.value) return; chainSaving.value = true; const res = await saveCustomerIndustryChain(buildChainPayloadFromNodes(chainEditorNodes.value)).catch(() => null); chainSaving.value = false; if (res?.code === 200) { uni.showToast({ title: '保存成功', icon: 'success' }); chainEditorOpen.value = false; await loadIndustryChain() } else { uni.showToast({ title: (res && res.msg) || '保存失败', icon: 'none' }) } }
+function confirmDeleteChain() {
+  showConfirmDialog({
+    title: '删除产业链位置',
+    message: '删除后会清空手动维护内容；如果 AI 已分析过产业链位置，页面将回退展示 AI 结果。',
+    confirmText: '确认删除',
+    danger: true,
+    onConfirm: async () => {
+      const res = await saveCustomerIndustryChain(buildEmptyChainPayload()).catch(() => null)
+      if (res?.code === 200) {
+        uni.showToast({ title: '删除成功', icon: 'success' })
+        await loadIndustryChain()
+        return true
       }
+      uni.showToast({ title: (res && res.msg) || '删除失败', icon: 'none' })
+      return false
     }
   })
 }
-
-const handleDelete = () => {
-  uni.showModal({
-    title: '删除警告', content: '确定要删除此客户及所有记录吗？不可恢复。', confirmColor: '#DC2626',
-    success: async (res) => {
-      if (res.confirm) {
-        await delCustomer(customerId.value)
-        uni.showToast({ title: '删除成功' }); setTimeout(() => { uni.navigateBack() }, 1000)
+function normalizeAnalysisPayload(raw) { return { ...raw, score: Number(raw.score ?? raw.intentScore ?? raw.intenScore ?? 0), key_info: parseJsonArray(raw.key_info ?? raw.keyInfo), next_action: parseJsonObject(raw.next_action ?? raw.nextAction), stage: raw.stage || raw.currentStage || '', emotion: raw.emotion || raw.sentiment || '', suggestion: raw.suggestion || raw.advice || '' } }
+function getFollowAnalysis(id) { const raw = followAiMap.value[id] ?? followAiMap.value[String(id)]; return raw ? normalizeAnalysisPayload(raw) : null }
+function getCallAnalysis(item) { const raw = callAiMap.value[item.id]; return raw ? normalizeAnalysisPayload(raw) : null }
+function parseJsonArray(value) { if (Array.isArray(value)) return value; if (typeof value === 'string' && value.trim()) { try { const parsed = JSON.parse(value); return Array.isArray(parsed) ? parsed : [] } catch (error) { return [] } } return [] }
+function parseJsonObject(value) { if (value && typeof value === 'object' && !Array.isArray(value)) return value; if (typeof value === 'string' && value.trim()) { try { const parsed = JSON.parse(value); return parsed && typeof parsed === 'object' ? parsed : null } catch (error) { return null } } return null }
+function buildLevelHistoryDisplay() { const list = (levelHistory.value || []).filter((item) => item && item.analyzedAt); if (!list.length) return []; const sorted = list.slice().sort((a, b) => new Date(a.analyzedAt) - new Date(b.analyzedAt)); const segments = []; sorted.forEach((item) => { const date = toDateOnly(item.analyzedAt); const last = segments[segments.length - 1]; if (!last || last.aiLevel !== item.aiLevel) { segments.push({ aiLevel: item.aiLevel, aiScore: Number(item.aiScore || 0), startDate: date, endDate: date }); return } last.endDate = date; last.aiScore = Number(item.aiScore || last.aiScore || 0) }); return segments.map((item, idx) => ({ ...item, daysInLevel: calcDays(item.startDate, item.endDate), periodText: item.startDate === item.endDate ? item.startDate : `${item.startDate} ~ ${item.endDate}`, key: `${item.aiLevel}-${item.startDate}-${idx}` })).reverse() }
+function getAiTags() { return parseJsonArray(aiAnalysis.value?.tags) }
+function getLevelFactors() { return parseJsonArray(aiAnalysis.value?.levelFactors) }
+function getCurrentLevelDuration() { if (aiAnalysis.value?.aiLevel && aiAnalysis.value?.currentLevelDays !== undefined && aiAnalysis.value?.currentLevelDays !== null) return `当前 ${aiAnalysis.value.aiLevel} 级已持续 ${aiAnalysis.value.currentLevelDays} 天`; const latest = levelHistoryDisplay.value[0]; return latest ? `当前 ${latest.aiLevel} 级已持续 ${latest.daysInLevel} 天` : (aiAnalysis.value?.levelReason || '综合评估结果') }
+function getPriorityText(priority) { if (priority === 'high') return '高'; if (priority === 'medium') return '中'; if (priority === 'low') return '低'; return '普通' }
+function getLevelClass(level) { const value = String(level || '').trim().toLowerCase(); if (!value) return 'd'; if (value.startsWith('a')) return 'a'; if (value.startsWith('b')) return 'b'; if (value.startsWith('c')) return 'c'; return 'd' }
+function formatDate(value) { const text = toDateOnly(value); return text || '-' }
+function getStatusText(status) { const map = { uploaded: '已上传', processing: '识别中', transcribing: '转写中', completed: '已完成', failed: '处理失败' }; return map[status] || String(status || '处理中') }
+function getCallDurationText(item) { const duration = Number(item?.duration ?? item?.callDuration ?? 0); return duration > 0 ? `${duration}秒` : '' }
+function callSummaryText(item) { return item?.summary || item?.transcriptText || item?.callContent || '' }
+function getScoreLabel(score) { if (score >= 90) return '高'; if (score >= 70) return '中高'; if (score >= 50) return '中'; return '低' }
+function getRiskClass(level) { if (level === 'high') return 'danger'; if (level === 'medium') return 'warning'; return 'safe' }
+function getRiskText(level) { if (level === 'high') return '高'; if (level === 'medium') return '中'; return '低' }
+function getFollowTypeText(type) { const map = { 0: '电话沟通', 1: '微信联络', 2: '现场拜访', CALL: '电话沟通', WECHAT: '微信联络', VISIT: '现场拜访', EMAIL: '邮件往来', MEETING: '业务会议' }; if (type === null || type === undefined || type === '') return '其他跟进'; const key = typeof type === 'string' && /^\d+$/.test(type) ? Number(type) : type; return map[key] || String(type) }
+function getAvatarText(name) { return String(name || '客').trim().charAt(0) || '客' }
+function formatDateTime(value) { const text = String(value || '').replace('T', ' '); return text ? (text.length >= 19 ? text.slice(0, 19) : text) : '-' }
+function formatNextFollowDate(value) { const text = String(value || ''); return text ? (text.length >= 10 ? text.slice(0, 10) : text) : '-' }
+function followRecordBody(item) { const situation = String(item.customerSituation || '').trim(); const content = String(item.followContent || '').trim(); if (situation && content) return situation === content ? situation : `${situation}\n\n${content}`; return situation || content || '未填写跟进内容' }
+function getCurrentName() { return String(customer.value?.customerName || '').trim() }
+function normalizeChainText(value) { return String(value || '').replace(/&amp;gt;/gi, '>').replace(/&gt;/gi, '>').replace(/&amp;#62;/gi, '>').replace(/\s+/g, ' ').trim() }
+function parseChainItems(text) { const value = normalizeChainText(text); return value ? value.split(/->|>/).map((item) => item.trim()).filter(Boolean) : [] }
+function normalizeChainTexts(list) { const texts = (list || []).map((item) => String(item).trim()).filter(Boolean); const current = getCurrentName(); if (current && !texts.includes(current)) texts.splice(texts.length >= 1 ? 1 : 0, 0, current); return texts }
+function getFallbackChainList() {
+  const current = getCurrentName()
+  const list = [
+    industryChain.value?.upstreamNode || '上游供应商',
+    current,
+    industryChain.value?.downstreamNode || '下游客户 / 整车厂'
+  ]
+  return list.filter(Boolean)
+}
+function buildChainNodes() {
+  const source = parseChainItems(industryChain.value?.chainText || '').length ? parseChainItems(industryChain.value?.chainText || '') : getFallbackChainList()
+  const texts = normalizeChainTexts(source)
+  const current = getCurrentName()
+  let marked = false
+  return texts.map((text, index) => {
+    const isCurrent = Boolean(current) && !marked && text === current
+    if (isCurrent) marked = true
+    let position = 'sub'
+    if (isCurrent) position = 'current'
+    else if (index === 0) position = 'upstream'
+    else if (index === texts.length - 1) position = 'downstream'
+    return { key: ++chainNodeSeq, text, isCurrent, position }
+  })
+}
+function getChainNodeLabel(node, index, total) {
+  if (node?.isCurrent || node?.position === 'current') return '当前客户'
+  if (node?.position === 'upstream') return '上游环节'
+  if (node?.position === 'downstream') return '下游环节'
+  if (index === 0) return '链路起点'
+  if (index === total - 1) return '链路终点'
+  return '关联节点'
+}
+function getDisplayChainItems() { return buildChainNodes().map((item, idx) => ({ ...item, key: `${idx}-${item.text}-${item.position}` })) }
+function buildChainPayloadFromNodes(nodes) { const texts = normalizeChainTexts(nodes.map((node) => node.isCurrent ? getCurrentName() : node.text).filter(Boolean)); const current = getCurrentName(); const index = texts.indexOf(current); return { customerId: customerId.value, chainText: texts.join(' -> '), upstreamNode: index > 0 ? texts[index - 1] : '', downstreamNode: index >= 0 && index < texts.length - 1 ? texts[index + 1] : '' } }
+function buildEmptyChainPayload() { return { customerId: customerId.value, chainText: '', upstreamNode: '', downstreamNode: '' } }
+function insertNodeAt(index, position) { chainEditorNodes.value.splice(position === 'before' ? index : index + 1, 0, { key: ++chainNodeSeq, text: '', isCurrent: false }) }
+function insertNodeBeforeCurrent() { const idx = chainEditorNodes.value.findIndex((item) => item.isCurrent); chainEditorNodes.value.splice(idx < 0 ? 0 : idx, 0, { key: ++chainNodeSeq, text: '', isCurrent: false }) }
+function insertNodeAfterCurrent() { const idx = chainEditorNodes.value.findIndex((item) => item.isCurrent); chainEditorNodes.value.splice(idx < 0 ? chainEditorNodes.value.length : idx + 1, 0, { key: ++chainNodeSeq, text: '', isCurrent: false }) }
+function appendNode() { chainEditorNodes.value.push({ key: ++chainNodeSeq, text: '', isCurrent: false }) }
+function removeNode(index) { if (!chainEditorNodes.value[index]?.isCurrent) chainEditorNodes.value.splice(index, 1) }
+function canMoveNode(index, direction) { const next = index + direction; return next >= 0 && next < chainEditorNodes.value.length && !chainEditorNodes.value[index]?.isCurrent && !chainEditorNodes.value[next]?.isCurrent }
+function moveNode(index, direction) { if (!canMoveNode(index, direction)) return; const next = index + direction; const [item] = chainEditorNodes.value.splice(index, 1); chainEditorNodes.value.splice(next, 0, item) }
+function toDateOnly(value) { const text = String(value || ''); return text ? text.slice(0, 10) : '' }
+function calcDays(startDate, endDate) { if (!startDate || !endDate) return 0; return Math.max(1, Math.floor((new Date(endDate.replace(/-/g, '/')) - new Date(startDate.replace(/-/g, '/'))) / 86400000) + 1) }
+function callPhone() { if (!customer.value.contactPhone) return uni.showToast({ title: '暂无联系电话', icon: 'none' }); uni.makePhoneCall({ phoneNumber: customer.value.contactPhone, success: async () => { const res = await addCall({ customerId: customerId.value, callType: 1, callTime: new Date().toISOString().slice(0, 19).replace('T', ' '), callDuration: 0, callContent: '' }).catch(() => null); if (res?.code === 200) { activeTab.value = 'calls'; await loadCallRecords() } } }) }
+function goAddFollow() { if (!permFollowAdd) return uni.showToast({ title: '你没有新增跟进权限', icon: 'none' }); uni.navigateTo({ url: '/pages/customer/follow-add?customerId=' + customerId.value }) }
+function goEditFollow(item) { if (permFollowEdit) uni.navigateTo({ url: '/pages/customer/follow-add?customerId=' + customerId.value + '&id=' + item.id }) }
+async function handleDelFollow(item) { if (!permFollowRemove) return uni.showToast({ title: '你没有删除跟进权限', icon: 'none' }); const res = await delFollow(item.id).catch(() => null); if (res?.code === 200) { uni.showToast({ title: '删除成功', icon: 'success' }); await Promise.all([loadFollows(), loadFollowAi()]) } else { uni.showToast({ title: (res && res.msg) || '删除失败', icon: 'none' }) } }
+function goEdit() { if (!permEdit) return uni.showToast({ title: '你没有编辑客户权限', icon: 'none' }); uni.navigateTo({ url: '/pages/customer/customer-add?id=' + customerId.value }) }
+function goTransfer() { if (permEdit) uni.navigateTo({ url: '/pages/customer/transfer?id=' + customerId.value }) }
+function goAdminAssign() { if (permAdminAssign) uni.navigateTo({ url: '/pages/customer/transfer?id=' + customerId.value + '&mode=admin' }) }
+async function handleRelease() { if (!permEdit) return uni.showToast({ title: '你没有释放客户权限', icon: 'none' }); const res = await releaseCustomer(customerId.value).catch(() => null); if (res?.code === 200) { uni.showToast({ title: '释放成功', icon: 'success' }); setTimeout(() => uni.navigateBack(), 1000) } else { uni.showToast({ title: (res && res.msg) || '释放失败', icon: 'none' }) } }
+function handleDelete() {
+  if (!permRemove) return uni.showToast({ title: '你没有删除客户权限', icon: 'none' })
+  const customerName = String(customer.value?.customerName || '当前客户').trim()
+  showConfirmDialog({
+    title: '删除客户',
+    message: `删除后将无法恢复，“${customerName}”的客户资料、跟进记录及关联分析数据都可能一并失效，请确认是否继续。`,
+    confirmText: '确认删除',
+    danger: true,
+    onConfirm: async () => {
+      const res = await delCustomer(customerId.value).catch(() => null)
+      if (res?.code === 200) {
+        uni.showToast({ title: '删除成功', icon: 'success' })
+        setTimeout(() => uni.navigateBack(), 1000)
+        return true
       }
+      uni.showToast({ title: (res && res.msg) || '删除失败', icon: 'none' })
+      return false
     }
   })
 }
@@ -1137,6 +1397,42 @@ const handleDelete = () => {
   }
 }
 
+.ai-score { display: flex; justify-content: space-between; align-items: center; gap: 24rpx; margin-bottom: 12rpx;
+  .score-label { color: var(--text-secondary); font-size: 24rpx; font-weight: 700; }
+  .score-val { color: var(--brand); font-size: 24rpx; font-weight: 900; text-align: right; }
+}
+
+.ai-progress { height: 16rpx; background: rgba(191,162,219,0.15); border-radius: 8rpx; overflow: hidden; margin-bottom: 24rpx; box-shadow: inset 0 2rpx 4rpx rgba(0,0,0,0.05);
+  .ai-bar { height: 100%; background: linear-gradient(90deg, var(--brand), var(--brand-light)); border-radius: 8rpx; }
+  .ai-bar.success { background: linear-gradient(90deg, #10B981, #34D399); }
+  .ai-bar.exception { background: linear-gradient(90deg, #EF4444, #F87171); }
+}
+
+.ai-tags { display: flex; flex-wrap: wrap; gap: 12rpx; margin-top: 20rpx;
+  .ai-tag { padding: 6rpx 20rpx; background: rgba(255,255,255,0.5); border: 1px solid rgba(191,162,219,0.4); border-radius: 16rpx; font-size: 24rpx; color: var(--text-title); font-weight: 700; box-shadow: 0 2rpx 8rpx rgba(191,162,219,0.1); }
+  .ai-tag.active { background: linear-gradient(135deg, rgba(191,162,219,0.22), rgba(191,162,219,0.1)); color: var(--brand); border-color: rgba(191,162,219,0.55); }
+}
+
+.analysis-progress-card { background: rgba(255,255,255,0.72); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); border: 1px solid rgba(191,162,219,0.24); border-radius: 28rpx; padding: 28rpx 30rpx; box-shadow: var(--shadow-sm); position: relative; z-index: 2; margin-bottom: 24rpx; }
+.analysis-progress-card.first-load { margin-bottom: 24rpx; }
+.analysis-progress-card.inline { margin-bottom: 24rpx; }
+.analysis-progress-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 20rpx; margin-bottom: 20rpx; }
+.analysis-progress-copy { display: flex; flex-direction: column; gap: 10rpx; flex: 1; }
+.progress-badge { display: inline-flex; width: fit-content; padding: 8rpx 18rpx; border-radius: 999rpx; background: linear-gradient(135deg, var(--brand), var(--brand-light)); color: #fff; font-size: 22rpx; font-weight: 700; }
+.progress-hint { font-size: 24rpx; color: var(--text-secondary); line-height: 1.5; }
+.progress-number { font-size: 34rpx; font-weight: 800; color: var(--text-title); line-height: 1; }
+.progress-bar-track { height: 16rpx; border-radius: 999rpx; background: rgba(191,162,219,0.18); overflow: hidden; }
+.progress-bar-fill { height: 100%; border-radius: 999rpx; background: linear-gradient(90deg, var(--brand), var(--brand-light)); transition: width 0.4s ease; }
+.progress-bar-fill.success { background: linear-gradient(90deg, #10B981, #34D399); }
+.progress-bar-fill.exception { background: linear-gradient(90deg, #EF4444, #F87171); }
+.analysis-stage-track { display: flex; align-items: center; gap: 10rpx; margin-top: 18rpx; flex-wrap: wrap; }
+.analysis-stage-item { display: inline-flex; align-items: center; gap: 8rpx; font-size: 22rpx; color: var(--text-muted); }
+.analysis-stage-item.active { color: var(--text-title); font-weight: 700; }
+.analysis-stage-dot { width: 14rpx; height: 14rpx; border-radius: 50%; background: rgba(191,162,219,0.45); transition: all 0.3s ease; }
+.analysis-stage-item.active .analysis-stage-dot { background: var(--brand); box-shadow: 0 0 0 8rpx rgba(191,162,219,0.16); }
+.analysis-stage-line { flex: 1; min-width: 32rpx; height: 4rpx; border-radius: 999rpx; background: rgba(191,162,219,0.2); }
+.analysis-stage-line.active { background: linear-gradient(90deg, var(--brand), var(--brand-light)); }
+
 /* AI 加载状态 */
 .ai-loading { text-align: center; padding: 120rpx 0;
   .loading-spinner { width: 60rpx; height: 60rpx; margin: 0 auto 24rpx; border: 4rpx solid var(--border); border-top-color: var(--brand); border-radius: 50%; animation: spin 0.8s linear infinite; }
@@ -1183,7 +1479,8 @@ const handleDelete = () => {
 
 /* ===== 等级变化轨迹 ===== */
 .level-timeline-box { padding: 8rpx 0; }
-.level-tl-item { display: flex; align-items: center; gap: 16rpx; margin-bottom: 20rpx;
+.level-tl-item { display: flex; flex-direction: column; gap: 8rpx; margin-bottom: 24rpx; }
+.level-tl-row { display: flex; align-items: center; gap: 16rpx;
   .level-tl-badge { width: 80rpx; height: 52rpx; border-radius: 12rpx; display: flex; align-items: center; justify-content: center; font-size: 26rpx; font-weight: 700; flex-shrink: 0;
     &.a { background: #FEE2E2; color: #DC2626; }
     &.b { background: #FEF3C7; color: #D97706; }
@@ -1196,7 +1493,7 @@ const handleDelete = () => {
   .level-tl-score { font-size: 22rpx; font-weight: 600; color: var(--text-title); flex-shrink: 0; width: 72rpx; text-align: right; }
   .level-tl-dur { font-size: 22rpx; color: var(--text-muted); flex-shrink: 0; width: 80rpx; text-align: right; font-family: monospace; }
 }
-.level-tl-period { font-size: 22rpx; color: var(--text-muted); margin-left: 96rpx; margin-bottom: 16rpx; }
+.level-tl-period { font-size: 22rpx; color: var(--text-muted); margin-left: 96rpx; }
 
 /* ===== 变化原因因子 ===== */
 .factor-list { display: flex; flex-direction: column; gap: 20rpx; }
@@ -1269,15 +1566,39 @@ const handleDelete = () => {
 }
 
 /* 产业链文字描述 */
-.chain-text { font-size: 26rpx; color: var(--text-body); line-height: 1.6; padding: 16rpx 24rpx; background: var(--bg-input); border-radius: 16rpx; margin-bottom: 24rpx; }
-
-/* 产业链结构 */
-.chain-box { display: flex; flex-direction: column; align-items: center; padding: 20rpx 0;
-  .chain-node { width: 100%; padding: 24rpx; border-radius: 20rpx; text-align: center; font-size: 28rpx; font-weight: 600; background: var(--bg-input); border: 2rpx solid var(--border); color: var(--text-secondary); }
-  .chain-node.current { background: #F5F3FF; border: 2rpx solid var(--purple); color: var(--indigo); padding: 32rpx; box-shadow: 0 8rpx 20rpx rgba(139,92,246,0.1); .c-name { font-size: 32rpx; margin-bottom: 8rpx; } .c-desc { font-size: 24rpx; font-weight: 400; opacity: 0.8; } }
-  .chain-node.sub { margin: 0 40rpx; width: unset; padding: 16rpx 40rpx; border-radius: 40rpx; font-size: 26rpx; }
-  .chain-arrow { font-size: 32rpx; color: var(--text-disabled); margin: 16rpx 0; }
-}
+.chain-card-block { position: relative; overflow: hidden; }
+.chain-card-block::before { content: ''; position: absolute; inset: 0; background: radial-gradient(circle at top right, rgba(191,162,219,0.12), transparent 32%), radial-gradient(circle at bottom left, rgba(96,165,250,0.08), transparent 28%); pointer-events: none; }
+.chain-card-block .block-title { margin-bottom: 16rpx; }
+.chain-panel-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 20rpx; margin-bottom: 20rpx; position: relative; z-index: 1; }
+.chain-panel-copy { flex: 1; min-width: 0; }
+.chain-panel-meta { display: flex; align-items: center; gap: 12rpx; flex-wrap: wrap; margin-top: -10rpx; }
+.chain-source-badge, .chain-summary { display: inline-flex; align-items: center; padding: 8rpx 16rpx; border-radius: 999rpx; font-size: 22rpx; font-weight: 700; }
+.chain-source-badge.manual { background: rgba(139,92,246,0.14); color: #7C3AED; }
+.chain-source-badge.ai { background: rgba(59,130,246,0.12); color: #2563EB; }
+.chain-source-badge.empty { background: rgba(148,163,184,0.12); color: #64748B; }
+.chain-summary { background: rgba(255,255,255,0.78); color: var(--text-secondary); border: 1px solid rgba(191,162,219,0.16); }
+.chain-actions { display: flex; gap: 12rpx; flex-wrap: wrap; justify-content: flex-end; }
+.chain-actions { flex-shrink: 0; }
+.chain-action-btn { min-width: 132rpx; height: 68rpx; padding: 0 26rpx; border-radius: 999rpx; border: none; font-size: 24rpx; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; box-shadow: 0 10rpx 24rpx rgba(15,23,42,0.08); }
+.chain-action-btn::after { display: none; }
+.chain-action-btn.edit { color: #fff; background: linear-gradient(135deg, #8B5CF6, #A78BFA); }
+.chain-action-btn.delete { color: #DC2626; background: rgba(255,255,255,0.88); border: 1px solid rgba(220,38,38,0.16); }
+.chain-action-btn:active { transform: scale(0.98); }
+.chain-panel-tip { position: relative; z-index: 1; margin-bottom: 24rpx; padding: 18rpx 22rpx; border-radius: 22rpx; background: linear-gradient(135deg, rgba(255,255,255,0.92), rgba(250,245,255,0.96)); border: 1px solid rgba(191,162,219,0.16); font-size: 24rpx; color: var(--text-secondary); line-height: 1.7; }
+.chain-box { display: flex; flex-direction: column; align-items: center; padding: 8rpx 0 20rpx; width: 100%; position: relative; z-index: 1; }
+.chain-step { display: flex; flex-direction: column; align-items: center; gap: 12rpx; width: 100%; }
+.chain-flow .chain-node { width: 100%; padding: 28rpx; border-radius: 30rpx; text-align: left; font-size: 28rpx; font-weight: 600; background: linear-gradient(135deg, rgba(255,255,255,0.96), rgba(248,250,252,0.98)); border: 2rpx solid rgba(226,232,240,0.92); color: var(--text-secondary); display: flex; flex-direction: column; gap: 14rpx; box-sizing: border-box; box-shadow: 0 14rpx 34rpx rgba(15,23,42,0.06); }
+.chain-flow .chain-node.current { background: linear-gradient(135deg, rgba(245,243,255,0.98), rgba(250,245,255,0.98)); border: 2rpx solid rgba(168,85,247,0.42); color: var(--indigo); padding: 34rpx; box-shadow: 0 16rpx 36rpx rgba(139,92,246,0.12); }
+.chain-flow .chain-node.current .c-name { font-size: 34rpx; margin-bottom: 4rpx; }
+.chain-flow .chain-node.current .c-desc { font-size: 24rpx; font-weight: 600; opacity: 0.82; }
+.chain-flow .chain-node.sub { background: linear-gradient(135deg, rgba(255,255,255,0.98), rgba(248,250,252,0.98)); }
+.chain-flow .chain-node.upstream { background: linear-gradient(135deg, rgba(232,244,255,0.98), rgba(243,249,255,0.98)); border-color: rgba(96,165,250,0.34); color: #2563EB; }
+.chain-flow .chain-node.downstream { background: linear-gradient(135deg, rgba(236,253,245,0.98), rgba(245,255,251,0.98)); border-color: rgba(16,185,129,0.30); color: #059669; }
+.chain-node-meta { display: flex; align-items: center; gap: 12rpx; }
+.chain-node-index { width: 44rpx; height: 44rpx; border-radius: 50%; background: rgba(226,232,240,0.95); display: flex; align-items: center; justify-content: center; font-size: 22rpx; color: #334155; flex-shrink: 0; font-weight: 800; }
+.chain-node-tag { font-size: 22rpx; color: var(--brand); background: rgba(191,162,219,0.18); padding: 6rpx 14rpx; border-radius: 999rpx; font-weight: 700; }
+.chain-node-text { font-size: 30rpx; font-weight: 700; color: var(--text-title); word-break: break-all; line-height: 1.45; }
+.chain-arrow { font-size: 40rpx; color: rgba(148,163,184,0.90); margin: 12rpx 0 18rpx; }
 
 /* 通话记录 */
 .upload-section { padding: 0 32rpx 32rpx; position: relative; z-index: 2; }
@@ -1296,6 +1617,9 @@ const handleDelete = () => {
 
 .call-timeline { display: flex; flex-direction: column; gap: 32rpx; }
 .call-record-item { margin-bottom: 32rpx; }
+.call-submeta { display: flex; align-items: center; gap: 16rpx; margin: -8rpx 0 24rpx; flex-wrap: wrap; }
+.call-status { font-size: 22rpx; padding: 6rpx 14rpx; border-radius: 999rpx; background: rgba(191,162,219,0.12); color: var(--brand); font-weight: 700; }
+.content-text--muted { color: var(--text-muted) !important; }
 
 .call-info-card { background: rgba(255,255,255,0.7); backdrop-filter: blur(24px); border-radius: 28px; padding: 32rpx; border: 1px solid rgba(255,255,255,0.8); box-shadow: var(--shadow-sm); margin-bottom: 24rpx; position: relative; z-index: 2; transition: all 0.3s;
   &:active { transform: scale(0.98); }
@@ -1313,6 +1637,14 @@ const handleDelete = () => {
   .call-content-box { margin-bottom: 24rpx;
     .content-label { display: block; font-size: 26rpx; font-weight: 800; color: var(--text-title); margin-bottom: 12rpx; }
     .content-text { display: block; font-size: 28rpx; color: var(--text-title); font-weight: 600; line-height: 1.7; padding: 24rpx; background: rgba(255,255,255,0.4); border-radius: 24rpx; border: 1px solid rgba(191,162,219,0.3); box-shadow: inset 0 2rpx 8rpx rgba(255,255,255,0.5); }
+    .processing-status { padding: 24rpx; background: rgba(255,255,255,0.4); border-radius: 24rpx; border: 1px solid rgba(191,162,219,0.3); }
+    .status-header { display: flex; align-items: center; gap: 12rpx; margin-bottom: 16rpx; }
+    .status-text { font-size: 28rpx; color: var(--brand); font-weight: 600; }
+    .progress-bar { height: 12rpx; background: rgba(191,162,219,0.2); border-radius: 6rpx; overflow: hidden; margin-bottom: 8rpx; }
+    .progress-fill { height: 100%; background: linear-gradient(90deg, var(--brand), var(--brand-light)); border-radius: 6rpx; transition: width 0.3s ease; }
+    .progress-text { font-size: 24rpx; color: var(--text-secondary); text-align: right; display: block; }
+    .error-message { display: block; margin-top: 12rpx; font-size: 24rpx; color: var(--error); }
+    .loading-spinner.small { width: 32rpx; height: 32rpx; border-width: 3rpx; }
   }
 
   .call-actions { display: flex; gap: 24rpx; padding-top: 16rpx; border-top: 1px dashed rgba(191,162,219,0.3);
@@ -1331,7 +1663,7 @@ const handleDelete = () => {
 
 /* ===== 暗色模式覆盖 ===== */
 .dark-mode {
-  .header-card, .card-block, .timeline-content, .call-info-card, .ai-mini-card, .analysis-header, .stale-banner, .level-timeline-box, .factor-list {
+  .header-card, .card-block, .timeline-content, .call-info-card, .ai-mini-card, .analysis-header, .analysis-progress-card, .stale-banner, .level-timeline-box, .factor-list {
     background: rgba(30,41,59,0.6);
     border-color: rgba(255,255,255,0.1);
     box-shadow: 0 12rpx 36rpx rgba(0,0,0,0.3);
@@ -1357,6 +1689,10 @@ const handleDelete = () => {
     border-color: rgba(255,255,255,0.1);
   }
 
+  .progress-bar-track, .analysis-stage-line, .progress-bar {
+    background: rgba(255,255,255,0.12);
+  }
+
   .chain-node {
     background: rgba(30,41,59,0.5);
     border-color: rgba(255,255,255,0.1);
@@ -1364,6 +1700,26 @@ const handleDelete = () => {
       background: rgba(139,92,246,0.2);
       border-color: var(--purple);
     }
+    &.upstream {
+      background: rgba(37,99,235,0.16);
+      border-color: rgba(96,165,250,0.28);
+      color: #93C5FD;
+    }
+    &.downstream {
+      background: rgba(5,150,105,0.16);
+      border-color: rgba(52,211,153,0.28);
+      color: #86EFAC;
+    }
+  }
+
+  .chain-node-index {
+    background: rgba(148,163,184,0.24);
+    color: #E2E8F0;
+  }
+
+  .chain-node-tag {
+    background: rgba(139,92,246,0.18);
+    color: #DDD6FE;
   }
 
   .call-type-badge, .risk-badge {
@@ -1371,4 +1727,58 @@ const handleDelete = () => {
     border-color: rgba(255,255,255,0.1);
   }
 }
+.mask { position: fixed; inset: 0; background: rgba(15,23,42,.48); display: flex; justify-content: center; z-index: 80; padding: 32rpx; box-sizing: border-box; }
+.sheet { width: 100%; background: linear-gradient(180deg, #ffffff 0%, #fbf8ff 100%); border-radius: 28rpx; padding: 28rpx; box-sizing: border-box; border: 1px solid rgba(191,162,219,0.2); box-shadow: 0 20rpx 60rpx rgba(15,23,42,0.18); }
+.chain-editor-mask, .dialog-mask { align-items: center; }
+.chain-editor-sheet { height: 78vh; max-height: 80vh; display: flex; flex-direction: column; gap: 16rpx; overflow: hidden; }
+.dialog-sheet { max-width: 680rpx; display: flex; flex-direction: column; gap: 20rpx; }
+.confirm-sheet { max-width: 620rpx; }
+.row-between, .action-row { display: flex; align-items: center; justify-content: space-between; }
+.small-gap { gap: 12rpx; }
+.wrap { flex-wrap: wrap; }
+.section-title { font-size: 32rpx; font-weight: 800; color: var(--text-title); line-height: 1.4; }
+.editor-subtitle, .dialog-subtitle { margin-top: 8rpx; font-size: 22rpx; color: var(--text-muted); line-height: 1.6; }
+.section-head, .dialog-head { gap: 20rpx; }
+.link { font-size: 24rpx; color: var(--brand); background: rgba(191,162,219,0.12); border: 1px solid rgba(191,162,219,0.24); padding: 10rpx 20rpx; border-radius: 999rpx; font-weight: 700; flex-shrink: 0; }
+.editor-toolbar { margin-top: 4rpx; }
+.muted { color: var(--text-muted); }
+.editor-tip { margin: 0; padding: 18rpx 20rpx; border-radius: 20rpx; background: rgba(248,250,252,0.95); border: 1px solid rgba(191,162,219,0.16); font-size: 24rpx; line-height: 1.7; }
+.editor-list { flex: 1; display: flex; flex-direction: column; gap: 16rpx; margin: 0; overflow: auto; padding-right: 4rpx; }
+.editor-item { display: flex; gap: 16rpx; padding: 20rpx; border-radius: 24rpx; background: rgba(255,255,255,0.72); border: 1px solid rgba(191,162,219,0.16); }
+.editor-index { width: 48rpx; height: 48rpx; border-radius: 24rpx; background: linear-gradient(135deg, rgba(191,162,219,0.2), rgba(191,162,219,0.08)); color: var(--brand); display: flex; align-items: center; justify-content: center; font-size: 24rpx; font-weight: 800; flex-shrink: 0; }
+.editor-main { flex: 1; }
+.editor-input, .editor-fixed { width: 100%; min-height: 84rpx; padding: 20rpx 22rpx; border-radius: 18rpx; background: #f8fafc; border: 1px solid rgba(191,162,219,0.18); font-size: 26rpx; color: var(--text-title); display: flex; align-items: center; margin-bottom: 14rpx; box-sizing: border-box; }
+.editor-fixed.current { background: linear-gradient(135deg, rgba(191,162,219,0.18), rgba(191,162,219,0.08)); color: var(--brand); font-weight: 700; }
+.editor-footer, .dialog-actions { display: flex; justify-content: flex-end; gap: 16rpx; }
+.editor-btn { min-width: 128rpx; border: none; background: rgba(255,255,255,0.9); color: var(--text-title); padding: 0 24rpx; height: 68rpx; border-radius: 18rpx; font-size: 24rpx; font-weight: 700; border: 1px solid rgba(191,162,219,0.18); box-shadow: 0 8rpx 20rpx rgba(191,162,219,0.12); &::after { display: none; } &.ghost { background: rgba(255,255,255,0.7); } &.primary { background: linear-gradient(135deg, var(--brand), var(--brand-light)); color: #fff; border-color: transparent; } &.danger { color: var(--error); border-color: rgba(220,38,38,0.18); } &.danger-fill { background: linear-gradient(135deg, #ef4444, #dc2626); color: #fff; border-color: transparent; } &:disabled { opacity: .45; box-shadow: none; } }
+.dialog-textarea { width: 100%; min-height: 240rpx; padding: 22rpx; border-radius: 22rpx; background: rgba(248,250,252,0.95); border: 1px solid rgba(191,162,219,0.18); font-size: 28rpx; color: var(--text-title); line-height: 1.7; box-sizing: border-box; }
+.dialog-meta { display: flex; align-items: center; justify-content: space-between; gap: 16rpx; font-size: 22rpx; color: var(--text-muted); }
+.dialog-message { padding: 22rpx 24rpx; border-radius: 22rpx; background: rgba(248,250,252,0.95); border: 1px solid rgba(191,162,219,0.16); font-size: 26rpx; color: var(--text-title); line-height: 1.7; }
+.chain-editor-sheet { position: relative; background: linear-gradient(180deg, #ffffff 0%, #fcf8ff 46%, #f8fbff 100%); border-color: rgba(191,162,219,0.24); box-shadow: 0 28rpx 72rpx rgba(88,28,135,0.12); }
+.chain-editor-sheet::before { content: ''; position: absolute; inset: 0; background: radial-gradient(circle at top right, rgba(191,162,219,0.16), transparent 28%), radial-gradient(circle at bottom left, rgba(96,165,250,0.10), transparent 24%); pointer-events: none; }
+.editor-head, .editor-hero, .editor-toolbar, .editor-tip, .editor-list, .editor-footer { position: relative; z-index: 1; }
+.editor-hero { padding: 24rpx 26rpx; border-radius: 26rpx; background: linear-gradient(135deg, rgba(255,255,255,0.96), rgba(248,245,255,0.92)); border: 1px solid rgba(191,162,219,0.18); box-shadow: inset 0 1rpx 0 rgba(255,255,255,0.75); }
+.editor-hero-badge { display: inline-flex; align-items: center; padding: 8rpx 16rpx; border-radius: 999rpx; background: rgba(139,92,246,0.12); color: #7C3AED; font-size: 22rpx; font-weight: 800; margin-bottom: 12rpx; }
+.editor-hero-title { font-size: 32rpx; font-weight: 800; color: var(--text-title); line-height: 1.4; }
+.editor-hero-desc { margin-top: 10rpx; font-size: 24rpx; color: var(--text-secondary); line-height: 1.7; }
+.editor-toolbar { margin-top: 0; padding: 8rpx 0 2rpx; }
+.editor-item { gap: 18rpx; padding: 22rpx; border-radius: 28rpx; background: rgba(255,255,255,0.82); border: 1px solid rgba(191,162,219,0.18); box-shadow: 0 12rpx 30rpx rgba(15,23,42,0.05); }
+.editor-item.current { background: linear-gradient(135deg, rgba(248,245,255,0.96), rgba(255,255,255,0.92)); border-color: rgba(168,85,247,0.24); box-shadow: 0 14rpx 34rpx rgba(139,92,246,0.10); }
+.editor-node-head { display: flex; align-items: center; justify-content: space-between; gap: 14rpx; margin-bottom: 12rpx; flex-wrap: wrap; }
+.editor-node-tag { display: inline-flex; align-items: center; padding: 8rpx 16rpx; border-radius: 999rpx; font-size: 22rpx; font-weight: 800; background: rgba(148,163,184,0.12); color: #64748B; }
+.editor-node-tag.upstream { background: rgba(59,130,246,0.12); color: #2563EB; }
+.editor-node-tag.downstream { background: rgba(16,185,129,0.12); color: #059669; }
+.editor-node-tag.current { background: rgba(139,92,246,0.14); color: #7C3AED; }
+.editor-node-note { font-size: 22rpx; color: var(--text-muted); }
+.editor-item-actions { justify-content: flex-start; }
+.editor-input, .editor-fixed { margin-bottom: 16rpx; border-radius: 20rpx; min-height: 88rpx; }
+.editor-btn { min-width: 132rpx; height: 70rpx; border-radius: 999rpx; font-weight: 800; }
+.editor-btn.ghost { background: rgba(255,255,255,0.78); }
+.editor-footer { padding-top: 8rpx; }
+.bottom-bar-spacer {
+  height: calc((var(--bottom-bar-rows, 1) * 78rpx) + ((var(--bottom-bar-rows, 1) - 1) * 12rpx) + 44rpx + constant(safe-area-inset-bottom));
+  height: calc((var(--bottom-bar-rows, 1) * 78rpx) + ((var(--bottom-bar-rows, 1) - 1) * 12rpx) + 44rpx + env(safe-area-inset-bottom));
+}
+.bottom-bar { position: fixed; left: 0; right: 0; bottom: 0; background: rgba(248,250,252,.92); backdrop-filter: blur(18px); padding: 16rpx 20rpx calc(16rpx + constant(safe-area-inset-bottom)); padding: 16rpx 20rpx calc(16rpx + env(safe-area-inset-bottom)); display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12rpx; z-index: 40; box-shadow: 0 -10rpx 30rpx rgba(15,23,42,.06); }
+.bottom-btn { width: 100%; border: none; height: 78rpx; border-radius: 18rpx; background: rgba(255,255,255,0.78); color: var(--text-title); font-size: 26rpx; font-weight: 700; &::after { display: none; } &.danger { color: #DC2626; } }
 </style>

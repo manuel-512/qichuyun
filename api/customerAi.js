@@ -1,4 +1,4 @@
-import request from '@/utils/request'
+﻿import request from '@/utils/request'
 
 /**
  * 获取客户AI智能分析（优先读缓存）
@@ -7,7 +7,8 @@ import request from '@/utils/request'
 export function getCustomerAiAnalysis(customerId) {
     return request({
         url: '/system/customer/ai/' + customerId,
-        method: 'get'
+        method: 'get',
+        timeout: 120000
     })
 }
 
@@ -19,7 +20,18 @@ export function reAnalyzeCustomer(customerId) {
     return request({
         url: '/system/customer/ai/' + customerId,
         method: 'post',
-        timeout: 60000  // LLM分析可能需要较长时间，设置60秒超时
+        timeout: 60000
+    })
+}
+
+/**
+ * 获取客户AI分析实时进度
+ * @param {number} customerId
+ */
+export function getCustomerAiProgress(customerId) {
+    return request({
+        url: '/system/customer/ai/progress/' + customerId,
+        method: 'get'
     })
 }
 
@@ -30,7 +42,8 @@ export function reAnalyzeCustomer(customerId) {
 export function getFollowAiList(customerId) {
     return request({
         url: '/system/customer/ai/follows/' + customerId,
-        method: 'get'
+        method: 'get',
+        timeout: 120000
     })
 }
 

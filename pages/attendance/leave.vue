@@ -1,8 +1,25 @@
 <template>
   <view class="container" :class="{'dark-mode': $isDark}">
+    <!-- 顶部装饰 -->
+    <view class="top-decor">
+      <view class="decor-blob blob-1"></view>
+      <view class="decor-blob blob-2"></view>
+    </view>
+
+    <!-- 页面标题 -->
+    <view class="page-header">
+      <view class="header-icon">
+        <uni-icons type="compose" :size="24" color="#ffffff"></uni-icons>
+      </view>
+      <view class="header-text">
+        <text class="header-title">请假申请</text>
+        <text class="header-sub">给忙碌的生活留一点空白</text>
+      </view>
+    </view>
+
     <!-- 请假类型选择 -->
-    <view class="form-card">
-      <view class="form-title">请假类型</view>
+    <view class="form-card type-card">
+      <view class="card-label">请假类型</view>
       <view class="type-grid">
         <view
           v-for="t in leaveTypes"
@@ -11,74 +28,156 @@
           :class="{ active: form.leaveType === t.value }"
           @click="selectLeaveType(t.value)"
         >
-          <text class="type-emoji">{{ t.emoji }}</text>
-          <text class="type-name">{{ t.label }}</text>
+          <view class="type-dot" :style="{ background: t.color }"></view>
+          <text class="type-name" :class="{ 'active-name': form.leaveType === t.value }">{{ t.label }}</text>
+          <view v-if="form.leaveType === t.value" class="type-check">
+            <uni-icons type="checkmarkempty" :size="16" color="#FFFFFF"></uni-icons>
+          </view>
         </view>
       </view>
       <!-- 年假余额提示 -->
       <view v-if="form.leaveType === 3 && annualLeaveQuota !== null" class="quota-tip">
-        <text class="quota-label">年假余额：</text>
-        <text class="quota-value">{{ annualLeaveQuota.remainingDays }}天</text>
-        <text class="quota-total">（共{{ annualLeaveQuota.totalDays }}天）</text>
+        <view class="quota-dot"></view>
+        <view class="quota-body">
+          <text class="quota-label">年假余额</text>
+          <text class="quota-value">{{ annualLeaveQuota.remainingDays }}</text>
+          <text class="quota-unit">天</text>
+          <text class="quota-total">（共{{ annualLeaveQuota.totalDays }}天）</text>
+        </view>
       </view>
     </view>
 
     <!-- 时间选择 -->
-    <view class="form-card">
-      <view class="form-title">请假时间</view>
-      <view class="time-row">
-        <text class="time-label">开始时间</text>
-        <picker mode="date" :value="form.startDate" @change="onStartDateChange">
-          <view class="time-value">{{ form.startDate || '请选择' }}</view>
-        </picker>
+    <view class="form-card time-card">
+      <view class="card-label">请假时间</view>
+      <view class="time-grid">
+        <view class="time-block" :class="{ selected: form.startDate }" @click="openPicker('start')">
+          <view class="time-block-header">
+            <text class="time-block-label">开始</text>
+            <view class="time-block-icon" :class="{ active: form.startDate }">
+              <uni-icons type="checkmarkempty" :size="14" :color="form.startDate ? '#FFFFFF' : '#A197A8'"></uni-icons>
+            </view>
+          </view>
+          <text class="time-block-value" :class="{ placeholder: !form.startDate }">
+            {{ form.startDate || '选择日期' }}
+          </text>
+        </view>
+        <view class="time-arrow">
+          <uni-icons type="arrowright" :size="20" color="#A197A8"></uni-icons>
+        </view>
+        <view class="time-block" :class="{ selected: form.endDate }" @click="openPicker('end')">
+          <view class="time-block-header">
+            <text class="time-block-label">结束</text>
+            <view class="time-block-icon" :class="{ active: form.endDate }">
+              <uni-icons type="checkmarkempty" :size="14" :color="form.endDate ? '#FFFFFF' : '#A197A8'"></uni-icons>
+            </view>
+          </view>
+          <text class="time-block-value" :class="{ placeholder: !form.endDate }">
+            {{ form.endDate || '选择日期' }}
+          </text>
+        </view>
       </view>
-      <view class="time-row">
-        <text class="time-label">结束时间</text>
-        <picker mode="date" :value="form.endDate" @change="onEndDateChange">
-          <view class="time-value">{{ form.endDate || '请选择' }}</view>
-        </picker>
-      </view>
-      <view class="time-row" v-if="form.startDate && form.endDate">
-        <text class="time-label">请假天数</text>
-        <text class="time-value days">{{ leaveDays }}天</text>
-      </view>
-      <view v-if="leaveDays > 1" style="padding: 8rpx 0 0;">
-        <text style="font-size: 22rpx; color: #999;">实际天数以审批结果为准（自动扣除节假日）</text>
+      <view v-if="form.startDate && form.endDate" class="days-summary">
+        <view class="days-badge">
+          <text class="days-num">{{ leaveDays }}</text>
+          <text class="days-unit">天</text>
+        </view>
+        <text class="days-hint">请假天数（以审批结果为准）</text>
       </view>
     </view>
 
     <!-- 请假原因 -->
-    <view class="form-card">
-      <view class="form-title">请假原因</view>
-      <textarea
-        v-model="form.reason"
-        class="reason-input"
-        placeholder="请输入请假原因..."
-        :maxlength="500"
-      />
-      <text class="char-count">{{ (form.reason || '').length }}/500</text>
+    <view class="form-card reason-card">
+      <view class="card-label">请假原因</view>
+      <view class="reason-wrap">
+        <textarea
+          v-model="form.reason"
+          class="reason-input"
+          placeholder="简短描述一下请假的原因..."
+          :maxlength="500"
+        />
+        <view class="reason-footer">
+          <text class="char-count" :class="{ warn: (form.reason || '').length > 450 }">
+            {{ (form.reason || '').length }}/500
+          </text>
+        </view>
+      </view>
     </view>
 
     <!-- 提交按钮 -->
     <view class="submit-area">
-      <button class="submit-btn" @click="handleSubmit" :disabled="submitting">
-        {{ submitting ? '提交中...' : '提交申请' }}
+      <button class="submit-btn" @click="handleSubmit" :disabled="submitting" :class="{ loading: submitting }">
+        <text v-if="!submitting" class="btn-text">提交申请</text>
+        <text v-else class="btn-text">提交中...</text>
       </button>
+    </view>
+
+    <!-- 自定义日期选择弹窗 -->
+    <view class="picker-overlay" v-if="pickerVisible" @click="pickerVisible = false">
+      <view class="picker-panel" :class="{ 'dark-mode': $isDark }" @click.stop>
+        <!-- 顶部栏 -->
+        <view class="picker-header">
+          <view class="picker-cancel" @click="pickerVisible = false">取消</view>
+          <view class="picker-title">选择日期</view>
+          <view class="picker-confirm" @click="confirmPicker">确定</view>
+        </view>
+        <!-- 月份切换 -->
+        <view class="picker-month">
+          <view class="month-arrow" @click="changeMonth(-1)">
+            <uni-icons type="arrowleft" :size="24" color="#70637A"></uni-icons>
+          </view>
+          <text class="month-label">{{ pickerYear }}年{{ pickerMonth + 1 }}月</text>
+          <view class="month-arrow" @click="changeMonth(1)">
+            <uni-icons type="arrowright" :size="24" color="#70637A"></uni-icons>
+          </view>
+        </view>
+        <!-- 星期头 -->
+        <view class="picker-week">
+          <text v-for="d in ['日','一','二','三','四','五','六']" :key="d" class="week-item">{{ d }}</text>
+        </view>
+        <!-- 日期网格 -->
+        <view class="picker-grid">
+          <view
+            v-for="(day, idx) in calendarDays"
+            :key="idx"
+            class="day-cell"
+            :class="{
+              'is-empty': !day,
+              'is-disabled': day && isDisabledDay(day),
+              'is-today': day && isToday(day),
+              'is-selected': day && isSelected(day),
+              'is-range-start': day && isRangeStart(day),
+              'is-range-end': day && isRangeEnd(day),
+              'is-in-range': day && isInRange(day)
+            }"
+            @click="day && !isDisabledDay(day) && selectDay(day)"
+          >
+            <text v-if="day">{{ day }}</text>
+          </view>
+        </view>
+      </view>
     </view>
   </view>
 </template>
 
 <script setup>
 import { ref, computed, getCurrentInstance, onMounted } from 'vue'
-import { addLeave } from '@/api/leave'
-import { listDayoff } from '@/api/dayoff'
+import { addLeave, getOccupiedDates } from '@/api/leave'
 import request from '@/utils/request'
 
 const { proxy } = getCurrentInstance()
 
 const submitting = ref(false)
 const annualLeaveQuota = ref(null)
-const occupiedDayOffDates = ref([])
+const occupiedDates = ref([])
+const occupiedDateSet = computed(() => new Set(occupiedDates.value))
+
+// 日期选择器
+const pickerVisible = ref(false)
+const pickerMode = ref('start') // 'start' | 'end'
+const pickerYear = ref(new Date().getFullYear())
+const pickerMonth = ref(new Date().getMonth())
+
 const form = ref({
   leaveType: '',
   startDate: '',
@@ -87,14 +186,113 @@ const form = ref({
 })
 
 const leaveTypes = [
-  { value: 2, label: '事假', emoji: '📋' },
-  { value: 1, label: '病假', emoji: '🏥' },
-  { value: 3, label: '年假', emoji: '🏖️' },
-  { value: 4, label: '婚假', emoji: '💒' },
-  { value: 5, label: '产假', emoji: '👶' }
+  { value: 2, label: '事假', color: '#FF8A65' },
+  { value: 1, label: '病假', color: '#26C6DA' },
+  { value: 3, label: '年假', color: '#66BB6A' },
+  { value: 4, label: '婚假', color: '#FF7043' },
+  { value: 5, label: '产假', color: '#FFB74D' }
 ]
 
-// 选择请假类型
+// 计算当月日历天数
+const calendarDays = computed(() => {
+  const firstDay = new Date(pickerYear.value, pickerMonth.value, 1).getDay()
+  const daysInMonth = new Date(pickerYear.value, pickerMonth.value + 1, 0).getDate()
+  const days = []
+  // 填充空格子
+  for (let i = 0; i < firstDay; i++) days.push(null)
+  // 当月日期
+  for (let d = 1; d <= daysInMonth; d++) days.push(d)
+  return days
+})
+
+function openPicker(mode) {
+  pickerMode.value = mode
+  if (mode === 'start' && form.value.startDate) {
+    const [y, m] = form.value.startDate.split('-').map(Number)
+    pickerYear.value = y
+    pickerMonth.value = m - 1
+  } else if (mode === 'end' && form.value.endDate) {
+    const [y, m] = form.value.endDate.split('-').map(Number)
+    pickerYear.value = y
+    pickerMonth.value = m - 1
+  } else {
+    pickerYear.value = new Date().getFullYear()
+    pickerMonth.value = new Date().getMonth()
+  }
+  pickerVisible.value = true
+}
+
+function changeMonth(delta) {
+  pickerMonth.value += delta
+  if (pickerMonth.value > 11) { pickerMonth.value = 0; pickerYear.value++ }
+  if (pickerMonth.value < 0) { pickerMonth.value = 11; pickerYear.value-- }
+}
+
+function selectDay(day) {
+  const dateStr = `${pickerYear.value}-${String(pickerMonth.value + 1).padStart(2,'0')}-${String(day).padStart(2,'0')}`
+  if (pickerMode.value === 'start') {
+    // 开始日期不能晚于已选结束日期
+    if (form.value.endDate && dateStr > form.value.endDate) {
+      form.value.endDate = ''
+    }
+    form.value.startDate = dateStr
+  } else {
+    // 结束日期不能早于已开始日期
+    if (form.value.startDate && dateStr < form.value.startDate) {
+      uni.showToast({ title: '结束日期不能早于开始日期', icon: 'none' })
+      return
+    }
+    form.value.endDate = dateStr
+  }
+}
+
+function confirmPicker() {
+  pickerVisible.value = false
+}
+
+function isDisabledDay(day) {
+  if (!day) return false
+  const today = new Date()
+  today.setHours(0,0,0,0)
+  const date = new Date(pickerYear.value, pickerMonth.value, day)
+  const dateStr = formatDateToString(date)
+  if (date < today) return true
+  if (pickerMode.value === 'end' && form.value.startDate && dateStr < form.value.startDate) return true
+  return occupiedDateSet.value.has(dateStr)
+}
+
+function isToday(day) {
+  if (!day) return false
+  const today = new Date()
+  return pickerYear.value === today.getFullYear()
+    && pickerMonth.value === today.getMonth()
+    && day === today.getDate()
+}
+
+function isSelected(day) {
+  if (!day) return false
+  const dateStr = `${pickerYear.value}-${String(pickerMonth.value + 1).padStart(2,'0')}-${String(day).padStart(2,'0')}`
+  return pickerMode.value === 'start' ? dateStr === form.value.startDate : dateStr === form.value.endDate
+}
+
+function isRangeStart(day) {
+  if (!day || !form.value.startDate || !form.value.endDate) return false
+  const dateStr = `${pickerYear.value}-${String(pickerMonth.value + 1).padStart(2,'0')}-${String(day).padStart(2,'0')}`
+  return dateStr === form.value.startDate
+}
+
+function isRangeEnd(day) {
+  if (!day || !form.value.startDate || !form.value.endDate) return false
+  const dateStr = `${pickerYear.value}-${String(pickerMonth.value + 1).padStart(2,'0')}-${String(day).padStart(2,'0')}`
+  return dateStr === form.value.endDate
+}
+
+function isInRange(day) {
+  if (!day || !form.value.startDate || !form.value.endDate) return false
+  const dateStr = `${pickerYear.value}-${String(pickerMonth.value + 1).padStart(2,'0')}-${String(day).padStart(2,'0')}`
+  return dateStr > form.value.startDate && dateStr < form.value.endDate
+}
+
 async function selectLeaveType(type) {
   form.value.leaveType = type
   if (type === 3) {
@@ -102,65 +300,45 @@ async function selectLeaveType(type) {
   }
 }
 
-// 加载年假余额
 async function loadAnnualLeaveQuota() {
   try {
     const year = new Date().getFullYear()
-    const res = await request({
-      url: `/system/annualLeave/quota/${year}`,
-      method: 'get'
-    })
-    if (res.code === 200) {
-      annualLeaveQuota.value = res.data
-    }
-  } catch (e) {
-    console.error('获取年假余额失败', e)
-  }
+    const res = await request({ url: `/system/annualLeave/quota/${year}`, method: 'get' })
+    if (res.code === 200) annualLeaveQuota.value = res.data
+  } catch (e) { console.error('获取年假余额失败', e) }
 }
 
-// 加载已占用的调休日期
-async function loadOccupiedDayOffDates() {
+function formatDateToString(date) {
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
+function normalizeDateString(value) {
+  if (!value) return null
+  if (value instanceof Date) return formatDateToString(value)
+  if (typeof value === 'string') {
+    const datePart = value.slice(0, 10)
+    if (/^\d{4}-\d{2}-\d{2}$/.test(datePart)) return datePart
+    const parsed = new Date(value)
+    if (!Number.isNaN(parsed.getTime())) return formatDateToString(parsed)
+  }
+  return null
+}
+
+function normalizeDateList(list) {
+  if (!Array.isArray(list)) return []
+  const normalized = list.map(normalizeDateString).filter(Boolean)
+  return Array.from(new Set(normalized))
+}
+
+async function loadOccupiedDates() {
   try {
-    const res = await listDayoff({ status: 1, pageNum: 1, pageSize: 1000 })
-    const dates = []
-    res.rows.forEach(item => {
-      const start = new Date(item.dayOffDate)
-      const end = new Date(item.dayOffEndDate || item.dayOffDate)
-      for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
-        dates.push(d.toISOString().split('T')[0])
-      }
-    })
-    occupiedDayOffDates.value = dates
-  } catch (e) {
-    console.error('加载调休日期失败', e)
-  }
-}
-
-// 检查日期是否冲突
-function checkDateConflict(date) {
-  return occupiedDayOffDates.value.includes(date)
-}
-
-// 开始日期变化
-function onStartDateChange(e) {
-  const date = e.detail.value
-  if (checkDateConflict(date)) {
-    uni.showToast({ title: '该日期已是调休日期，不能请假', icon: 'none' })
-    form.value.startDate = ''
-    return
-  }
-  form.value.startDate = date
-}
-
-// 结束日期变化
-function onEndDateChange(e) {
-  const date = e.detail.value
-  if (checkDateConflict(date)) {
-    uni.showToast({ title: '该日期已是调休日期，不能请假', icon: 'none' })
-    form.value.endDate = ''
-    return
-  }
-  form.value.endDate = date
+    const res = await getOccupiedDates()
+    const raw = res?.data || res?.rows || []
+    occupiedDates.value = normalizeDateList(raw)
+  } catch (e) { console.error('?????????', e) }
 }
 
 const leaveDays = computed(() => {
@@ -171,7 +349,6 @@ const leaveDays = computed(() => {
   return diff > 0 ? diff : 0
 })
 
-// 检查是否超过申请时间限制
 function checkLeaveDeadline(startDate) {
   const now = new Date()
   const start = new Date(startDate)
@@ -182,69 +359,43 @@ function checkLeaveDeadline(startDate) {
 }
 
 async function handleSubmit() {
-  if (!form.value.leaveType) {
-    proxy.$modal.msgError('请选择请假类型')
-    return
-  }
-  if (!form.value.startDate || !form.value.endDate) {
-    proxy.$modal.msgError('请选择请假时间')
-    return
-  }
-  if (leaveDays.value <= 0) {
-    proxy.$modal.msgError('结束时间不能早于开始时间')
-    return
-  }
-  if (!form.value.reason || form.value.reason.trim().length === 0) {
-    proxy.$modal.msgError('请输入请假原因')
-    return
-  }
+  if (!form.value.leaveType) { proxy.$modal.msgError('请选择请假类型'); return }
+  if (!form.value.startDate || !form.value.endDate) { proxy.$modal.msgError('请选择请假时间'); return }
+  if (leaveDays.value <= 0) { proxy.$modal.msgError('结束时间不能早于开始时间'); return }
+  if (!form.value.reason || !form.value.reason.trim()) { proxy.$modal.msgError('请输入请假原因'); return }
 
-  // 年假余额检查
   if (form.value.leaveType === 3) {
-    if (!annualLeaveQuota.value) {
-      proxy.$modal.msgError('无法获取年假余额，请重试')
-      return
-    }
+    if (!annualLeaveQuota.value) { proxy.$modal.msgError('无法获取年假余额，请重试'); return }
     if (leaveDays.value > annualLeaveQuota.value.remainingDays) {
-      proxy.$modal.msgError(`年假余额不足，剩余${annualLeaveQuota.value.remainingDays}天`)
-      return
+      proxy.$modal.msgError(`年假余额不足，剩余${annualLeaveQuota.value.remainingDays}天`); return
     }
   }
 
-  // 检查是否超过申请时间限制
   const isOverdue = checkLeaveDeadline(form.value.startDate)
   if (isOverdue) {
     uni.showModal({
       title: '提示',
       content: '当天请假申请已超过截止时间（前一天17:30），需要总经理特批。是否确认提交？',
-      success: (res) => {
-        if (res.confirm) {
-          submitLeaveApplication()
-        }
-      }
+      success: (res) => { if (res.confirm) submitLeaveApplication() }
     })
     return
   }
-
   submitLeaveApplication()
 }
 
 async function submitLeaveApplication() {
   try {
     submitting.value = true
-    const data = {
+    const res = await addLeave({
       leaveType: form.value.leaveType,
       startTime: form.value.startDate,
       endTime: form.value.endDate,
       reason: form.value.reason,
       leaveDays: leaveDays.value
-    }
-    const res = await addLeave(data)
+    })
     if (res.code === 200) {
-      proxy.$modal.msgSuccess('请假申请提交成功')
-      setTimeout(() => {
-        uni.navigateBack()
-      }, 1500)
+      proxy.$modal.msgSuccess('申请已发出，等待审批通过~')
+      setTimeout(() => uni.navigateBack(), 1500)
     } else {
       proxy.$modal.msgError(res.msg || '提交失败')
     }
@@ -255,160 +406,276 @@ async function submitLeaveApplication() {
   }
 }
 
-onMounted(() => {
-  loadOccupiedDayOffDates()
-})
+onMounted(() => { loadOccupiedDates() })
 </script>
 
 <style lang="scss" scoped>
 .container {
   min-height: 100vh;
-  background: #f5f6fa;
-  padding: 20rpx 30rpx 40rpx;
+  background: var(--bg-base);
+  padding-bottom: env(safe-area-inset-bottom);
+  position: relative;
 }
 
+/* 顶部装饰光晕 */
+.top-decor {
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 400rpx;
+  pointer-events: none;
+  overflow: hidden;
+}
+.decor-blob { position: absolute; border-radius: 50%; filter: blur(80rpx); }
+.blob-1 { width: 300rpx; height: 300rpx; background: rgba(255,138,101,0.12); top: -100rpx; right: -50rpx; }
+.blob-2 { width: 250rpx; height: 250rpx; background: rgba(38,198,218,0.08); top: 0; left: -80rpx; }
+
+/* 页面标题 */
+.page-header {
+  display: flex; align-items: center; gap: 24rpx;
+  padding: 40rpx 40rpx 32rpx;
+  position: relative; z-index: 1;
+}
+.header-icon {
+  width: 88rpx; height: 88rpx; border-radius: 24rpx;
+  background: var(--coral-bg); border: 1rpx solid var(--coral-border);
+  display: flex; justify-content: center; align-items: center;
+  box-shadow: var(--shadow-warm-sm);
+}
+.header-text { display: flex; flex-direction: column; gap: 4rpx; }
+.header-title { font-size: 44rpx; font-weight: 800; color: var(--text-title); letter-spacing: -0.02em; }
+.header-sub { font-size: 24rpx; color: var(--text-muted); font-weight: 500; }
+
+/* 表单卡片 */
 .form-card {
-  background: #fff;
-  border-radius: 24rpx;
-  padding: 30rpx;
-  margin-bottom: 20rpx;
-  box-shadow: 0 4rpx 20rpx rgba(0, 0, 0, 0.05);
-
-  .form-title {
-    font-size: 30rpx;
-    font-weight: 600;
-    color: #1a1a2e;
-    margin-bottom: 20rpx;
-  }
+  background: var(--bg-card);
+  border-radius: var(--r-warm-lg);
+  padding: 32rpx;
+  margin: 0 32rpx 24rpx;
+  border: 0.5rpx solid var(--border);
+  box-shadow: var(--shadow-warm-sm);
+  position: relative; overflow: hidden;
 }
+.card-label { font-size: 28rpx; font-weight: 700; color: var(--text-title); margin-bottom: 24rpx; }
 
-.type-grid {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 16rpx;
-
-  .type-item {
-    width: calc(25% - 12rpx);
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    padding: 20rpx 0;
-    border-radius: 16rpx;
-    background: #f5f6fa;
-    transition: all 0.2s;
-
-    &.active {
-      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-
-      .type-name { color: #fff; }
-    }
-
-    .type-emoji {
-      font-size: 40rpx;
-      margin-bottom: 8rpx;
-    }
-
-    .type-name {
-      font-size: 24rpx;
-      color: #666;
-    }
-  }
+/* 类型选择 */
+.type-grid { display: flex; justify-content: space-between; gap: 12rpx; }
+.type-item {
+  flex: 1; display: flex; flex-direction: column; align-items: center; gap: 10rpx;
+  padding: 20rpx 0; border-radius: var(--r-warm-md);
+  background: var(--bg-inset); border: 1.5rpx solid transparent;
+  transition: all 0.25s ease; position: relative; cursor: pointer;
+  &.active { border-color: var(--coral-border); background: var(--coral-bg); }
 }
+.type-dot { width: 40rpx; height: 40rpx; border-radius: 50%; transition: transform 0.25s ease; }
+.type-item.active .type-dot { transform: scale(1.15); box-shadow: 0 4rpx 12rpx rgba(0,0,0,0.15); }
+.type-name { font-size: 24rpx; font-weight: 600; color: var(--text-muted); transition: color 0.2s; }
+.type-name.active-name { color: var(--coral); }
+.type-check {
+  position: absolute; top: 8rpx; right: 8rpx;
+  width: 32rpx; height: 32rpx; border-radius: 50%;
+  background: var(--coral); display: flex; justify-content: center; align-items: center;
+  animation: popIn 0.25s cubic-bezier(0.34,1.56,0.64,1);
+}
+.check-mark { font-size: 18rpx; color: #fff; font-weight: 700; }
+@keyframes popIn { 0% { transform: scale(0); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
 
+/* 年假余额提示 */
 .quota-tip {
-  margin-top: 20rpx;
-  padding: 16rpx 20rpx;
-  background: #fff7e6;
-  border-radius: 12rpx;
-  border-left: 6rpx solid #faad14;
-
-  .quota-label {
-    font-size: 26rpx;
-    color: #666;
-  }
-
-  .quota-value {
-    font-size: 32rpx;
-    font-weight: 600;
-    color: #faad14;
-    margin: 0 8rpx;
-  }
-
-  .quota-total {
-    font-size: 24rpx;
-    color: #999;
-  }
+  margin-top: 24rpx; padding: 20rpx 24rpx;
+  background: var(--amber-bg); border-radius: var(--r-warm-md);
+  border: 1rpx solid rgba(255,183,77,0.2);
+  display: flex; align-items: center; gap: 16rpx;
 }
+.quota-dot { width: 16rpx; height: 16rpx; border-radius: 50%; background: var(--amber); flex-shrink: 0; }
+.quota-body { display: flex; align-items: baseline; gap: 6rpx; flex-wrap: wrap; }
+.quota-label { font-size: 26rpx; color: var(--text-secondary); }
+.quota-value { font-size: 36rpx; font-weight: 800; color: var(--amber); font-family: var(--font-mono); }
+.quota-unit { font-size: 24rpx; color: var(--amber); font-weight: 600; }
+.quota-total { font-size: 22rpx; color: var(--text-muted); margin-left: 8rpx; }
 
-.time-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 20rpx 0;
-  border-bottom: 1rpx solid #f0f0f0;
-
-  &:last-child { border-bottom: none; }
-
-  .time-label {
-    font-size: 28rpx;
-    color: #666;
-  }
-
-  .time-value {
-    font-size: 28rpx;
-    color: #1a1a2e;
-
-    &.days {
-      color: #667eea;
-      font-weight: 600;
-    }
-  }
+/* 时间选择 */
+.time-grid { display: flex; align-items: center; gap: 16rpx; }
+.time-block {
+  flex: 1; background: var(--bg-inset); border-radius: var(--r-warm-md);
+  padding: 20rpx 24rpx; border: 1.5rpx solid var(--border);
+  transition: all 0.2s; min-height: 120rpx; box-sizing: border-box;
+  display: flex; flex-direction: column; justify-content: center;
+  cursor: pointer;
+  &.selected { border-color: var(--coral); background: var(--coral-bg); }
 }
+.time-block-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8rpx; }
+.time-block-label { font-size: 22rpx; color: var(--text-muted); font-weight: 600; }
+.time-block-icon {
+  font-size: 20rpx; color: var(--text-disabled); font-weight: 700;
+  width: 32rpx; height: 32rpx; border-radius: 50%;
+  background: var(--border); display: flex; justify-content: center; align-items: center;
+  transition: all 0.2s;
+  &.active { background: var(--coral); color: #fff; }
+}
+.time-block-value { font-size: 28rpx; font-weight: 700; color: var(--text-title); font-family: var(--font-mono); }
+.time-block-value.placeholder { color: var(--text-disabled); font-weight: 400; font-size: 26rpx; }
+.time-arrow { font-size: 28rpx; color: var(--text-muted); font-weight: 300; flex-shrink: 0; }
 
+/* 天数汇总 */
+.days-summary { margin-top: 24rpx; display: flex; align-items: center; gap: 16rpx; padding: 16rpx 0; }
+.days-badge {
+  display: flex; align-items: baseline; gap: 4rpx;
+  background: var(--coral-bg); border: 1rpx solid var(--coral-border);
+  border-radius: var(--r-warm-md); padding: 8rpx 20rpx;
+}
+.days-num { font-size: 36rpx; font-weight: 800; color: var(--coral); font-family: var(--font-mono); }
+.days-unit { font-size: 24rpx; color: var(--coral); font-weight: 600; }
+.days-hint { font-size: 22rpx; color: var(--text-muted); }
+
+/* 原因输入 */
+.reason-wrap { position: relative; }
 .reason-input {
+  width: 100%; height: 200rpx; background: var(--bg-inset);
+  border-radius: var(--r-warm-md); padding: 24rpx; font-size: 28rpx;
+  color: var(--text-title); box-sizing: border-box;
+  border: 1rpx solid var(--border); transition: border-color 0.2s;
+  &::placeholder { color: var(--text-disabled); }
+  &:focus { border-color: var(--coral-border); background: var(--bg-card); }
+}
+.reason-footer { display: flex; justify-content: flex-end; margin-top: 8rpx; }
+.char-count { font-size: 22rpx; color: var(--text-disabled); &.warn { color: var(--warning); } }
+
+/* 提交按钮 */
+.submit-area { padding: 16rpx 32rpx 40rpx; }
+.submit-btn {
+  width: 100%; height: 100rpx;
+  background: linear-gradient(135deg, #FF8A65 0%, #FFB74D 100%);
+  border-radius: var(--r-warm-xl); border: none;
+  display: flex; justify-content: center; align-items: center;
+  box-shadow: var(--shadow-warm-btn); transition: all 0.25s ease;
+  &.loading { opacity: 0.7; }
+  &:active { transform: scale(0.98); box-shadow: var(--shadow-warm-md); }
+  &[disabled] { opacity: 0.5; }
+}
+.btn-text { font-size: 32rpx; font-weight: 700; color: #fff; letter-spacing: 0.02em; }
+
+/* ==================== 自定义日期选择器 ==================== */
+.picker-overlay {
+  position: fixed; inset: 0; z-index: 999;
+  background: rgba(0,0,0,0.4);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  display: flex; align-items: flex-end;
+  animation: fadeIn 0.2s ease;
+}
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+.picker-panel {
   width: 100%;
-  height: 200rpx;
-  background: #f5f6fa;
-  border-radius: 16rpx;
-  padding: 20rpx;
-  font-size: 28rpx;
-  color: #333;
-  box-sizing: border-box;
+  background: var(--bg-card);
+  border-radius: 32rpx 32rpx 0 0;
+  padding-bottom: env(safe-area-inset-bottom);
+  animation: slideUp 0.3s cubic-bezier(0.34,1.56,0.64,1);
+  overflow: hidden;
+}
+@keyframes slideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
+
+.picker-header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 32rpx 40rpx 24rpx;
+  border-bottom: 1rpx solid var(--border);
+}
+.picker-cancel {
+  font-size: 28rpx; color: var(--text-muted); font-weight: 600;
+  cursor: pointer; padding: 8rpx 0;
+}
+.picker-title { font-size: 32rpx; font-weight: 700; color: var(--text-title); }
+.picker-confirm {
+  font-size: 28rpx; color: var(--coral); font-weight: 700;
+  cursor: pointer; padding: 8rpx 0;
 }
 
-.char-count {
-  display: block;
-  text-align: right;
-  font-size: 22rpx;
-  color: #ccc;
-  margin-top: 10rpx;
+.picker-month {
+  display: flex; align-items: center; justify-content: center;
+  gap: 40rpx; padding: 32rpx 0 24rpx;
+}
+.month-arrow {
+  width: 64rpx; height: 64rpx; border-radius: 50%;
+  background: var(--bg-inset); display: flex; justify-content: center; align-items: center;
+  cursor: pointer; transition: all 0.2s;
+  &:active { background: var(--border); transform: scale(0.95); }
+  text { font-size: 40rpx; color: var(--text-title); font-weight: 300; line-height: 1; }
+}
+.month-label { font-size: 32rpx; font-weight: 700; color: var(--text-title); min-width: 200rpx; text-align: center; }
+
+.picker-week {
+  display: flex; padding: 0 24rpx 16rpx;
+}
+.week-item {
+  flex: 1; text-align: center;
+  font-size: 22rpx; font-weight: 700; color: var(--text-muted);
+  padding: 8rpx 0;
 }
 
-.submit-area {
-  padding: 20rpx 0;
+.picker-grid {
+  display: flex; flex-wrap: wrap;
+  padding: 0 24rpx 32rpx;
+  gap: 4rpx;
+}
+.day-cell {
+  width: calc(14.28% - 4rpx);
+  aspect-ratio: 1;
+  display: flex; justify-content: center; align-items: center;
+  border-radius: 50%;
+  font-size: 28rpx; font-weight: 600; color: var(--text-title);
+  transition: all 0.15s ease;
+  cursor: pointer;
 
-  .submit-btn {
-    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-    color: #fff;
-    border-radius: 48rpx;
-    height: 96rpx;
-    line-height: 96rpx;
-    font-size: 32rpx;
-    font-weight: 600;
-    border: none;
-
-    &[disabled] {
-      opacity: 0.6;
+  &.is-empty { pointer-events: none; }
+  &.is-disabled { color: var(--text-disabled); pointer-events: none; }
+  &.is-today {
+    color: var(--coral);
+    &::after {
+      content: '';
+      position: absolute;
+      width: 64rpx; height: 64rpx;
+      border-radius: 50%; border: 2rpx solid var(--coral);
     }
+  }
+  &.is-selected, &.is-range-start, &.is-range-end {
+    background: var(--coral) !important;
+    color: #fff !important;
+    border-radius: 50%;
+  }
+  &.is-in-range {
+    background: var(--coral-bg);
+    border-radius: 0;
+    color: var(--coral);
+  }
+  &:not(.is-empty):not(.is-disabled):not(.is-selected):active {
+    background: var(--bg-inset);
+    transform: scale(0.9);
   }
 }
 
 /* ===== 暗色模式覆盖 ===== */
 .dark-mode {
-  .form-card, .picker-item {
-    background: rgba(30,41,59,0.6);
-    border-color: rgba(255,255,255,0.1);
-    box-shadow: 0 12rpx 36rpx rgba(0,0,0,0.3);
-  }
+  .type-card, .time-card, .reason-card { background: var(--bg-elevated); border-color: var(--border); }
+  .type-item { background: var(--bg-inset); &.active { background: var(--coral-bg); border-color: var(--coral-border); } }
+  .type-dot { background: var(--bg-inset); }
+  .time-block { background: var(--bg-inset); border-color: var(--border); }
+  .time-block-value { color: var(--text-title); }
+  .time-block-value.placeholder { color: var(--text-disabled); }
+  .time-block-icon { background: var(--border); }
+  .time-block-icon.active { background: var(--coral); }
+  .reason-input { background: var(--bg-inset); border-color: var(--border); color: var(--text-title); &::placeholder { color: var(--text-disabled); } &:focus { border-color: var(--coral-border); } }
+  .quota-tip { background: var(--amber-bg); border-color: rgba(255,213,79,0.2); }
+  .days-badge { background: var(--coral-bg); border-color: var(--coral-border); }
+  .picker-panel { background: var(--bg-elevated); }
+  .picker-header { border-color: var(--border); }
+  .picker-cancel { color: var(--text-muted); }
+  .picker-title { color: var(--text-title); }
+  .month-arrow { background: var(--bg-inset); text { color: var(--text-title); } }
+  .month-label { color: var(--text-title); }
+  .week-item { color: var(--text-muted); }
+  .day-cell { color: var(--text-title); &.is-disabled { color: var(--text-disabled); } }
+  .picker-overlay { background: rgba(0,0,0,0.6); }
 }
+
+/* 图标样式 - 已迁移到 uni-icons */
 </style>

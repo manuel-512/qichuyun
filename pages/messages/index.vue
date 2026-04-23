@@ -13,8 +13,11 @@
           </view>
           <text class="page-title">消息中心</text>
         </view>
-        <view class="header-right" v-if="unreadCount > 0">
-          <text class="page-count">{{ unreadCount }}条未读</text>
+        <view class="header-right">
+          <text class="page-count" v-if="unreadCount > 0">{{ unreadCount }}条未读</text>
+          <view class="mark-all-btn" v-if="unreadCount > 0" @click="handleMarkAllRead">
+            <text class="mark-all-text">全部已读</text>
+          </view>
         </view>
       </view>
     </view>
@@ -68,7 +71,7 @@
 <script setup>
 import { ref, computed } from 'vue'
 import { onShow, onPullDownRefresh } from '@dcloudio/uni-app'
-import { getDashboardData } from '@/api/dashboard'
+import { getDashboardData, markTypeAllRead } from '@/api/dashboard'
 import { useThemeStore } from '@/store/modules/theme'
 import { useNotificationStore } from '@/store/modules/notification'
 import CustomTabBar from '@/components/CustomTabBar.vue'
@@ -82,6 +85,34 @@ onShow(() => { uni.hideTabBar({ animation: false }) })
 
 function goBack() {
   uni.switchTab({ url: '/pages/index' })
+}
+
+// 全部已读
+async function handleMarkAllRead() {
+  uni.showModal({
+    title: '提示',
+    content: '确定将所有消息标记为已读？',
+    success: async (res) => {
+      if (res.confirm) {
+        uni.showLoading({ title: '处理中...' })
+        try {
+          // 遍历所有分组，按类型标记全部已读
+          const types = ['leave', 'makeup', 'dayoff']
+          await Promise.all(types.map(type => markTypeAllRead(type)))
+          // 刷新未读数
+          await notificationStore.fetchUnreadCount()
+          // 重新加载列表
+          await loadList()
+          uni.showToast({ title: '已全部已读', icon: 'success' })
+        } catch (e) {
+          console.error('标记全部已读失败:', e)
+          uni.showToast({ title: '操作失败', icon: 'none' })
+        } finally {
+          uni.hideLoading()
+        }
+      }
+    }
+  })
 }
 
 const list = ref([])
@@ -224,6 +255,8 @@ function handleRead(item) {
 
 onShow(() => {
   loadList()
+  // 刷新未读数
+  notificationStore.fetchUnreadCount()
 })
 </script>
 
@@ -275,11 +308,14 @@ onShow(() => {
 .header-right {
   display: flex; align-items: center; gap: 10px;
 }
-.mark-all {
-  font-size: 11px; font-weight: 700; color: var(--text-title, #0F172A);
-  background: var(--bg-card, #FFFFFF);
-  border: 1px solid var(--border, #E2E8F0);
-  padding: 4px 8px; border-radius: 10px;
+.mark-all-btn {
+  padding: 4px 10px;
+  background: var(--brand);
+  border-radius: 12px;
+  &:active { opacity: 0.8; transform: scale(0.96); }
+  .mark-all-text {
+    font-size: 11px; font-weight: 700; color: #FFFFFF;
+  }
 }
 
 /* 分段控制器 */

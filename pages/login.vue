@@ -3,38 +3,36 @@
     <!-- 梦幻环境光晕 background -->
     <view class="ambient-blob top-blob"></view>
     <view class="ambient-blob bottom-blob"></view>
-    
-    <!-- 启动页 (Splash Screen) -->
-    <view v-if="showSplash" class="splash-screen active">
-      <view class="particles">
-        <!-- 简单的粒子效果点缀 -->
-        <view class="particle" style="top:20%; left:30%; animation-delay: 0s;"></view>
-        <view class="particle" style="top:60%; left:80%; animation-delay: 1s;"></view>
-        <view class="particle" style="top:40%; left:60%; animation-delay: 2s;"></view>
-      </view>
-      <view class="splash-logo-wrap">
-        <view class="splash-logo">
-          <svg viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+
+    <!-- 欢迎页 (Welcome Screen) -->
+    <view v-if="stage === 'welcome'" class="welcome-screen active">
+      <view class="welcome-content">
+        <view class="welcome-badge">
+          <image src="/static/icons/sparkles.svg" class="badge-icon" mode="aspectFit" />
+          <text class="badge-text">灵感之境</text>
         </view>
-      </view>
-      <text class="splash-brand">起初云</text>
-      <text class="splash-sub">Enterprise Management</text>
-      
-      <view class="splash-loader">
-        <view class="splash-loader-bar"></view>
+
+        <text class="welcome-title">漫步云端，</text>
+        <text class="welcome-title welcome-title-accent">触碰灵感。</text>
+
+        <text class="welcome-desc">打破边界的束缚，在静谧与朦胧中，探索属于您的无垠空间。每一次停留，都是心灵的呼吸。</text>
+
+        <view class="welcome-btn" @click="stage = 'login'">
+          <text class="welcome-btn-text">开启旅程</text>
+        </view>
       </view>
     </view>
 
     <!-- 登录页 (Login Form) -->
-    <view v-else class="login-screen" :class="{ 'animating-in': !showSplash }">
+    <view v-if="stage === 'login'" class="login-screen" :class="{ 'animating-in': stage === 'login' }">
       <!-- 状态栏占位 (如果设置为沉浸式) -->
       <view class="status-bar" :style="{ height: statusBarHeight + 'px' }"></view>
 
       <view class="login-inner" :class="{ 'mode-switching': isAnimating }">
         <!-- 登录表单 -->
         <view v-show="formMode === 'login'" class="form-container">
-        <text class="login-title">欢迎回来。</text>
-        <text class="login-sub">登录您的企业账户。</text>
+        <text class="login-title">欢迎回来</text>
+        <text class="login-sub">登录您的企业账户</text>
         
         <!-- 账号输入 -->
         <view class="field">
@@ -92,7 +90,7 @@
         <!-- 注册链接 -->
         <view class="register-link" v-if="register">
           <text class="text-grey1">还没有账号？</text>
-          <text @click="switchMode('register')" class="text-blue link">立即注册</text>
+          <text @click="handleUserRegister" class="text-blue link">立即注册</text>
         </view>
 
         <!-- 协议提示 -->
@@ -217,7 +215,7 @@
 </template>
 
 <script setup>
-import { ref, getCurrentInstance, onMounted } from "vue"
+import { ref, getCurrentInstance } from "vue"
 import { onLoad } from "@dcloudio/uni-app"
 import { getRememberMe, getRememberedUsername, getRefreshToken, getToken } from '@/utils/auth'
 import { getCodeImg, register as registerApi } from '@/api/login'
@@ -229,9 +227,18 @@ const globalConfig = useConfigStore().config
 const userStore = useUserStore()
 
 // --- UI 状态 ---
-// 全局标记：APP 生命周期内只显示一次启动页（冷启动时）
-// 退出登录回到此页时不再显示
-const showSplash = ref(!getApp().globalData?._splashShown)
+// 页面阶段：welcome(欢迎页) → login(登录页)；同 APP 生命周期内再次进入本页则直达登录
+function resolveLoginStage() {
+  try {
+    const app = getApp()
+    if (app.globalData?._splashShown) return 'login'
+    app.globalData._splashShown = true
+    return 'welcome'
+  } catch (e) {
+    return 'welcome'
+  }
+}
+const stage = ref(resolveLoginStage())
 const statusBarHeight = ref(20)
 
 // 页面模式状态
@@ -249,12 +256,12 @@ try {
 // --- 原有登录业务逻辑变量 ---
 const codeUrl = ref("")
 const captchaEnabled = ref(true)
-const register = ref(false) // 是否开启注册
+const register = ref(true) // 是否开启注册
 const rememberMe = ref(false)
 
 const loginForm = ref({
-  username: "admin",
-  password: "admin123",
+  username: "",
+  password: "",
   code: "",
   uuid: ""
 })
@@ -283,6 +290,10 @@ function toggleRemember() {
 // 模式切换函数
 function switchMode(target) {
   if (isAnimating.value) return
+  if (target === 'register') {
+    handleUserRegister()
+    return
+  }
   isAnimating.value = true
   formMode.value = target
   setTimeout(() => isAnimating.value = false, 400)
@@ -336,7 +347,7 @@ function handleForgot() {
 
 // 用户注册跳转
 function handleUserRegister() {
-  proxy.$tab.redirectTo(`/pages/register`)
+  proxy.$tab.navigateTo(`/pages/register`)
 }
 
 // 隐私协议
@@ -378,14 +389,6 @@ function getCode() {
      // fallback if backend error
      console.error('获取验证码失败:', e);
      console.error('错误详情:', JSON.stringify(e))
-  }).finally(() => {
-    console.log('=== 验证码获取流程结束 ===')
-    // 确保无论验证码获取成功还是失败，都能关闭splash，避免死锁
-    setTimeout(() => {
-       showSplash.value = false
-       // 标记全局已展示过启动页，后续退出登录不再显示
-       try { getApp().globalData._splashShown = true } catch(e) { console.warn('设置 splash 标记失败', e) }
-    }, 1500)
   })
 }
 
@@ -423,6 +426,8 @@ async function pwdLogin() {
 function loginSuccess() {
   userStore.getInfo().then(res => {
     if (userStore.profileComplete) {
+      // 触发事件，通知App.vue上传CID
+      uni.$emit('userLoginSuccess')
       proxy.$tab.reLaunch('/pages/index')
     } else {
       proxy.$tab.reLaunch('/pages/profile/complete')
@@ -446,8 +451,6 @@ onLoad(() => {
 
   if (getRefreshToken()) {
     refreshAccessTokenIfNeeded().then(() => {
-      showSplash.value = false
-      try { getApp().globalData._splashShown = true } catch (e) { console.warn('设置 splash 标记失败', e) }
       loginSuccess()
     }).catch(() => {
       getCode()
@@ -456,16 +459,6 @@ onLoad(() => {
   }
 
   getCode()
-})
-
-onMounted(() => {
-  // 兜底：如果网络请求由于某种原因没有触发 finally，2.5秒后强制关闭Splash
-  setTimeout(() => {
-    if (showSplash.value) {
-      showSplash.value = false
-      try { getApp().globalData._splashShown = true } catch(e) { console.warn('设置 splash 标记失败', e) }
-    }
-  }, 2500)
 })
 
 </script>
@@ -501,127 +494,113 @@ onMounted(() => {
   100% { transform: translate(20px, -20px) scale(0.95); }
 }
 
-/* ================== Splash Screen ================== */
-.splash-screen {
+/* ================== Welcome Screen ================== */
+.welcome-screen {
   position: absolute;
   inset: 0;
-  background: rgba(252, 250, 251, 0.4); /* 半透明暖白底 */
-  backdrop-filter: blur(40px);
-  -webkit-backdrop-filter: blur(40px);
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  align-items: center;
   z-index: 999;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.8s cubic-bezier(0.34, 1.56, 0.64, 1), transform 0.8s cubic-bezier(0.34, 1.56, 0.64, 1);
-  transform: scale(1.04);
-  
+  transition: opacity 0.6s ease;
+  padding: 0 32px 56px;
+
   &.active {
     opacity: 1;
-    transform: scale(1);
     pointer-events: auto;
   }
-  
-  .splash-logo-wrap {
-    width: 96px; height: 96px;
-    background: linear-gradient(135deg, rgba(255,255,255,0.8), rgba(255,255,255,0.3));
-    border-radius: 28px;
-    display: flex; justify-content: center; align-items: center;
-    box-shadow: 0 16px 40px rgba(191,162,219,0.3), inset 0 2px 4px rgba(255,255,255,1);
-    border: 1px solid rgba(255,255,255,0.8);
-    backdrop-filter: blur(20px);
-    animation: float 4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
-  }
 
-  .splash-logo {
-    width: 64px;
-    height: 64px;
+  .welcome-content {
+    flex: 1;
     display: flex;
-    justify-content: center;
+    flex-direction: column;
+    justify-content: flex-end;
+    animation: welcomeIn 0.8s ease 0.2s both;
+  }
+
+  .welcome-badge {
+    display: inline-flex;
     align-items: center;
-    
-    svg {
-      width: 36px;
-      height: 36px;
-      stroke: var(--brand);
-      fill: none;
-      stroke-width: 2.5;
-      stroke-linecap: round;
-      stroke-linejoin: round;
-    }
+    gap: 8px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    border: 0.5px solid rgba(255, 255, 255, 0.4);
+    background: rgba(255, 255, 255, 0.2);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+    align-self: flex-start;
+    margin-bottom: 24px;
   }
-  
-  .splash-brand {
-    margin-top: 36px;
-    font-size: 34px;
-    font-weight: 800;
-    color: var(--text-title);
-    letter-spacing: -0.02em;
-    text-shadow: 0 4px 12px rgba(191,162,219,0.3);
+
+  .badge-icon {
+    width: 14px;
+    height: 14px;
   }
-  
-  .splash-sub {
-    margin-top: 12px;
+
+  .badge-text {
     font-size: 11px;
-    color: var(--text-muted);
-    letter-spacing: 0.25em;
-    text-transform: uppercase;
     font-weight: 700;
+    color: var(--brand);
+    letter-spacing: 0.1em;
   }
-  
-  .splash-loader {
-    margin-top: 60px;
-    width: 100px;
-    height: 4px;
-    background: rgba(191,162,219,0.2);
-    border-radius: 2px;
-    overflow: hidden;
-    position: relative;
-    box-shadow: inset 0 1px 2px rgba(0,0,0,0.05);
-    
-    .splash-loader-bar {
-      height: 100%;
-      width: 0%;
-      background: linear-gradient(90deg, var(--brand), var(--brand-light));
-      border-radius: 2px;
-      animation: splashLoad 2s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
-      box-shadow: 0 2px 8px rgba(191,162,219,0.6);
+
+  .welcome-title {
+    font-size: 34px;
+    font-weight: 600;
+    color: var(--text-title);
+    line-height: 1.4;
+    margin-bottom: 4px;
+  }
+
+  .welcome-title-accent {
+    color: var(--brand);
+    margin-bottom: 16px;
+  }
+
+  .welcome-desc {
+    font-size: 13px;
+    font-weight: 500;
+    color: rgba(109, 79, 133, 0.8);
+    line-height: 2;
+    max-width: 260px;
+    letter-spacing: 0.05em;
+    margin-bottom: 40px;
+  }
+
+  .welcome-btn {
+    width: 100%;
+    height: 56px;
+    border-radius: 16px;
+    background: linear-gradient(135deg, rgba(197, 163, 219, 0.9), rgba(176, 136, 201, 0.9));
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 0.5px solid rgba(255, 255, 255, 0.3);
+    box-shadow: 0 8px 30px rgba(176, 136, 201, 0.4);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.3s ease;
+
+    &:active {
+      transform: scale(0.98);
+      box-shadow: 0 4px 20px rgba(176, 136, 201, 0.3);
     }
   }
-}
 
-/* 粒子背景动画 */
-.particles {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  pointer-events: none;
-  
-  .particle {
-    position: absolute;
-    width: 4px;
-    height: 4px;
-    background: rgba(191, 162, 219, 0.6);
-    border-radius: 50%;
-    animation: breathe 3s ease-in-out infinite;
-    box-shadow: 0 0 8px rgba(191,162,219,0.8);
+  .welcome-btn-text {
+    font-size: 14px;
+    font-weight: 700;
+    color: #fff;
+    letter-spacing: 0.2em;
+    margin-left: 0.2em;
   }
 }
 
-@keyframes float {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-12px); box-shadow: 0 24px 48px rgba(191,162,219,0.4), inset 0 2px 4px rgba(255,255,255,1); }
-}
-@keyframes splashLoad {
-  0% { width: 0%; }
-  50% { width: 60%; }
-  100% { width: 100%; }
-}
-@keyframes breathe {
-  0%, 100% { opacity: 0.3; transform: scale(1); }
-  50% { opacity: 0.9; transform: scale(1.6); }
+@keyframes welcomeIn {
+  from { opacity: 0; transform: translateY(15px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 /* ================== Login Form ================== */

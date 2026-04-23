@@ -25,10 +25,10 @@
         <view class="mc-title">{{ formatMonthText(currentDateStr) }} 实发工资</view>
         <view class="mc-amount">
           <text class="symbol">¥</text> 
-          <text class="num">{{ formatNumber(currentSalary.actualSalary) }}</text>
+          <text class="num">{{ formatNumber(currentSalary.netSalary) }}</text>
         </view>
         <view class="mc-status">
-          <text>{{ currentSalary.payStatus || '待发放' }}</text>
+          <text>{{ currentSalary.statusText || '暂无记录' }}</text>
         </view>
       </view>
     </view>
@@ -42,21 +42,18 @@
       </view>
       <!-- 绩效奖金 -->
       <view class="grid-item">
-        <view class="g-label">绩效奖金</view>
-        <view class="g-value green">¥ {{ formatNumber(currentSalary.performanceBonus) }}</view>
-        <view class="indicator green" v-if="currentSalary.performanceRate">
-          ↑ {{ currentSalary.performanceRate }}
-        </view>
+        <view class="g-label">考勤工资</view>
+        <view class="g-value green">¥ {{ formatNumber(currentSalary.attendanceSalary) }}</view>
       </view>
       <!-- 加班补贴 -->
       <view class="grid-item">
-        <view class="g-label">加班补贴</view>
-        <view class="g-value">¥ {{ formatNumber(currentSalary.overtimeAllowance) }}</view>
+        <view class="g-label">加班工资</view>
+        <view class="g-value">¥ {{ formatNumber(currentSalary.overtimePay) }}</view>
       </view>
       <!-- 五险一金 -->
       <view class="grid-item">
-        <view class="g-label">五险一金</view>
-        <view class="g-value red">-¥ {{ formatNumber(currentSalary.socialDeduction) }}</view>
+        <view class="g-label">综合扣款</view>
+        <view class="g-value red">-¥ {{ formatNumber(currentSalary.totalDeduction) }}</view>
       </view>
     </view>
 
@@ -97,49 +94,50 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import { useUserStore } from '@/store/modules/user'
+import { getPersonalReport, listUser } from '@/api/salary'
+import { hasSalaryViewAllRole } from '@/constants/roles'
 
 const userStore = useUserStore()
 const employeePopup = ref(null)
 
-// 权限判定: 假设 roles 中包含 admin / default 或是特定权限
+const SALARY_STATUS_MAP = {
+  '0': '已发放',
+  '1': '已作废'
+}
+
 const isManager = computed(() => {
-  const roles = userStore.roles || []
-  return roles.includes('admin') || roles.includes('manager') || roles.includes('boss') || true // 暂时默认开启用于演示
+  return hasSalaryViewAllRole(userStore.roles || [])
 })
 
-// 时间状态
-const now = new Date()
-const currentDateStr = ref(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`)
+function getDefaultSalaryMonth() {
+  const date = new Date()
+  date.setMonth(date.getMonth() - 1)
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`
+}
 
-// 数据模型
-const currentSalary = ref({
-  baseSalary: 8000,
-  performanceBonus: 3200,
-  performanceRate: '12%',
-  overtimeAllowance: 1800,
-  socialDeduction: 1420,
-  actualSalary: 12580,
-  payStatus: '已于 1月15日 发放至工商银行 ****6789'
-})
+const currentDateStr = ref(getDefaultSalaryMonth())
 
-const trendData = ref([
-  { month: '8月', value: 10000 },
-  { month: '9月', value: 11000 },
-  { month: '10月', value: 10500 },
-  { month: '11月', value: 11500 },
-  { month: '12月', value: 12000 },
-  { month: '1月', value: 12580 },
-])
+function buildEmptySalary(statusText = '暂无记录') {
+  return {
+    id: null,
+    baseSalary: 0,
+    attendanceSalary: 0,
+    overtimePay: 0,
+    totalDeduction: 0,
+    netSalary: 0,
+    statusText
+  }
+}
 
-// 员工选择器 (Mock Data)
+const currentSalary = ref(buildEmptySalary())
+
+const trendData = ref([])
+
 const employeeList = ref([
-  { id: '', name: '全部' },
-  { id: '1', name: '李明' },
-  { id: '2', name: '王强' },
-  { id: '3', name: '张磊' }
+  { id: '', name: '本人' }
 ])
 const currentEmployee = ref(employeeList.value[0])
 const employeeIndex = ref(0)
@@ -147,23 +145,60 @@ const tempEmployeeIndex = ref(0)
 
 function formatMonthText(dateStr) {
   if (!dateStr) return ''
-  const parts = dateStr.split('-')
-  const y = parseInt(parts[0])
-  const m = parseInt(parts[1])
-  if (y === now.getFullYear()) {
+  const [year, month] = dateStr.split('-')
+  const y = Number(year)
+  const m = Number(month)
+  const nowYear = new Date().getFullYear()
+  if (y === nowYear) {
     return `${m}月`
   }
   return `${y}年${m}月`
 }
 
 function formatNumber(num) {
-  if (num === null || num === undefined) return '0'
-  return num.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",")
+  if (num == null) return '0'
+  return Number(num).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
+}
+
+function toNumber(val) {
+  if (val === null || val === undefined || val === '') return 0
+  const num = Number(val)
+  return Number.isNaN(num) ? 0 : num
+}
+
+function getStatusText(status) {
+  if (status === null || status === undefined) return '暂无记录'
+  return SALARY_STATUS_MAP[String(status)] || '处理中'
+}
+
+function normalizeRecord(record) {
+  const attendanceDeduction = toNumber(record.attendanceDeduction)
+  const socialInsurance = toNumber(record.socialInsurance)
+  const housingFund = toNumber(record.housingFund)
+  const tax = toNumber(record.tax)
+  return {
+    ...record,
+    baseSalary: toNumber(record.baseSalary),
+    attendanceSalary: toNumber(record.attendanceSalary),
+    overtimePay: toNumber(record.overtimePay),
+    netSalary: toNumber(record.netSalary),
+    totalDeduction: attendanceDeduction + socialInsurance + housingFund + tax,
+    statusText: getStatusText(record.status)
+  }
+}
+
+function normalizeRecordList(list = []) {
+  return list.map(normalizeRecord)
+}
+
+function findCurrentMonthRecord(calcList) {
+  return calcList.find(item => item.month === currentDateStr.value)
 }
 
 function getBarHeight(val) {
-  const max = Math.max(...trendData.value.map(item => item.value)) || 1
-  let percent = (val / max) * 95
+  const values = trendData.value.map(item => item.value)
+  const max = Math.max(...values, 1)
+  const percent = (val / max) * 95
   return percent < 10 ? 10 : percent
 }
 
@@ -187,27 +222,77 @@ function confirmEmployeePicker() {
   loadData()
 }
 
-function loadData() {
-  uni.showLoading({ title: '加载中...' })
-  setTimeout(() => {
-    uni.hideLoading()
-    // 简单模拟重新请求后数据变化
-    const factor = Math.random() * 0.2 + 0.9 
-    currentSalary.value.actualSalary = Math.floor(12580 * factor)
-    currentSalary.value.baseSalary = 8000
-    currentSalary.value.performanceBonus = Math.floor(3200 * factor)
-    currentSalary.value.performanceRate = Math.floor(Math.random() * 20) + '%'
-    currentSalary.value.overtimeAllowance = Math.floor(1800 * factor)
-    currentSalary.value.socialDeduction = 1420
-    
-    const monthStrs = currentDateStr.value.split('-')
-    const mStr = parseInt(monthStrs[1]) + '月'
-    trendData.value[5] = { month: mStr, value: currentSalary.value.actualSalary }
-  }, 400)
+function fillData(calcList) {
+  const normalizedList = normalizeRecordList(calcList)
+  const parts = currentDateStr.value.split('-')
+  let y = parseInt(parts[0])
+  let m = parseInt(parts[1])
+
+  const currentData = findCurrentMonthRecord(normalizedList)
+  if (currentData) {
+    currentSalary.value = currentData
+  } else {
+    currentSalary.value = buildEmptySalary('暂无记录')
+  }
+
+  const result = []
+  for (let i = 5; i >= 0; i--) {
+    let curM = m - i
+    let curY = y
+    while (curM <= 0) {
+       curM += 12
+       curY -= 1
+    }
+    const mStr = `${curY}-${String(curM).padStart(2, '0')}`
+    const displayM = `${curM}月`
+
+    const matched = normalizedList.find(item => item.month === mStr)
+    result.push({
+      month: displayM,
+      value: matched ? matched.netSalary : 0
+    })
+  }
+  trendData.value = result
 }
 
-onLoad(() => {
-  loadData()
+async function loadData() {
+  uni.showLoading({ title: '加载中...' })
+  try {
+    const employeeId = currentEmployee.value.id || userStore.id
+    if (!employeeId) {
+      fillData([])
+      return
+    }
+    const res = await getPersonalReport(employeeId)
+    if (res.code === 200) {
+      fillData(res.data || [])
+    } else {
+      fillData([])
+    }
+  } catch (e) {
+    fillData([])
+  } finally {
+    uni.hideLoading()
+  }
+}
+
+async function loadEmployees() {
+  if (!isManager.value) return
+  try {
+    const res = await listUser({ pageNum: 1, pageSize: 100 })
+    if (res.code === 200) {
+      const users = res.rows || []
+      employeeList.value = [
+        { id: '', name: '本人' },
+        ...users.map(u => ({ id: u.userId, name: u.nickName || u.userName }))
+      ]
+    }
+  } catch (e) {}
+}
+
+onLoad(async () => {
+  await loadEmployees()
+  await loadData()
 })
 </script>
 

@@ -36,6 +36,29 @@ export function getLeave(id) {
 }
 
 /**
+ * 修改请假申请
+ * @param {Object} data - 请假表单数据
+ */
+export function updateLeave(data) {
+    return request({
+        url: '/system/leave',
+        method: 'put',
+        data: data
+    })
+}
+
+/**
+ * 删除请假申请
+ * @param {Array} ids - 申请ID数组
+ */
+export function delLeave(ids) {
+    return request({
+        url: '/system/leave/' + ids,
+        method: 'delete'
+    })
+}
+
+/**
  * 撤销请假申请
  * @param {number} id
  */
@@ -111,5 +134,18 @@ export function checkLeaveStatus() {
     return request({
         url: '/system/leave/checkLeaveStatus',
         method: 'get'
+    })
+}
+
+/**
+ * 获取员工已占用的日期列表（待审批+已通过的请假/调休）
+ * @param {number} employeeId
+ * @param {number} excludeId
+ */
+export function getOccupiedDates(employeeId, excludeId) {
+    return request({
+        url: '/system/leave/occupiedDates',
+        method: 'get',
+        params: { employeeId, excludeId }
     })
 }

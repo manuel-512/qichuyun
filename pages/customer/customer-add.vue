@@ -11,7 +11,7 @@
         <input class="form-input" v-model="form.customerName" placeholder="请输入客户/企业名称" />
       </view>
       <view class="form-item">
-        <text class="form-label">联系人</text>
+        <text class="form-label required">联系人</text>
         <input class="form-input" v-model="form.contactPerson" placeholder="请输入联系人姓名" />
       </view>
       <view class="form-item">
@@ -124,6 +124,23 @@
       </view>
     </view>
 
+    <!-- 产业链位置 -->
+    <view class="form-card">
+      <view class="card-title">产业链位置</view>
+      <view class="form-item">
+        <text class="form-label">产业链描述</text>
+        <textarea class="form-textarea" v-model="chainForm.chainText" placeholder="如：上游原材料 → 关键部件 → 整车厂" :maxlength="500" />
+      </view>
+      <view class="form-item">
+        <text class="form-label">上游节点</text>
+        <input class="form-input" v-model="chainForm.upstreamNode" placeholder="如：原材料供应商" />
+      </view>
+      <view class="form-item">
+        <text class="form-label">下游节点</text>
+        <input class="form-input" v-model="chainForm.downstreamNode" placeholder="如：整车厂/主机厂" />
+      </view>
+    </view>
+
     <!-- 跟进信息 -->
     <view class="form-card">
       <view class="card-title">跟进信息</view>
@@ -171,7 +188,9 @@
 <script setup>
 import { ref, getCurrentInstance } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
-import { addCustomer, updateCustomer, getCustomer } from '@/api/customer'
+import { addCustomer, updateCustomer, getCustomer, listCustomer } from '@/api/customer'
+import { getCustomerIndustryChain, saveCustomerIndustryChain } from '@/api/customerIndustryChain'
+import { canCustomerAdd, canCustomerEdit } from '@/utils/customerPerms'
 
 const { proxy } = getCurrentInstance()
 const isEdit = ref(false)
@@ -197,7 +216,7 @@ const form = ref({
   contactPhone: '',
   gender: '',
   intention: '',
-  customerStatus: null,
+  customerStatus: 0,
   companyAddress: '',
   region: '',
   industryType: '',
@@ -216,6 +235,12 @@ const form = ref({
   visitChannel: '',
   visitCount: '',
   customerCategory: ''
+})
+
+const chainForm = ref({
+  chainText: '',
+  upstreamNode: '',
+  downstreamNode: ''
 })
 
 function getIntentionLabel(val) {
@@ -252,17 +277,51 @@ async function loadForEdit(id) {
       if (d.parkingSpaces != null) form.value.parkingSpaces = String(d.parkingSpaces)
       if (d.visitCount != null) form.value.visitCount = String(d.visitCount)
     }
+    await loadIndustryChain(id)
   } catch (e) { proxy.$modal.msgError('加载客户信息失败') }
+}
+
+async function loadIndustryChain(id) {
+  try {
+    const res = await getCustomerIndustryChain(id)
+    if (res.code === 200 && res.data) {
+      chainForm.value.chainText = res.data.chainText || ''
+      chainForm.value.upstreamNode = res.data.upstreamNode || ''
+      chainForm.value.downstreamNode = res.data.downstreamNode || ''
+      return
+    }
+  } catch (e) {}
+  chainForm.value.chainText = ''
+  chainForm.value.upstreamNode = ''
+  chainForm.value.downstreamNode = ''
 }
 
 function validate() {
   if (!form.value.customerName || !form.value.customerName.trim()) {
     proxy.$modal.msgError('请输入客户名称'); return false
   }
+  if (!form.value.contactPerson || !form.value.contactPerson.trim()) {
+    proxy.$modal.msgError('请输入联系人'); return false
+  }
   if (!form.value.contactPhone || !form.value.contactPhone.trim()) {
     proxy.$modal.msgError('请输入联系电话'); return false
   }
   return true
+}
+
+async function saveIndustryChain(customerId) {
+  if (!customerId) return
+  const payload = {
+    customerId,
+    chainText: chainForm.value.chainText || null,
+    upstreamNode: chainForm.value.upstreamNode || null,
+    downstreamNode: chainForm.value.downstreamNode || null
+  }
+  try {
+    await saveCustomerIndustryChain(payload)
+  } catch (e) {
+    console.warn('[customer/add] saveIndustryChain failed', e)
+  }
 }
 
 async function handleSubmit() {
@@ -271,27 +330,46 @@ async function handleSubmit() {
   try {
     // 构建提交数据
     const data = { ...form.value }
-    // 数字字段转换
-    if (data.lastYearOutput) data.lastYearOutput = parseFloat(data.lastYearOutput) || null
-    if (data.lastYearTax) data.lastYearTax = parseFloat(data.lastYearTax) || null
+    // 数字字段转换（与后端 CustomerInfo：outputValue、taxRevenue 一致）
+    if (data.outputValue !== '' && data.outputValue != null) data.outputValue = parseFloat(data.outputValue) || null
+    if (data.taxRevenue !== '' && data.taxRevenue != null) data.taxRevenue = parseFloat(data.taxRevenue) || null
     if (data.area) data.area = parseFloat(data.area) || null
     if (data.rent) data.rent = parseFloat(data.rent) || null
     if (data.requiredArea) data.requiredArea = parseFloat(data.requiredArea) || null
-    if (data.dormitoryCount) data.dormitoryCount = parseInt(data.dormitoryCount) || null
-    if (data.parkingSpaces) data.parkingSpaces = parseInt(data.parkingSpaces) || null
-    if (data.visitCount) data.visitCount = parseInt(data.visitCount) || null
+    if (data.dormitoryCount) data.dormitoryCount = parseInt(data.dormitoryCount, 10) || null
+    if (data.parkingSpaces) data.parkingSpaces = parseInt(data.parkingSpaces, 10) || null
+    if (data.visitCount) data.visitCount = parseInt(data.visitCount, 10) || null
     // 下次跟进时间
     if (nextFollowDate.value) data.nextFollowTime = nextFollowDate.value + ' 09:00:00'
     // 清理空字符串
     Object.keys(data).forEach(k => { if (data[k] === '') data[k] = null })
 
     let res
+    let savedId = null
     if (isEdit.value) {
       res = await updateCustomer(data)
+      savedId = data.id
     } else {
-      res = await addCustomer(data)
+      // 与 Web 一致：同名企业已存在则改为更新
+      const listRes = await listCustomer({ customerName: data.customerName, pageNum: 1, pageSize: 20 })
+      const rows = listRes.rows || []
+      const existing = rows.find(c => c.customerName === data.customerName)
+      if (existing) {
+        data.id = existing.id
+        res = await updateCustomer(data)
+        if (res.code === 200) {
+          await saveIndustryChain(data.id)
+          proxy.$modal.msgSuccess('该企业已存在，已更新客户信息')
+          setTimeout(() => uni.navigateBack(), 1500)
+          return
+        }
+      } else {
+        res = await addCustomer(data)
+        if (res.code === 200) savedId = res.data
+      }
     }
     if (res.code === 200) {
+      await saveIndustryChain(savedId || data.id)
       proxy.$modal.msgSuccess(isEdit.value ? '修改成功' : '新增成功')
       setTimeout(() => uni.navigateBack(), 1500)
     } else {
@@ -306,9 +384,17 @@ async function handleSubmit() {
 
 onLoad((options) => {
   if (options.id) {
+    if (!canCustomerEdit()) {
+      proxy.$modal.msgError('无编辑客户权限（system:customer:edit）')
+      setTimeout(() => uni.navigateBack(), 1200)
+      return
+    }
     isEdit.value = true
     uni.setNavigationBarTitle({ title: '编辑客户' })
     loadForEdit(options.id)
+  } else if (!canCustomerAdd()) {
+    proxy.$modal.msgError('无新增客户权限（system:customer:add）')
+    setTimeout(() => uni.navigateBack(), 1200)
   }
 })
 </script>

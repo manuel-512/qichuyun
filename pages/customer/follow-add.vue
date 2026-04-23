@@ -50,6 +50,7 @@
 import { ref, getCurrentInstance } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import { addFollow, getFollow, updateFollow } from '@/api/follow'
+import { canFollowAdd, canFollowEdit } from '@/utils/customerPerms'
 
 const { proxy } = getCurrentInstance()
 const customerId = ref(null)
@@ -58,11 +59,11 @@ const isEdit = ref(false)
 const submitting = ref(false)
 const form = ref({ followType: null, followContent: '', nextFollowDate: '' })
 
+/** 与后端约定一致：0 电话 1 拜访 2 其他 */
 const followTypes = [
-  { value: 1, label: '电话', icon: 'phone-filled' },
-  { value: 2, label: '微信', icon: 'chatbubble-filled' },
-  { value: 3, label: '邮件', icon: 'email-filled' },
-  { value: 4, label: '上门', icon: 'location-filled' }
+  { value: 0, label: '电话', icon: 'phone-filled' },
+  { value: 1, label: '拜访', icon: 'location-filled' },
+  { value: 2, label: '其他', icon: 'chatbubble-filled' }
 ]
 
 async function loadFollowData() {
@@ -79,7 +80,10 @@ async function loadFollowData() {
 
 async function handleSubmit() {
   if (!customerId.value) { proxy.$modal.msgError('请先选择客户'); return }
-  if (!form.value.followType) { proxy.$modal.msgError('请选择跟进类型'); return }
+  if (form.value.followType === null || form.value.followType === undefined || form.value.followType === '') {
+    proxy.$modal.msgError('请选择跟进类型')
+    return
+  }
   if (!form.value.followContent || !form.value.followContent.trim()) { proxy.$modal.msgError('请输入跟进内容'); return }
   try {
     submitting.value = true
@@ -117,10 +121,18 @@ async function handleSubmit() {
 onLoad((options) => {
   if (options.customerId) customerId.value = options.customerId
   if (options.id) {
+    if (!canFollowEdit()) {
+      proxy.$modal.msgError('无编辑跟进权限（system:follow:edit）')
+      setTimeout(() => uni.navigateBack(), 1200)
+      return
+    }
     followId.value = options.id
     isEdit.value = true
     uni.setNavigationBarTitle({ title: '编辑跟进记录' })
     loadFollowData()
+  } else if (!canFollowAdd()) {
+    proxy.$modal.msgError('无新增跟进权限（system:follow:add）')
+    setTimeout(() => uni.navigateBack(), 1200)
   }
 })
 </script>

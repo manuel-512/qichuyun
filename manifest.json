@@ -3,7 +3,7 @@
     "appid" : "__UNI__7A8E33D",
     "description" : "汽车制造业管理系统移动端",
     "versionName" : "1.0.4",
-    "versionCode" : 106,
+    "versionCode" : 108,
     "transformPx" : false,
     "app-plus" : {
         "usingComponents" : true,
@@ -30,10 +30,12 @@
                     "appkey_ios" : "3b5ccd5cc4f8d5c6384f9081d1a89e7c",
                     "appkey_android" : "5f2bbacd0a8d3e56e729d0be33c2da6f"
                 }
-            }
+            },
+            "Push" : {}
         },
         "distribute" : {
             "android" : {
+                "usesCleartextTraffic" : true,
                 "permissions" : [
                     "<uses-permission android:name=\"android.permission.INTERNET\"/>",
                     "<uses-permission android:name=\"android.permission.CHANGE_NETWORK_STATE\"/>",
@@ -56,13 +58,25 @@
                     "<uses-permission android:name=\"android.permission.ACCESS_BACKGROUND_LOCATION\"/>",
                     "<uses-permission android:name=\"android.permission.FOREGROUND_SERVICE\"/>",
                     "<uses-permission android:name=\"android.permission.FOREGROUND_SERVICE_LOCATION\"/>",
+                    "<uses-permission android:name=\"android.permission.FOREGROUND_SERVICE_DATA_SYNC\"/>",
                     "<uses-permission android:name=\"android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS\"/>",
                     "<uses-permission android:name=\"android.permission.POST_NOTIFICATIONS\"/>"
-                ]
+                ],
+                "manifest" : {
+                    "application" : {
+                        "service" : [
+                            {
+                                "android:name" : "uts.native.notification.ApprovalPollingService",
+                                "android:exported" : "false",
+                                "android:foregroundServiceType" : "dataSync"
+                            }
+                        ]
+                    }
+                }
             },
             "ios" : {
                 "dSYMs" : false,
-                "UIBackgroundModes" : [ "location" ],
+                "UIBackgroundModes" : [ "location", "audio", "fetch" ],
                 "privacyDescription" : {
                     "NSLocationAlwaysAndWhenInUseUsageDescription" : "需要获取您的位置信息用于考勤打卡，包括后台定位",
                     "NSLocationWhenInUseUsageDescription" : "需要获取您的位置信息用于考勤打卡",
@@ -86,6 +100,17 @@
                         "name" : "amap_XBCms7OVzU",
                         "appkey_ios" : "3b5ccd5cc4f8d5c6384f9081d1a89e7c",
                         "appkey_android" : "5f2bbacd0a8d3e56e729d0be33c2da6f"
+                    }
+                },
+                "push" : {
+                    "unipush" : {
+                        "version" : "2",
+                        "offline" : true,
+                        "icons" : {
+                            "small" : {
+                                "hdpi" : "C:/Users/manual/Downloads/image_1775485185145.png"
+                            }
+                        }
                     }
                 }
             },
@@ -119,6 +144,19 @@
                         "spotlight@2x" : "unpackage/res/icons/80x80.png",
                         "spotlight@3x" : "unpackage/res/icons/120x120.png"
                     }
+                }
+            },
+            "splashscreen" : {
+                "androidStyle" : "default",
+                "useOriginalMsgbox" : false,
+                "android" : {
+                    "hdpi" : "C:/Users/manual/Downloads/未标题-1.png",
+                    "xhdpi" : "C:/Users/manual/Downloads/未标题-2.png",
+                    "xxhdpi" : "C:/Users/manual/Downloads/未标题-3.png"
+                },
+                "iosStyle" : "storyboard",
+                "ios" : {
+                    "storyboard" : "D:/迅雷下载/CustomStoryboard/CustomStoryboard/storyboard.zip"
                 }
             }
         }

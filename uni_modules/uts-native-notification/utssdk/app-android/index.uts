@@ -1,0 +1,596 @@
+﻿import { UTSAndroid } from "io.dcloud.uts"
+
+import Context from "android.content.Context"
+import Intent from "android.content.Intent"
+import Build from "android.os.Build"
+import Handler from "android.os.Handler"
+import Looper from "android.os.Looper"
+import Service from "android.app.Service"
+import IBinder from "android.os.IBinder"
+import Notification from "android.app.Notification"
+import NotificationChannel from "android.app.NotificationChannel"
+import NotificationManager from "android.app.NotificationManager"
+import NotificationCompat from "androidx.core.app.NotificationCompat"
+import NotificationManagerCompat from "androidx.core.app.NotificationManagerCompat"
+import ContextCompat from "androidx.core.content.ContextCompat"
+import PendingIntent from "android.app.PendingIntent"
+import AudioAttributes from "android.media.AudioAttributes"
+import RingtoneManager from "android.media.RingtoneManager"
+import Settings from "android.provider.Settings"
+import Runnable from "java.lang.Runnable"
+import BufferedReader from "java.io.BufferedReader"
+import InputStreamReader from "java.io.InputStreamReader"
+import URL from "java.net.URL"
+import HttpURLConnection from "java.net.HttpURLConnection"
+import StandardCharsets from "java.nio.charset.StandardCharsets"
+import JSONObject from "org.json.JSONObject"
+import JInteger from "java.lang.Integer"
+import JLong from "java.lang.Long"
+
+const PLUGIN_VERSION = "1.0.0"
+const CHANNEL_PENDING_PREFIX = "pending_"
+const CHANNEL_RESULT_PREFIX = "result_"
+const POLL_ENDPOINT = "/system/dashboard/pending-count-by-type"
+const POLL_MIN_INTERVAL_MS = 60000
+const FOREGROUND_SERVICE_CHANNEL_ID = "approval_polling_service"
+const FOREGROUND_SERVICE_ID = 3101
+const FOREGROUND_SERVICE_CLASS = "uts.native.notification.ApprovalPollingService"
+
+let pollingRunning = false
+let pollingHandler: Handler | null = null
+let pollingRunnable: Runnable | null = null
+let pollingIntervalMs = 3600000
+let pollingBaseUrl = ""
+let pollingToken = ""
+let pollingIsApprover = true
+let pollingEmployeeName = "员工"
+
+function utsToString(v: any): string {
+  if (v == null) return ""
+  return "" + v
+}
+
+function toInt(n: number): Int {
+  return JInteger.parseInt(utsToString(Math.floor(n)))
+}
+
+function toLong(n: number): Long {
+  return JLong.parseLong(utsToString(Math.floor(n)))
+}
+
+function getNotificationId(businessType: string, baseOffset: Int): Int {
+  return baseOffset
+}
+
+function buildLaunchIntent(context: Context, activity: any | null): Intent | null {
+  if (activity != null) {
+    const intent = new Intent(context, activity.javaClass)
+    intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP)
+    return intent
+  }
+  const launchIntent = context.getPackageManager().getLaunchIntentForPackage(context.getPackageName())
+  if (launchIntent != null) {
+    return launchIntent
+  }
+  return null
+}
+
+function createForegroundServiceChannel(context: Context): void {
+  if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+  const manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+  if (manager == null) return
+  const channel = new NotificationChannel(
+    FOREGROUND_SERVICE_CHANNEL_ID,
+    "审批通知后台服务",
+    NotificationManager.IMPORTANCE_LOW
+  )
+  channel.setDescription("后台轮询审批通知")
+  manager.createNotificationChannel(channel)
+}
+
+function buildForegroundServiceNotification(context: Context): Notification {
+  createForegroundServiceChannel(context)
+  const builder = new NotificationCompat.Builder(context, FOREGROUND_SERVICE_CHANNEL_ID)
+  builder.setContentTitle("审批通知后台服务")
+  builder.setContentText("正在后台检查审批通知")
+  builder.setSmallIcon(context.getApplicationInfo().icon)
+  builder.setOngoing(true)
+  builder.setPriority(NotificationCompat.PRIORITY_LOW)
+  return builder.build()
+}
+
+class ApprovalPollingService extends Service() {
+  override onBind(intent: Intent): IBinder | null {
+    return null
+  }
+
+  override onStartCommand(intent: Intent, flags: Int, startId: Int): Int {
+    try {
+      startForeground(toInt(FOREGROUND_SERVICE_ID), buildForegroundServiceNotification(this))
+    } catch (e) {
+      // ignore
+    }
+    return Service.START_STICKY
+  }
+
+  override onDestroy(): void {
+    try {
+      stopForeground(true)
+    } catch (e) {
+      // ignore
+    }
+  }
+}
+
+function buildServiceIntent(context: Context, className: string): Intent {
+  const intent = new Intent(context, context.javaClass)
+  intent.setClassName(context, className)
+  return intent
+}
+
+function resolveServiceClassNames(context: Context): Array<string> {
+  const appPackage = context.getPackageName()
+  return [
+    FOREGROUND_SERVICE_CLASS,
+    appPackage + ".ApprovalPollingService"
+  ]
+}
+
+function startForegroundServiceIfNeeded(): void {
+  const context = UTSAndroid.getAppContext()
+  if (context == null) return
+  const classNames = resolveServiceClassNames(context)
+  for (let i = 0; i < classNames.length; i++) {
+    try {
+      const intent = buildServiceIntent(context, classNames[i])
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        ContextCompat.startForegroundService(context, intent)
+      } else {
+        context.startService(intent)
+      }
+      return
+    } catch (e) {
+      // try next candidate
+    }
+  }
+}
+
+function stopForegroundServiceIfNeeded(): void {
+  const context = UTSAndroid.getAppContext()
+  if (context == null) return
+  const classNames = resolveServiceClassNames(context)
+  for (let i = 0; i < classNames.length; i++) {
+    try {
+      const intent = buildServiceIntent(context, classNames[i])
+      context.stopService(intent)
+    } catch (e) {
+      // ignore
+    }
+  }
+}
+
+
+function getBusinessTypeName(businessType: string): string {
+  if (businessType === "leave") return "请假"
+  if (businessType === "makeup") return "补卡"
+  if (businessType === "dayoff") return "调休"
+  if (businessType === "pending") return "待审批"
+  if (businessType === "approval_result") return "已审批"
+  return "申请"
+}
+
+function readString(obj: UTSJSONObject, key: string, fallback: string): string {
+  const value = obj[key]
+  if (value == null) return fallback
+  const str = utsToString(value)
+  return str.length > 0 ? str : fallback
+}
+
+function readNumber(obj: UTSJSONObject, key: string, fallback: number): number {
+  const raw = obj[key]
+  if (raw == null) return fallback
+  if (typeof raw === "number") {
+    if (Number.isFinite(raw)) return Math.floor(raw)
+    return fallback
+  }
+  const parsed = parseFloat(utsToString(raw))
+  if (Number.isFinite(parsed)) return Math.floor(parsed)
+  return fallback
+}
+
+function readBoolean(obj: UTSJSONObject, key: string, fallback: boolean): boolean {
+  const raw = obj[key]
+  if (raw == null) return fallback
+  if (typeof raw === "boolean") return raw
+  if (typeof raw === "number") return raw != 0
+  const text = utsToString(raw).toLowerCase()
+  if (text == "true" || text == "1") return true
+  if (text == "false" || text == "0") return false
+  return fallback
+}
+
+function normalizeInterval(value: number): number {
+  if (!Number.isFinite(value) || value < POLL_MIN_INTERVAL_MS) return POLL_MIN_INTERVAL_MS
+  return Math.floor(value)
+}
+
+function trimTrailingSlash(input: string): string {
+  let out = input.trim()
+  while (out.endsWith("/")) {
+    out = out.substring(0, out.length - 1)
+  }
+  return out
+}
+
+function buildAuthHeader(rawToken: string): string {
+  return rawToken.startsWith("Bearer ") ? rawToken : "Bearer " + rawToken
+}
+
+function safeError(e: any): string {
+  if (e == null) return "unknown"
+  if (typeof e === "string") return e as string
+  return utsToString(e)
+}
+
+function readAll(reader: BufferedReader): string {
+  let line = reader.readLine()
+  let buffer = ""
+  while (line != null) {
+    buffer += utsToString(line)
+    line = reader.readLine()
+  }
+  return buffer
+}
+
+class ApprovalPollTick implements Runnable {
+  override run(): void {
+    if (!pollingRunning) return
+    triggerApprovalPoll()
+    const h = pollingHandler
+    const r = pollingRunnable
+    if (h != null && r != null) {
+      h.postDelayed(r, toLong(pollingIntervalMs))
+    }
+  }
+}
+
+function startApprovalPollWorker(): void {
+  stopApprovalPollWorker()
+  const h = new Handler(Looper.getMainLooper())
+  const r = new ApprovalPollTick()
+  pollingHandler = h
+  pollingRunnable = r
+  h.postDelayed(r, toLong(500))
+}
+
+function stopApprovalPollWorker(): void {
+  const h = pollingHandler
+  const r = pollingRunnable
+  if (h != null && r != null) {
+    h.removeCallbacks(r)
+  }
+  pollingHandler = null
+  pollingRunnable = null
+}
+
+function triggerApprovalPoll(): void {
+  if (!pollingRunning) return
+  UTSAndroid.getDispatcher("io").async(function(_): void {
+    doApprovalPoll()
+  })
+}
+
+function doApprovalPoll(): void {
+  if (!pollingRunning) return
+  if (pollingBaseUrl.length == 0 || pollingToken.length == 0) return
+  let conn: HttpURLConnection | null = null
+  try {
+    const endpoint = trimTrailingSlash(pollingBaseUrl) + POLL_ENDPOINT
+    conn = new URL(endpoint).openConnection() as HttpURLConnection
+    conn.setRequestMethod("GET")
+    conn.setConnectTimeout(15000)
+    conn.setReadTimeout(15000)
+    conn.setRequestProperty("Accept", "application/json")
+    conn.setRequestProperty("Authorization", buildAuthHeader(pollingToken))
+
+    const status = conn.getResponseCode()
+    const stream = status >= 200 && status < 300 ? conn.getInputStream() : conn.getErrorStream()
+    if (stream == null) return
+
+    const reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))
+    const body = readAll(reader)
+    reader.close()
+
+    if (status < 200 || status >= 300) {
+      console.log("[UTS-Notification] Approval poll http=" + status + " body=" + body)
+      return
+    }
+
+    const json = new JSONObject(body)
+    const code = json.optInt("code", 200)
+    if (code != 200) {
+      console.log("[UTS-Notification] Approval poll code=" + code + " body=" + body)
+      return
+    }
+    const data = json.optJSONObject("data")
+    if (data == null) return
+    const approvedCount = data.optInt("approved", 0)
+    const pendingObj = data.optJSONObject("pending")
+    let totalPending = 0
+    if (pendingObj != null) {
+      totalPending += pendingObj.optInt("leave", 0)
+      totalPending += pendingObj.optInt("makeup", 0)
+      totalPending += pendingObj.optInt("dayoff", 0)
+    }
+
+    if (pollingIsApprover) {
+      if (totalPending > 0) {
+        showPendingApprovalNotification({
+          businessType: "pending",
+          employeeName: pollingEmployeeName,
+          count: totalPending
+        } as UTSJSONObject)
+      } else {
+        hidePendingApprovalNotification({ businessType: "pending" } as UTSJSONObject)
+      }
+      hideApprovalResultNotification({ businessType: "approval_result" } as UTSJSONObject)
+    } else {
+      if (approvedCount > 0) {
+        showApprovalResultNotification({
+          businessType: "approval_result",
+          count: approvedCount
+        } as UTSJSONObject)
+      } else {
+        hideApprovalResultNotification({ businessType: "approval_result" } as UTSJSONObject)
+      }
+      hidePendingApprovalNotification({ businessType: "pending" } as UTSJSONObject)
+    }
+  } catch (e) {
+    console.log("[UTS-Notification] Approval poll failed: " + safeError(e))
+  } finally {
+    const c = conn
+    if (c != null) {
+      c.disconnect()
+    }
+  }
+}
+
+function createNotificationChannel(channelId: string, name: string, importance: Int): void {
+  const context = UTSAndroid.getAppContext()
+  if (context == null) return
+   
+  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+    const manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    if (manager == null) return
+    const channel = new NotificationChannel(channelId, name, importance)
+    channel.setDescription("????")
+    channel.enableVibration(true)
+    channel.enableLights(true)
+    const soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+    const attrs = new AudioAttributes.Builder()
+      .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+      .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+      .build()
+    channel.setSound(soundUri, attrs)
+    manager.createNotificationChannel(channel)
+  }
+}
+
+export function showPendingApprovalNotification(options: UTSJSONObject): void {
+  const context = UTSAndroid.getAppContext()
+  if (context == null) return
+  const activity = UTSAndroid.getUniActivity()
+
+  const businessType = readString(options, "businessType", "leave")
+  const employeeName = readString(options, "employeeName", "员工")
+  const count = readNumber(options, "count", 1)
+  
+  const channelId = businessType === "pending" ? "pending_approval_high_v2" : ("pending_" + businessType + "_high_v2")
+  const notificationId = toInt(2100)
+
+  createNotificationChannel(channelId, "待审批通知", NotificationManager.IMPORTANCE_HIGH)
+
+  const intent = buildLaunchIntent(context, activity)
+  if (intent != null) {
+    intent.putExtra("notification_type", "pending_approval")
+    intent.putExtra("business_type", businessType)
+    intent.putExtra("count", count)
+  }
+
+  const typeName = getBusinessTypeName(businessType)
+  let title = ""
+  let content = ""
+  if (businessType === "pending") {
+    title = "您有 " + count + " 条待审批"
+    content = "您有 " + count + " 条待审批申请，点击查看"
+  } else {
+    title = "您有 " + count + " 条" + typeName + "待审批"
+    content = employeeName + "提交了" + typeName + "申请，点击查看"
+  }
+
+  const builder = new NotificationCompat.Builder(context, channelId)
+  builder.setContentTitle(title)
+  builder.setContentText(content)
+  builder.setSmallIcon(context.getApplicationInfo().icon)
+  if (intent != null) {
+    const pendingIntent = PendingIntent.getActivity(
+      context,
+      toInt(0),
+      intent,
+      PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+    )
+    builder.setContentIntent(pendingIntent)
+  }
+  builder.setPriority(NotificationCompat.PRIORITY_HIGH)
+  builder.setDefaults(Notification.DEFAULT_ALL)
+  builder.setCategory(NotificationCompat.CATEGORY_MESSAGE)
+  builder.setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+  builder.setOnlyAlertOnce(false)
+
+  const manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+  if (manager != null) {
+    manager.notify(notificationId, builder.build())
+    console.log("[UTS-Notification] Show pending notification: id=" + notificationId)
+  }
+}
+
+export function hidePendingApprovalNotification(options: UTSJSONObject): void {
+  const context = UTSAndroid.getAppContext()
+  if (context == null) return
+
+  const businessType = readString(options, "businessType", "leave")
+  const notificationId = getNotificationId(businessType, toInt(2100))
+  const manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+  if (manager != null) {
+    manager.cancel(notificationId)
+    console.log("[UTS-Notification] Hide pending notification: id=" + notificationId)
+  }
+}
+
+export function showApprovalResultNotification(options: UTSJSONObject): void {
+  const context = UTSAndroid.getAppContext()
+  if (context == null) return
+  const activity = UTSAndroid.getUniActivity()
+
+  const businessType = readString(options, "businessType", "approval_result")
+  const count = readNumber(options, "count", 1)
+  
+  const channelId = businessType === "approval_result" ? "approval_result_high_v2" : ("result_" + businessType + "_high_v2")
+  const notificationId = toInt(2200)
+
+  createNotificationChannel(channelId, "审批结果通知", NotificationManager.IMPORTANCE_HIGH)
+
+  const intent = buildLaunchIntent(context, activity)
+  if (intent != null) {
+    intent.putExtra("notification_type", "approval_result")
+    intent.putExtra("business_type", businessType)
+  }
+
+  const title = "您有 " + count + " 条已审批通知"
+  const content = "您有 " + count + " 条审批结果等待查看，点击查看详情"
+
+  const builder = new NotificationCompat.Builder(context, channelId)
+  builder.setContentTitle(title)
+  builder.setContentText(content)
+  builder.setSmallIcon(context.getApplicationInfo().icon)
+  if (intent != null) {
+    const pendingIntent = PendingIntent.getActivity(
+      context,
+      toInt(0),
+      intent,
+      PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+    )
+    builder.setContentIntent(pendingIntent)
+  }
+  builder.setPriority(NotificationCompat.PRIORITY_HIGH)
+  builder.setDefaults(Notification.DEFAULT_ALL)
+  builder.setCategory(NotificationCompat.CATEGORY_MESSAGE)
+  builder.setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+  builder.setOnlyAlertOnce(false)
+  builder.setAutoCancel(true)
+
+  const manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+  if (manager != null) {
+    manager.notify(notificationId, builder.build())
+    console.log("[UTS-Notification] Show approval result notification: id=" + notificationId + ", count=" + count)
+  }
+}
+
+export function hideApprovalResultNotification(options: UTSJSONObject): void {
+  const context = UTSAndroid.getAppContext()
+  if (context == null) return
+
+  const notificationId = toInt(2200)
+  const manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+  if (manager != null) {
+    manager.cancel(notificationId)
+    console.log("[UTS-Notification] Hide approval result notification: id=" + notificationId)
+  }
+}
+
+export function hideAllNotifications(): void {
+  const context = UTSAndroid.getAppContext()
+  if (context == null) return
+
+  const manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+  if (manager != null) {
+    manager.cancelAll()
+    console.log("[UTS-Notification] Hide all notifications")
+  }
+}
+
+export function checkNotificationPermission(): boolean {
+  const activity = UTSAndroid.getUniActivity()
+  if (activity == null) return false
+  return NotificationManagerCompat.from(activity).areNotificationsEnabled()
+}
+
+export function requestNotificationPermission(): void {
+  const activity = UTSAndroid.getUniActivity()
+  if (activity == null) return
+  const intent = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+  intent.putExtra(Settings.EXTRA_APP_PACKAGE, activity.getPackageName())
+  activity.startActivity(intent)
+  console.log("[UTS-Notification] Open notification settings")
+}
+
+export function getPluginVersion(): string {
+  return PLUGIN_VERSION
+}
+
+export function startApprovalForegroundService(): UTSJSONObject {
+  try {
+    startForegroundServiceIfNeeded()
+    return { success: true, message: "started" }
+  } catch (e) {
+    return { success: false, message: safeError(e) }
+  }
+}
+
+export function stopApprovalForegroundService(): UTSJSONObject {
+  try {
+    stopForegroundServiceIfNeeded()
+    return { success: true, message: "stopped" }
+  } catch (e) {
+    return { success: false, message: safeError(e) }
+  }
+}
+
+export function startApprovalPolling(options: UTSJSONObject): UTSJSONObject {
+  const baseUrl = readString(options, "baseUrl", "")
+  const token = readString(options, "token", "")
+  const intervalMs = readNumber(options, "intervalMs", pollingIntervalMs)
+  const isApprover = readBoolean(options, "isApprover", true)
+  const employeeName = readString(options, "employeeName", "å‘˜å·¥")
+
+  if (baseUrl.length == 0 || token.length == 0) {
+    return { success: false, message: "baseUrl/token required" }
+  }
+
+  pollingBaseUrl = baseUrl
+  pollingToken = token
+  pollingIntervalMs = normalizeInterval(intervalMs)
+  pollingIsApprover = isApprover
+  pollingEmployeeName = employeeName
+  pollingRunning = true
+  startApprovalPollWorker()
+  triggerApprovalPoll()
+
+  return { success: true, message: "started", intervalMs: pollingIntervalMs }
+}
+
+export function stopApprovalPolling(): UTSJSONObject {
+  pollingRunning = false
+  stopApprovalPollWorker()
+  return { success: true, message: "stopped" }
+}
+
+export function getApprovalPollingState(): UTSJSONObject {
+  return {
+    running: pollingRunning,
+    intervalMs: pollingIntervalMs,
+    baseUrl: pollingBaseUrl,
+    isApprover: pollingIsApprover
+  }
+}
+

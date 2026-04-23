@@ -18,6 +18,9 @@
         <view class="call-footer">
           <text class="duration">时长: {{ item.callDuration || 0 }}秒</text>
           <text class="ai-badge" v-if="item.fromLlm === 1">🤖 已分析</text>
+          <view class="sync-btn" v-if="item.fromLlm === 1 && !item.syncedToFollow" @click.stop="handleSync(item)">
+            <text>同步到跟进</text>
+          </view>
         </view>
       </view>
     </view>
@@ -32,6 +35,7 @@
 import { ref } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
 import { getCallList } from '@/api/call'
+import { syncToFollow } from '@/api/audioAnalysis'
 
 const list = ref([])
 const loading = ref(false)
@@ -66,6 +70,28 @@ const formatTime = (time) => {
 const goDetail = (item) => {
   // 可以跳转到详情页查看AI分析结果
   uni.showToast({ title: '查看详情功能待开发', icon: 'none' })
+}
+
+const handleSync = async (item) => {
+  uni.showModal({
+    title: '同步到跟进',
+    content: '确定将此通话记录同步到跟进记录吗?',
+    success: async (res) => {
+      if (res.confirm) {
+        try {
+          const result = await syncToFollow(item.id)
+          if (result.code === 200) {
+            uni.showToast({ title: '同步成功', icon: 'success' })
+            loadList()
+          } else {
+            uni.showToast({ title: result.msg || '同步失败', icon: 'none' })
+          }
+        } catch (e) {
+          uni.showToast({ title: '同步失败', icon: 'none' })
+        }
+      }
+    }
+  })
 }
 </script>
 
@@ -163,6 +189,15 @@ const goDetail = (item) => {
   background: #d1fae5;
   padding: 4rpx 16rpx;
   border-radius: 24rpx;
+}
+
+.sync-btn {
+  font-size: 24rpx;
+  color: #2563eb;
+  background: #dbeafe;
+  padding: 4rpx 16rpx;
+  border-radius: 24rpx;
+  margin-left: 12rpx;
 }
 
 .empty {

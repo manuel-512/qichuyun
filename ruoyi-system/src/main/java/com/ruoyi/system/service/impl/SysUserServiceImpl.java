@@ -16,6 +16,7 @@ import com.ruoyi.common.constant.UserConstants;
 import com.ruoyi.common.core.domain.entity.SysRole;
 import com.ruoyi.common.core.domain.entity.SysUser;
 import com.ruoyi.common.exception.ServiceException;
+import com.ruoyi.common.utils.MessageUtils;
 import com.ruoyi.common.utils.SecurityUtils;
 import com.ruoyi.common.utils.StringUtils;
 import com.ruoyi.common.utils.bean.BeanValidators;
@@ -115,6 +116,44 @@ public class SysUserServiceImpl implements ISysUserService
     public SysUser selectUserByUserName(String userName)
     {
         return userMapper.selectUserByUserName(userName);
+    }
+
+    /**
+     * 登录标识：用户名 → 手机号 → 真实姓名（须唯一）
+     */
+    @Override
+    public SysUser selectUserForLogin(String loginKey)
+    {
+        if (StringUtils.isEmpty(loginKey))
+        {
+            return null;
+        }
+        String key = loginKey.trim();
+        SysUser user = userMapper.selectUserByUserName(key);
+        if (StringUtils.isNotNull(user))
+        {
+            return user;
+        }
+        user = userMapper.selectUserByPhonenumber(key);
+        if (StringUtils.isNotNull(user))
+        {
+            return user;
+        }
+        int nameCount = userMapper.countUserByRealName(key);
+        if (nameCount == 0)
+        {
+            return null;
+        }
+        if (nameCount > 1)
+        {
+            throw new ServiceException(MessageUtils.message("user.login.realName.notUnique"));
+        }
+        Long userId = userMapper.selectUserIdByRealName(key);
+        if (userId == null)
+        {
+            return null;
+        }
+        return userMapper.selectUserById(userId);
     }
 
     /**
@@ -218,6 +257,24 @@ public class SysUserServiceImpl implements ISysUserService
     }
 
     /**
+     * 校验身份证号是否唯一
+     *
+     * @param user 用户信息
+     * @return
+     */
+    @Override
+    public boolean checkIdCardUnique(SysUser user)
+    {
+        Long userId = StringUtils.isNull(user.getUserId()) ? -1L : user.getUserId();
+        SysUser info = userMapper.checkIdCardUnique(user.getIdCard());
+        if (StringUtils.isNotNull(info) && info.getUserId().longValue() != userId.longValue())
+        {
+            return UserConstants.NOT_UNIQUE;
+        }
+        return UserConstants.UNIQUE;
+    }
+
+    /**
      * 校验用户是否允许操作
      * 
      * @param user 用户信息
@@ -277,9 +334,19 @@ public class SysUserServiceImpl implements ISysUserService
      * @return 结果
      */
     @Override
+    @Transactional
     public boolean registerUser(SysUser user)
     {
-        return userMapper.insertUser(user) > 0;
+        int rows = userMapper.insertUser(user);
+        if (rows <= 0)
+        {
+            return false;
+        }
+        if (StringUtils.isNotEmpty(user.getRoleIds()))
+        {
+            insertUserRole(user);
+        }
+        return true;
     }
 
     /**

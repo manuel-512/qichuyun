@@ -194,6 +194,14 @@ public class FileUploadUtils
 
         String fileName = file.getOriginalFilename();
         String extension = getExtension(file);
+
+        if (allowedExtension == MimeTypeUtils.IMAGE_EXTENSION)
+        {
+            if (!isImage(file))
+            {
+                throw new InvalidExtensionException.InvalidImageExtensionException(allowedExtension, extension, fileName);
+            }
+        }
         if (allowedExtension != null && !isAllowedExtension(extension, allowedExtension))
         {
             if (allowedExtension == MimeTypeUtils.IMAGE_EXTENSION)
@@ -256,5 +264,37 @@ public class FileUploadUtils
             extension = MimeTypeUtils.getExtension(Objects.requireNonNull(file.getContentType()));
         }
         return extension;
+    }
+
+    private static final byte[] JPEG_HEADER = new byte[] { (byte) 0xFF, (byte) 0xD8 };
+    private static final byte[] PNG_HEADER = new byte[] { (byte) 0x89, 0x50, 0x4E, 0x47 };
+    private static final byte[] GIF_HEADER = new byte[] { 0x47, 0x49, 0x46, 0x38 };
+    private static final byte[] BMP_HEADER = new byte[] { 0x42, 0x4D };
+
+    /**
+     * 判断文件头是否为真实的图片格式
+     */
+    public static boolean isImage(MultipartFile file) {
+        try {
+            byte[] header = new byte[4];
+            int read = file.getInputStream().read(header, 0, 4);
+            if (read < 2) {
+                return false;
+            }
+            return startsWith(header, JPEG_HEADER) || 
+                   startsWith(header, PNG_HEADER) || 
+                   startsWith(header, GIF_HEADER) || 
+                   startsWith(header, BMP_HEADER);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private static boolean startsWith(byte[] source, byte[] match) {
+        if (source == null || match == null || source.length < match.length) return false;
+        for (int i = 0; i < match.length; i++) {
+            if (source[i] != match[i]) return false;
+        }
+        return true;
     }
 }

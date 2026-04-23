@@ -25,6 +25,7 @@ import com.ruoyi.common.utils.DateUtils;
 import com.ruoyi.system.config.AiLlmConfig;
 import com.ruoyi.system.domain.CustomerAiAnalysis;
 import com.ruoyi.system.domain.CustomerAiLevelHistory;
+import com.ruoyi.system.domain.CustomerAiProgress;
 import com.ruoyi.system.domain.CustomerFollowAiAnalysis;
 import com.ruoyi.system.domain.CustomerFollowRecord;
 import com.ruoyi.system.domain.CustomerInfo;
@@ -34,6 +35,7 @@ import com.ruoyi.system.mapper.CustomerFollowAiAnalysisMapper;
 import com.ruoyi.system.mapper.CustomerFollowRecordMapper;
 import com.ruoyi.system.mapper.CustomerInfoMapper;
 import com.ruoyi.system.service.ICustomerAiService;
+import com.ruoyi.system.service.helper.CustomerAiProgressTracker;
 
 /**
  * 客户AI智能分析Service实现
@@ -175,6 +177,9 @@ public class CustomerAiServiceImpl implements ICustomerAiService
     @Autowired
     private AiLlmConfig aiLlmConfig;
 
+    @Autowired
+    private CustomerAiProgressTracker customerAiProgressTracker;
+
     private final HttpClient httpClient;
 
     public CustomerAiServiceImpl()
@@ -205,11 +210,19 @@ public class CustomerAiServiceImpl implements ICustomerAiService
         return doAnalyze(customerId);
     }
 
+    @Override
+    public CustomerAiProgress getAnalysisProgress(Long customerId)
+    {
+        return customerAiProgressTracker.get(customerId);
+    }
+
     /**
      * 执行分析核心逻辑
      */
     private CustomerAiAnalysis doAnalyze(Long customerId)
     {
+        customerAiProgressTracker.start(customerId, "profile", 6, "正在载入客户档案与基础画像...");
+
         // 1. 加载客户信息
         CustomerInfo customer = customerInfoMapper.selectCustomerInfoById(customerId);
         if (customer == null)
@@ -218,6 +231,7 @@ public class CustomerAiServiceImpl implements ICustomerAiService
         }
 
         // 2. 加载全部跟进记录
+        customerAiProgressTracker.update(customerId, "follow", 24, "正在整理跟进记录、客户状态与行为特征...");
         CustomerFollowRecord query = new CustomerFollowRecord();
         query.setCustomerId(customerId);
         List<CustomerFollowRecord> follows = followRecordMapper.selectCustomerFollowRecordList(query);
@@ -226,6 +240,7 @@ public class CustomerAiServiceImpl implements ICustomerAiService
         CustomerAiAnalysis result = null;
         if (aiLlmConfig != null && aiLlmConfig.isAvailable())
         {
+            customerAiProgressTracker.update(customerId, "llm", 48, "正在准备大模型分析上下文...");
             try
             {
                 log.info("即将调用LLM分析: customerId={}", customerId);
@@ -234,8 +249,13 @@ public class CustomerAiServiceImpl implements ICustomerAiService
             }
             catch (Exception e)
             {
+                customerAiProgressTracker.update(customerId, "llm", 72, "大模型调用异常，正在切换规则引擎继续分析...");
                 log.error("LLM分析客户[{}]失败，回退到规则引擎: {}", customerId, e.getMessage(), e);
             }
+        }
+        else
+        {
+            customerAiProgressTracker.update(customerId, "llm", 72, "大模型当前不可用，正在切换规则引擎继续分析...");
         }
 
         // 4. LLM不可用或失败，使用规则引擎
@@ -245,6 +265,7 @@ public class CustomerAiServiceImpl implements ICustomerAiService
         }
 
         // 5. 存入/更新数据库
+        customerAiProgressTracker.update(customerId, "result", 88, "正在生成综合评分、建议并写入分析结果...");
         result.setCustomerId(customerId);
         result.setAnalyzedAt(new Date());
 
@@ -277,9 +298,11 @@ public class CustomerAiServiceImpl implements ICustomerAiService
         }
 
         // 8. 写入等级历史记录
+        customerAiProgressTracker.update(customerId, "result", 96, "正在保存等级历史与变化原因...");
         saveLevelHistory(result);
 
         result.setStale(false);
+        customerAiProgressTracker.complete(customerId, "completed", 100, buildProgressCompleteMessage(result), result.getFromLlm());
         return result;
     }
 
@@ -296,10 +319,12 @@ public class CustomerAiServiceImpl implements ICustomerAiService
         String configError = aiLlmConfig.getValidationError();
         if (configError != null)
         {
+            customerAiProgressTracker.update(customer.getId(), "llm", 58, "大模型配置校验未通过，准备切换规则引擎...");
             log.error("LLM配置验证失败: {}", configError);
             return null;
         }
 
+        customerAiProgressTracker.update(customer.getId(), "llm", 56, "正在构建客户画像与跟进记录提示词...");
         log.info("准备构建提示词: customerId={}", customer.getId());
         String userPrompt = buildPrompt(customer, follows);
         log.info("提示词构建完成: customerId={}, 长度={}", customer.getId(), userPrompt.length());
@@ -315,12 +340,14 @@ public class CustomerAiServiceImpl implements ICustomerAiService
             try
             {
                 String response = callLlmApi(userPrompt);
+                customerAiProgressTracker.update(customer.getId(), "result", 82, "大模型已返回结果，正在解析评分与建议...");
                 log.info("LLM响应成功(第{}次): 响应长度={}字符", attempt, response != null ? response.length() : 0);
 
                 CustomerAiAnalysis result = parseLlmResponse(response);
                 if (result != null)
                 {
                     result.setFromLlm(true);
+                    customerAiProgressTracker.update(customer.getId(), "result", 86, "大模型分析完成，正在整理综合结论...");
                     log.info("LLM客户分析成功: customerId={}, score={}, level={}",
                             customer.getId(), result.getAiScore(), result.getAiLevel());
                     return result;
@@ -351,6 +378,8 @@ public class CustomerAiServiceImpl implements ICustomerAiService
                         ? baseDelayMs * (1 << (attempt - 1))
                         : baseDelayMs;
 
+                    customerAiProgressTracker.update(customer.getId(), "llm", 68,
+                            String.format("大模型响应波动，正在进行第%d次重试...", attempt + 1));
                     log.warn("将在{}ms后重试第{}次", delayMs, attempt + 1);
 
                     try
@@ -372,6 +401,7 @@ public class CustomerAiServiceImpl implements ICustomerAiService
             }
         }
 
+        customerAiProgressTracker.update(customer.getId(), "llm", 72, "大模型分析未成功，正在切换规则引擎继续分析...");
         log.error("LLM分析最终失败: customerId={}, 已尝试{}次，将回退到规则引擎",
                 customer.getId(), maxRetries);
         return null;
@@ -747,6 +777,7 @@ public class CustomerAiServiceImpl implements ICustomerAiService
      */
     private CustomerAiAnalysis analyzeByRules(CustomerInfo customer, List<CustomerFollowRecord> follows)
     {
+        customerAiProgressTracker.update(customer.getId(), "llm", 74, "正在使用规则引擎补充等级分析...");
         log.info("使用规则引擎分析客户[{}]: {}", customer.getId(), customer.getCustomerName());
 
         CustomerAiAnalysis result = new CustomerAiAnalysis();
@@ -908,6 +939,7 @@ public class CustomerAiServiceImpl implements ICustomerAiService
         scores.put("output", outputScore);
         result.getParams().put("dimensionScores", scores);
 
+        customerAiProgressTracker.update(customer.getId(), "result", 84, "规则分析完成，正在整理综合结论...");
         return result;
     }
 
@@ -922,6 +954,10 @@ public class CustomerAiServiceImpl implements ICustomerAiService
         CustomerFollowRecord query = new CustomerFollowRecord();
         query.setCustomerId(customerId);
         List<CustomerFollowRecord> follows = followRecordMapper.selectCustomerFollowRecordList(query);
+        if (follows == null || follows.isEmpty())
+        {
+            return new ArrayList<>();
+        }
 
         List<Long> followIds = new ArrayList<>();
         for (CustomerFollowRecord f : follows) followIds.add(f.getId());
@@ -1152,6 +1188,17 @@ public class CustomerAiServiceImpl implements ICustomerAiService
     /**
      * 保存等级历史快照（每天一条记录，等级变化时更新）
      */
+    private String buildProgressCompleteMessage(CustomerAiAnalysis result)
+    {
+        if (result == null)
+        {
+            return "AI等级分析已完成";
+        }
+        return Boolean.TRUE.equals(result.getFromLlm())
+                ? "AI等级分析已完成（大模型）"
+                : "AI等级分析已完成（规则引擎）";
+    }
+
     @SuppressWarnings("unchecked")
     private void saveLevelHistory(CustomerAiAnalysis result)
     {

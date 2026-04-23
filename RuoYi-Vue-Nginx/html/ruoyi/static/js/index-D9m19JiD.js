@@ -1,0 +1,1 @@
+import{aB as s,aD as c,y as n,B as p}from"./vendor-vue-BxCV1f6S.js";import"./vendor-YBXVZYA-.js";const B={__name:"index",setup(u){const e=s(),t=c(),{params:a,query:o}=e,{path:r}=a;return t.replace({path:"/"+r,query:o}),(_,m)=>(n(),p("div"))}};export{B as default};

@@ -13,10 +13,15 @@
         <result property="aiAnalysis" column="ai_analysis"/>
         <result property="duration" column="duration"/>
         <result property="createTime" column="create_time"/>
+        <result property="status" column="status"/>
+        <result property="progress" column="progress"/>
+        <result property="errorMessage" column="error_message"/>
+        <result property="syncedToFollow" column="synced_to_follow"/>
+        <result property="syncedFollowId" column="synced_follow_id"/>
     </resultMap>
 
     <sql id="selectAudioAnalysisRecordVo">
-        select id, customer_id, user_id, user_name, file_url, transcript_text, summary, ai_analysis, duration, create_time
+        select id, customer_id, user_id, user_name, file_url, transcript_text, summary, ai_analysis, duration, create_time, status, progress, error_message, synced_to_follow, synced_follow_id
         from audio_analysis_record
     </sql>
 
@@ -64,6 +69,11 @@
             <if test="transcriptText != null">transcript_text = #{transcriptText},</if>
             <if test="summary != null">summary = #{summary},</if>
             <if test="aiAnalysis != null">ai_analysis = #{aiAnalysis},</if>
+            <if test="status != null">status = #{status},</if>
+            <if test="progress != null">progress = #{progress},</if>
+            <if test="errorMessage != null">error_message = #{errorMessage},</if>
+            <if test="syncedToFollow != null">synced_to_follow = #{syncedToFollow},</if>
+            <if test="syncedFollowId != null">synced_follow_id = #{syncedFollowId},</if>
         </trim>
         where id = #{id}
     </update>

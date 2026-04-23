@@ -3,6 +3,10 @@ package com.ruoyi.web.controller.system;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+import org.springframework.web.bind.annotation.RequestParam;
+import com.ruoyi.common.utils.SecurityUtils;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -194,5 +198,31 @@ public class LeaveApplicationController extends BaseController
         Map<String, Object> result = new HashMap<>();
         result.put("isOnLeave", isOnLeave);
         return success(result);
+    }
+
+    /**
+     * 获取员工已占用的日期列表，供前端日历组件禁用
+     * 包含待审批(0)和已审批通过(1)的请假及调休日期
+     *
+     * @param employeeId  员工ID（管理员可指定，非管理员自动使用当前用户ID）
+     * @param excludeId   排除的请假ID（修改请假时传入，避免当前记录的日期被禁用）
+     */
+    @PreAuthorize("@ss.hasPermi('system:leave:list')")
+    @GetMapping("/occupiedDates")
+    public AjaxResult getOccupiedDates(
+            @RequestParam(required = false) Long employeeId,
+            @RequestParam(required = false) Long excludeId)
+    {
+        // 非管理员只能查自己的占用日期
+        SysUser currentUser = SecurityUtils.getLoginUser().getUser();
+        boolean hasGlobalView = currentUser.getRoles().stream()
+            .anyMatch(role -> "admin".equals(role.getRoleKey())
+                || "general_manager".equals(role.getRoleKey())
+                || "admin_manager".equals(role.getRoleKey())
+                || "admin_staff".equals(role.getRoleKey()));
+        if (!hasGlobalView || employeeId == null) {
+            employeeId = getUserId();
+        }
+        return success(leaveApplicationService.getOccupiedDates(employeeId, excludeId));
     }
 }

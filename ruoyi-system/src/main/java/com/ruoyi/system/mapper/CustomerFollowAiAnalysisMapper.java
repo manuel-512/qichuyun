@@ -30,4 +30,9 @@ public interface CustomerFollowAiAnalysisMapper
      * 更新分析结果
      */
     int updateByFollowId(CustomerFollowAiAnalysis analysis);
+
+    /**
+     * 删除某条跟进对应的分析缓存（跟进变更后需重算）
+     */
+    int deleteByFollowId(Long followId);
 }

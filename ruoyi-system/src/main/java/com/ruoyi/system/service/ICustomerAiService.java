@@ -4,6 +4,7 @@ import java.util.List;
 import com.alibaba.fastjson2.JSONObject;
 import com.ruoyi.system.domain.CustomerAiAnalysis;
 import com.ruoyi.system.domain.CustomerAiLevelHistory;
+import com.ruoyi.system.domain.CustomerAiProgress;
 
 /**
  * 客户AI智能分析Service接口
@@ -28,6 +29,8 @@ public interface ICustomerAiService
      * @return 分析结果
      */
     public CustomerAiAnalysis reAnalyze(Long customerId);
+
+    public CustomerAiProgress getAnalysisProgress(Long customerId);
 
     /**
      * 获取每条跟进记录的独立AI分析（不依赖客户级分析）

@@ -7,12 +7,16 @@ import java.util.stream.Collectors;
 import java.text.SimpleDateFormat;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import com.ruoyi.common.exception.ServiceException;
+import com.ruoyi.common.utils.SecurityUtils;
+import com.ruoyi.common.utils.StringUtils;
 import com.ruoyi.system.mapper.CustomerArchiveMapper;
 import com.ruoyi.system.mapper.CustomerInfoMapper;
 import com.ruoyi.system.domain.CustomerArchive;
 import com.ruoyi.system.domain.CustomerInfo;
 import com.ruoyi.system.domain.dto.CustomerArchiveTreeDTO;
 import com.ruoyi.system.service.ICustomerArchiveService;
+import com.ruoyi.system.service.helper.CustomerVisibilityHelper;
 
 /**
  * 客户档案Service实现
@@ -28,47 +32,77 @@ public class CustomerArchiveServiceImpl implements ICustomerArchiveService {
     @Autowired
     private CustomerInfoMapper customerInfoMapper;
 
+    @Autowired
+    private CustomerVisibilityHelper customerVisibilityHelper;
+
     @Override
     public CustomerArchive selectCustomerArchiveById(Long id) {
-        return customerArchiveMapper.selectCustomerArchiveById(id);
+        CustomerArchive a = customerArchiveMapper.selectCustomerArchiveById(id);
+        if (a == null || !customerVisibilityHelper.canAccessArchive(a)) {
+            return null;
+        }
+        return a;
     }
 
     @Override
     public List<CustomerArchive> selectCustomerArchiveList(CustomerArchive customerArchive) {
+        customerVisibilityHelper.applyArchiveScopedFilter(customerArchive);
         return customerArchiveMapper.selectCustomerArchiveList(customerArchive);
     }
 
     @Override
     public int insertCustomerArchive(CustomerArchive customerArchive) {
+        if (StringUtils.isEmpty(customerArchive.getUploadBy())) {
+            customerArchive.setUploadBy(SecurityUtils.getUsername());
+        }
         return customerArchiveMapper.insertCustomerArchive(customerArchive);
     }
 
     @Override
     public int updateCustomerArchive(CustomerArchive customerArchive) {
+        CustomerArchive existing = customerArchiveMapper.selectCustomerArchiveById(customerArchive.getId());
+        if (existing == null) {
+            throw new ServiceException("档案不存在");
+        }
+        if (!customerVisibilityHelper.canAccessArchive(existing)) {
+            throw new ServiceException("无权修改该档案");
+        }
         return customerArchiveMapper.updateCustomerArchive(customerArchive);
     }
 
     @Override
     public int deleteCustomerArchiveByIds(Long[] ids) {
+        if (ids == null) {
+            return 0;
+        }
+        for (Long id : ids) {
+            CustomerArchive a = customerArchiveMapper.selectCustomerArchiveById(id);
+            if (a == null || !customerVisibilityHelper.canAccessArchive(a)) {
+                throw new ServiceException("无权删除档案");
+            }
+        }
         return customerArchiveMapper.deleteCustomerArchiveByIds(ids);
     }
 
     @Override
     public int deleteCustomerArchiveById(Long id) {
+        CustomerArchive a = customerArchiveMapper.selectCustomerArchiveById(id);
+        if (a == null || !customerVisibilityHelper.canAccessArchive(a)) {
+            throw new ServiceException("无权删除该档案");
+        }
         return customerArchiveMapper.deleteCustomerArchiveById(id);
     }
 
     @Override
     public List<CustomerArchiveTreeDTO> selectCustomerArchiveTree() {
-        // 查询所有档案
-        List<CustomerArchive> allArchives = customerArchiveMapper.selectCustomerArchiveList(new CustomerArchive());
+        CustomerArchive query = new CustomerArchive();
+        customerVisibilityHelper.applyArchiveScopedFilter(query);
+        List<CustomerArchive> allArchives = customerArchiveMapper.selectCustomerArchiveList(query);
 
-        // 按客户ID分组
         Map<Long, List<CustomerArchive>> archivesByCustomer = allArchives.stream()
             .filter(archive -> archive.getCustomerId() != null)
             .collect(Collectors.groupingBy(CustomerArchive::getCustomerId));
 
-        // 构建树状结构
         List<CustomerArchiveTreeDTO> treeList = new ArrayList<>();
         SimpleDateFormat dateFormat = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
 
@@ -76,24 +110,20 @@ public class CustomerArchiveServiceImpl implements ICustomerArchiveService {
             Long customerId = entry.getKey();
             List<CustomerArchive> archives = entry.getValue();
 
-            // 获取客户信息
             CustomerInfo customer = customerInfoMapper.selectCustomerInfoById(customerId);
             if (customer == null) {
-                continue; // 跳过不存在的客户
+                continue;
             }
 
-            // 只显示成交客户（customerStatus = 2）
             if (customer.getCustomerStatus() == null || customer.getCustomerStatus() != 2) {
                 continue;
             }
 
-            // 构建树节点
             CustomerArchiveTreeDTO treeNode = new CustomerArchiveTreeDTO();
             treeNode.setCustomerId(customerId);
             treeNode.setCustomerName(customer.getCustomerName());
             treeNode.setFileCount(archives.size());
 
-            // 构建文件列表
             List<CustomerArchiveTreeDTO.ArchiveFileDTO> files = new ArrayList<>();
             for (CustomerArchive archive : archives) {
                 CustomerArchiveTreeDTO.ArchiveFileDTO fileDTO = new CustomerArchiveTreeDTO.ArchiveFileDTO();

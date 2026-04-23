@@ -54,8 +54,20 @@ public interface DashboardMapper
     /** 统计成交客户数 - 按负责人 */
     int selectDealCustomerCount(@Param("ownerId") Long ownerId);
 
+    /** 统计成交客户数 - 全部 */
+    int selectDealCustomerCountAll();
+
+    /** 统计成交客户数 - 按部门 */
+    int selectDealCustomerCountByDept(@Param("deptId") Long deptId);
+
     /** 统计成交客户总面积 - 按负责人 */
     Double selectDealCustomerArea(@Param("ownerId") Long ownerId);
+
+    /** 统计成交客户总面积 - 全部 */
+    Double selectDealCustomerAreaAll();
+
+    /** 统计成交客户总面积 - 按部门 */
+    Double selectDealCustomerAreaByDept(@Param("deptId") Long deptId);
 
     /** 标记请假申请已读 */
     void markLeaveRead(@Param("id") Long id, @Param("employeeId") Long employeeId);
@@ -65,4 +77,13 @@ public interface DashboardMapper
 
     /** 标记调休申请已读 */
     void markDayoffRead(@Param("id") Long id, @Param("employeeId") Long employeeId);
+
+    /** 标记当前用户所有请假申请已读 */
+    void markAllLeaveRead(@Param("employeeId") Long employeeId);
+
+    /** 标记当前用户所有补卡申请已读 */
+    void markAllMakeupRead(@Param("employeeId") Long employeeId);
+
+    /** 标记当前用户所有调休申请已读 */
+    void markAllDayoffRead(@Param("employeeId") Long employeeId);
 }

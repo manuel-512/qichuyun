@@ -160,7 +160,7 @@ public class CustomerFollowRecordController extends BaseController
     @GetMapping("/customer/{customerId}")
     public TableDataInfo customerRecords(@PathVariable("customerId") Long customerId)
     {
-        startPage();
+        // 按客户拉全量跟进，不做分页（避免 APP/Web 弹窗只显示第一页）
         List<FollowRecordListDTO> list = customerFollowRecordService.selectFollowRecordListByCustomerId(customerId);
         return getDataTable(list);
     }

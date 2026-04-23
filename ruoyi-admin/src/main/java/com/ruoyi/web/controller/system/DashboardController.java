@@ -30,12 +30,40 @@ public class DashboardController extends BaseController
     }
 
     /**
+     * 获取待审批数量（轻量 API，用于 APP 轮询）
+     */
+    @GetMapping("/pending-count")
+    public AjaxResult getPendingCount()
+    {
+        return success(dashboardService.getPendingCount());
+    }
+
+    /**
+     * 获取按类型分类的待审批数量（用于 APP 轮询显示通知）
+     */
+    @GetMapping("/pending-count-by-type")
+    public AjaxResult getPendingCountByType()
+    {
+        return success(dashboardService.getPendingCountByType());
+    }
+
+    /**
      * 标记消息已读
      */
     @PostMapping("/markRead")
     public AjaxResult markMessageRead(@RequestParam String type, @RequestParam Long id)
     {
         dashboardService.markMessageRead(type, id);
+        return success();
+    }
+
+    /**
+     * 按类型标记当前用户的所有该类型消息已读
+     */
+    @PostMapping("/markAllRead")
+    public AjaxResult markTypeAllRead(@RequestParam String type)
+    {
+        dashboardService.markTypeAllRead(type);
         return success();
     }
 }

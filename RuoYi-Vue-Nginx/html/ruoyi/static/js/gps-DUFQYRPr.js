@@ -1,0 +1,1 @@
+import{s as e}from"./index-BvwzLr84.js";function s(t){return e({url:"/system/gps/realtime",method:"get",params:t})}function a(t){return e({url:"/system/gps/track",method:"get",params:t})}function m(){return e({url:"/system/gps/work-time",method:"get"})}export{s as a,a as b,m as g};

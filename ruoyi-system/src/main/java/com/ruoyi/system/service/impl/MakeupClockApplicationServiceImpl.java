@@ -2,8 +2,9 @@ package com.ruoyi.system.service.impl;
 
 import java.time.LocalDate;
 import java.time.ZoneId;
-import java.time.temporal.ChronoUnit;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 import com.ruoyi.common.core.domain.entity.SysUser;
 import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.common.utils.DateUtils;
@@ -17,6 +18,8 @@ import com.ruoyi.system.service.ISysUserService;
 import com.ruoyi.system.domain.SysUserNotice;
 import com.ruoyi.system.service.ISysUserNoticeService;
 import com.ruoyi.system.service.ITodoTaskService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * 补卡申请Service业务层处理
@@ -27,6 +30,7 @@ import com.ruoyi.system.service.ITodoTaskService;
 @Service
 public class MakeupClockApplicationServiceImpl implements IMakeupClockApplicationService 
 {
+    private static final Logger log = LoggerFactory.getLogger(MakeupClockApplicationServiceImpl.class);
     @Autowired
     private MakeupClockApplicationMapper makeupClockApplicationMapper;
 
@@ -41,6 +45,40 @@ public class MakeupClockApplicationServiceImpl implements IMakeupClockApplicatio
 
     @Autowired
     private ITodoTaskService todoTaskService;
+
+    @Autowired
+    private com.ruoyi.system.service.IPushNotificationService pushNotificationService;
+
+    /** 与 MakeupClockApplicationController：可看全员列表的角色 */
+    private static final List<Long> MAKEUP_LIST_ADMIN_ROLE_IDS = Arrays.asList(1L, 2L, 3L, 4L);
+
+    private boolean canViewAllMakeupApplications()
+    {
+        return SecurityUtils.getLoginUser().getUser().getRoles().stream()
+            .map(r -> r.getRoleId())
+            .anyMatch(MAKEUP_LIST_ADMIN_ROLE_IDS::contains);
+    }
+
+    private void assertOwnPendingOrAdmin(MakeupClockApplication existing, String action)
+    {
+        if (existing == null)
+        {
+            throw new ServiceException("补卡申请不存在");
+        }
+        if (canViewAllMakeupApplications())
+        {
+            return;
+        }
+        Long uid = SecurityUtils.getUserId();
+        if (!Objects.equals(existing.getEmployeeId(), uid))
+        {
+            throw new ServiceException("只能" + action + "本人的补卡申请");
+        }
+        if (existing.getStatus() == null || existing.getStatus() != 0L)
+        {
+            throw new ServiceException("仅待审批状态的申请可" + action);
+        }
+    }
 
     /**
      * 查询补卡申请
@@ -147,6 +185,23 @@ public class MakeupClockApplicationServiceImpl implements IMakeupClockApplicatio
     @Override
     public int updateMakeupClockApplication(MakeupClockApplication makeupClockApplication)
     {
+        MakeupClockApplication existing = makeupClockApplicationMapper.selectMakeupClockApplicationById(makeupClockApplication.getId());
+        assertOwnPendingOrAdmin(existing, "修改");
+        if (!canViewAllMakeupApplications())
+        {
+            makeupClockApplication.setEmployeeId(existing.getEmployeeId());
+            makeupClockApplication.setEmployeeName(existing.getEmployeeName());
+            makeupClockApplication.setDeptId(existing.getDeptId());
+            makeupClockApplication.setDeptName(existing.getDeptName());
+            makeupClockApplication.setMakeupDate(existing.getMakeupDate());
+            makeupClockApplication.setClockType(existing.getClockType());
+            makeupClockApplication.setStatus(existing.getStatus());
+            makeupClockApplication.setApplyTime(existing.getApplyTime());
+            makeupClockApplication.setMonthCount(existing.getMonthCount());
+            makeupClockApplication.setApproverId(existing.getApproverId());
+            makeupClockApplication.setApproveTime(existing.getApproveTime());
+            makeupClockApplication.setRejectReason(existing.getRejectReason());
+        }
         makeupClockApplication.setUpdateTime(DateUtils.getNowDate());
         return makeupClockApplicationMapper.updateMakeupClockApplication(makeupClockApplication);
     }
@@ -160,6 +215,15 @@ public class MakeupClockApplicationServiceImpl implements IMakeupClockApplicatio
     @Override
     public int deleteMakeupClockApplicationByIds(Long[] ids)
     {
+        if (ids == null || ids.length == 0)
+        {
+            return 0;
+        }
+        for (Long id : ids)
+        {
+            MakeupClockApplication existing = makeupClockApplicationMapper.selectMakeupClockApplicationById(id);
+            assertOwnPendingOrAdmin(existing, "删除");
+        }
         return makeupClockApplicationMapper.deleteMakeupClockApplicationByIds(ids);
     }
 
@@ -194,6 +258,8 @@ public class MakeupClockApplicationServiceImpl implements IMakeupClockApplicatio
         boolean isAdmin = approver.isAdmin();
         boolean isAdminManager = approver.getRoles().stream()
             .anyMatch(role -> "admin_manager".equals(role.getRoleKey()));
+        boolean isAdminStaff = approver.getRoles().stream()
+            .anyMatch(role -> "admin_staff".equals(role.getRoleKey()));
         boolean isGeneralManager = approver.getRoles().stream()
             .anyMatch(role -> "general_manager".equals(role.getRoleKey()));
 
@@ -201,7 +267,7 @@ public class MakeupClockApplicationServiceImpl implements IMakeupClockApplicatio
             throw new ServiceException("特批申请需要总经理审批");
         }
 
-        if (!isAdmin && !isAdminManager && !isGeneralManager) {
+        if (!isAdmin && !isAdminManager && !isAdminStaff && !isGeneralManager) {
             throw new ServiceException("无权限审批此补卡申请");
         }
 
@@ -242,6 +308,16 @@ public class MakeupClockApplicationServiceImpl implements IMakeupClockApplicatio
             notice.setType("2");
             notice.setStatus("0");
             userNoticeService.insertUserNotice(notice);
+
+            // 获取通知ID用于推送跳转
+            Long noticeId = notice.getNoticeId();
+
+            // 发送推送通知
+            try {
+                pushNotificationService.sendApprovalResultPush(makeup.getEmployeeId(), "通过", "makeup_clock", noticeId, id);
+            } catch (Exception e) {
+                log.error("[推送通知] 发送补卡审批通过通知失败", e);
+            }
         }
 
         return result;
@@ -267,6 +343,8 @@ public class MakeupClockApplicationServiceImpl implements IMakeupClockApplicatio
         boolean isAdmin = approver.isAdmin();
         boolean isAdminManager = approver.getRoles().stream()
             .anyMatch(role -> "admin_manager".equals(role.getRoleKey()));
+        boolean isAdminStaff = approver.getRoles().stream()
+            .anyMatch(role -> "admin_staff".equals(role.getRoleKey()));
         boolean isGeneralManager = approver.getRoles().stream()
             .anyMatch(role -> "general_manager".equals(role.getRoleKey()));
 
@@ -274,7 +352,7 @@ public class MakeupClockApplicationServiceImpl implements IMakeupClockApplicatio
             throw new ServiceException("特批申请需要总经理审批");
         }
 
-        if (!isAdmin && !isAdminManager && !isGeneralManager) {
+        if (!isAdmin && !isAdminManager && !isAdminStaff && !isGeneralManager) {
             throw new ServiceException("无权限审批此补卡申请");
         }
 
@@ -292,6 +370,16 @@ public class MakeupClockApplicationServiceImpl implements IMakeupClockApplicatio
             notice.setType("2");
             notice.setStatus("0");
             userNoticeService.insertUserNotice(notice);
+
+            // 获取通知ID用于推送跳转
+            Long noticeId = notice.getNoticeId();
+
+            // 发送推送通知
+            try {
+                pushNotificationService.sendApprovalResultPush(makeup.getEmployeeId(), "拒绝", "makeup_clock", noticeId, id);
+            } catch (Exception e) {
+                log.error("[推送通知] 发送补卡审批拒绝通知失败", e);
+            }
         }
 
         return result;
@@ -307,7 +395,8 @@ public class MakeupClockApplicationServiceImpl implements IMakeupClockApplicatio
             boolean hasApprovalRole = user.getRoles().stream()
                 .anyMatch(role -> "admin".equals(role.getRoleKey())
                     || "general_manager".equals(role.getRoleKey())
-                    || "admin_manager".equals(role.getRoleKey()));
+                    || "admin_manager".equals(role.getRoleKey())
+                    || "admin_staff".equals(role.getRoleKey()));
 
             if (hasApprovalRole) {
                 String title = String.format("%s提交了补卡申请", makeup.getEmployeeName());

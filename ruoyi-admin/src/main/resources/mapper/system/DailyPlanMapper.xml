@@ -35,4 +35,8 @@
         DELETE FROM daily_plan WHERE id = #{id}
     </delete>
 
+    <delete id="deleteByPlanDate" parameterType="java.util.Date">
+        DELETE FROM daily_plan WHERE plan_date = DATE_SUB(CURDATE(), INTERVAL 1 DAY)
+    </delete>
+
 </mapper>

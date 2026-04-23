@@ -20,6 +20,21 @@ public class AudioAnalysisRecord extends BaseEntity {
     private String aiAnalysis;
     private Integer duration;
 
+    /** 处理状态: pending/converting/recognizing/analyzing/completed/failed */
+    private String status;
+
+    /** 处理进度: 0-100 */
+    private Integer progress;
+
+    /** 错误信息 */
+    private String errorMessage;
+
+    /** 是否已同步到跟进记录 */
+    private Boolean syncedToFollow;
+
+    /** 同步生成的跟进记录ID */
+    private Long syncedFollowId;
+
     public Long getId() {
         return id;
     }
@@ -90,5 +105,45 @@ public class AudioAnalysisRecord extends BaseEntity {
 
     public void setDuration(Integer duration) {
         this.duration = duration;
+    }
+
+    public String getStatus() {
+        return status;
+    }
+
+    public void setStatus(String status) {
+        this.status = status;
+    }
+
+    public Integer getProgress() {
+        return progress;
+    }
+
+    public void setProgress(Integer progress) {
+        this.progress = progress;
+    }
+
+    public String getErrorMessage() {
+        return errorMessage;
+    }
+
+    public void setErrorMessage(String errorMessage) {
+        this.errorMessage = errorMessage;
+    }
+
+    public Boolean getSyncedToFollow() {
+        return syncedToFollow;
+    }
+
+    public void setSyncedToFollow(Boolean syncedToFollow) {
+        this.syncedToFollow = syncedToFollow;
+    }
+
+    public Long getSyncedFollowId() {
+        return syncedFollowId;
+    }
+
+    public void setSyncedFollowId(Long syncedFollowId) {
+        this.syncedFollowId = syncedFollowId;
     }
 }

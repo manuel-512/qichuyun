@@ -11,6 +11,8 @@ public interface ISalesPerformanceService
 {
     List<Map<String, Object>> getSalesPerformanceData(Integer year, String targetType);
 
+    Map<String, Object> getMarketingOverview(Integer year);
+
     int saveSalesTarget(SalesTarget salesTarget);
 
     int deleteSalesTarget(Long targetId);

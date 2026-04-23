@@ -47,10 +47,9 @@ public interface CustomerInfoMapper {
     public List<CustomerExportDTO> selectCustomerExportList(CustomerInfo customerInfo);
 
     /**
-     * 查询客户统计数据
-     * @param createBy 创建人（为null时查询所有客户）
+     * 查询客户统计数据（params 中含数据范围条件）
      */
-    public Map<String, Object> selectCustomerStatistics(String createBy);
+    public Map<String, Object> selectCustomerStatistics(CustomerInfo customerInfo);
 
     /**
      * 认领客户
@@ -85,31 +84,28 @@ public interface CustomerInfoMapper {
 
     /**
      * 查询客户区域分布统计
-     * @param createBy 创建人（为null时查询所有客户）
      */
-    public List<Map<String, Object>> selectRegionDistribution(String createBy);
+    public List<Map<String, Object>> selectRegionDistribution(CustomerInfo customerInfo);
 
     /**
      * 查询客户面积分布统计
-     * @param createBy 创建人（为null时查询所有客户）
      */
-    public List<Map<String, Object>> selectAreaDistribution(String createBy);
+    public List<Map<String, Object>> selectAreaDistribution(CustomerInfo customerInfo);
+
     /**
-     * 查询每日新增客户数量
-     * @param days 最近天数
+     * 查询每日新增客户数量（params.days 为天数）
      */
-    public List<Map<String, Object>> selectDailyNewCustomerCount(int days);
+    public List<Map<String, Object>> selectDailyNewCustomerCount(CustomerInfo customerInfo);
 
     /**
      * 查询客户意向分布
      */
-    public List<Map<String, Object>> selectIntentionDistribution();
+    public List<Map<String, Object>> selectIntentionDistribution(CustomerInfo customerInfo);
 
     /**
-     * 查询月度转化率趋势
-     * @param months 最近月数
+     * 查询月度转化率趋势（params.months 为月数）
      */
-    public List<Map<String, Object>> selectMonthlyConversionRate(int months);
+    public List<Map<String, Object>> selectMonthlyConversionRate(CustomerInfo customerInfo);
 
     /**
      * 查询同区域历史负责人（命中最多）
@@ -132,14 +128,19 @@ public interface CustomerInfoMapper {
     public String selectOwnerNameByOwnerId(Long ownerId);
 
     /**
-     * 统计用户季度成交面积
+     * 统计负责人季度成交面积（成交客户、按成交日期所在年季）
      */
-    public BigDecimal sumQuarterlyDealArea(String userName, Integer year, Integer quarter);
+    public BigDecimal sumQuarterlyDealArea(Long userId, Integer year, Integer quarter);
 
     /**
-     * 统计用户年度成交面积
+     * 统计负责人年度成交面积（成交客户、按成交日期所在年）
      */
-    public BigDecimal sumAnnualDealArea(String userName, Integer year);
+    public BigDecimal sumAnnualDealArea(Long userId, Integer year);
+
+    /**
+     * 销售业绩用：按负责人、年、季度汇总成交客户；metric 为 area 或 amount（金额取产值/万 output_value）
+     */
+    public BigDecimal sumClosedCustomerMetricByOwnerYearQuarter(Long ownerId, Integer year, Integer quarter, String metric);
 
     /**
      * 统计用户当前负责的客户总数

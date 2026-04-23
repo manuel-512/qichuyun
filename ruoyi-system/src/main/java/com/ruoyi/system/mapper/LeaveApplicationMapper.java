@@ -2,6 +2,7 @@ package com.ruoyi.system.mapper;
 
 import java.util.Date;
 import java.util.List;
+import org.apache.ibatis.annotations.Param;
 import com.ruoyi.system.domain.LeaveApplication;
 
 /**
@@ -91,11 +92,11 @@ public interface LeaveApplicationMapper
     public int cancelLeaveApplication(Long id);
 
     /**
-     * 统计日期范围内的法定节假日天数
+     * 统计日期范围内的法定节假日天�?
      *
-     * @param startDate 开始日期
+     * @param startDate 开始日�?
      * @param endDate 结束日期
-     * @return 节假日天数
+     * @return 节假日天�?
      */
     public int countHolidaysBetweenDates(Date startDate, Date endDate);
 
@@ -103,17 +104,35 @@ public interface LeaveApplicationMapper
      * 获取指定年份的法定节假日列表
      *
      * @param year 年份
-     * @return 节假日日期列表
+     * @return 节假日日期列�?
      */
     public List<Date> selectHolidaysByYear(Long year);
 
     /**
-     * 查询员工在指定日期是否有已审批通过的请假
+     * 查询员工在指定日期是否有已审批通过的请�?
      */
     public int countApprovedLeaveByEmployeeAndDate(Long employeeId, String dateStr);
+
+    public List<LeaveApplication> selectApprovedLeaveByEmployeeAndDate(Long employeeId, String dateStr);
 
     /**
      * 判断指定日期是否为法定节假日（非工作日）
      */
     public int isLegalHoliday(String dateStr);
+
+    /**
+     * 查询员工在指定时间范围内已批准或待审批的请假申请
+     * @param employeeId 员工ID
+     * @param startDate 开始日�?
+     * @param endDate 结束日期
+     * @param excludeId 排除的申请ID（修改时使用�?
+     * @return 请假申请列表
+     */
+    public List<LeaveApplication> selectLeaveByEmployeeAndRange(
+        @Param("employeeId") Long employeeId,
+        @Param("startDate") Date startDate,
+        @Param("endDate") Date endDate,
+        @Param("excludeId") Long excludeId
+    );
 }
+

@@ -60,11 +60,7 @@ public class AttendanceRecordController extends BaseController
             return AjaxResult.error("总经理无需打卡");
         }
 
-        // 检查是否在请假/调休期间
         Long employeeId = getUserId();
-        if (leaveApplicationService.isEmployeeOnLeave(employeeId)) {
-            return AjaxResult.error("您当前处于请假/调休期间,无需打卡");
-        }
 
         attendanceRecord.setEmployeeId(employeeId);
         attendanceRecord.setEmployeeName(SecurityUtils.getLoginUser().getUser().getNickName());

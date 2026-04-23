@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.UserPushCidMapper">
+
+    <select id="selectUserPushCidByUserId" resultType="com.ruoyi.system.domain.UserPushCid">
+        SELECT id, user_id as userId, cid, platform, create_time as createTime, update_time as updateTime
+        FROM user_push_cid
+        WHERE user_id = #{userId}
+    </select>
+
+    <select id="selectUserPushCidList" resultType="com.ruoyi.system.domain.UserPushCid">
+        SELECT id, user_id as userId, cid, platform, create_time as createTime, update_time as updateTime
+        FROM user_push_cid
+        <where>
+            <if test="userId != null">AND user_id = #{userId}</if>
+            <if test="cid != null and cid != ''">AND cid = #{cid}</if>
+            <if test="platform != null and platform != ''">AND platform = #{platform}</if>
+        </where>
+    </select>
+
+    <insert id="insertUserPushCid" parameterType="com.ruoyi.system.domain.UserPushCid">
+        INSERT INTO user_push_cid (user_id, cid, platform, create_time)
+        VALUES (#{userId}, #{cid}, #{platform}, NOW())
+    </insert>
+
+    <update id="updateUserPushCid" parameterType="com.ruoyi.system.domain.UserPushCid">
+        UPDATE user_push_cid
+        SET cid = #{cid}, platform = #{platform}, update_time = NOW()
+        WHERE user_id = #{userId}
+    </update>
+
+    <delete id="deleteUserPushCidByUserId">
+        DELETE FROM user_push_cid WHERE user_id = #{userId}
+    </delete>
+
+    <insert id="saveOrUpdateUserCid">
+        INSERT INTO user_push_cid (user_id, cid, platform, create_time, update_time)
+        VALUES (#{userId}, #{cid}, #{platform}, NOW(), NOW())
+        ON DUPLICATE KEY UPDATE cid = VALUES(cid), platform = VALUES(platform), update_time = NOW()
+    </insert>
+
+</mapper>

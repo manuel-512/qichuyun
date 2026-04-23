@@ -102,4 +102,14 @@ public interface ILeaveApplicationService
      * @return true=在请假/调休期间, false=不在
      */
     public boolean isEmployeeOnLeave(Long employeeId);
+
+    /**
+     * 获取员工已占用的日期列表（待审批+已审批的请假和调休）
+     * 用于前端日历组件的日期禁用
+     *
+     * @param employeeId     员工ID
+     * @param excludeLeaveId 排除的请假ID（修改请假时传入当前记录ID，避免自身日期被禁用）
+     * @return 占用日期列表，格式为 yyyy-MM-dd 字符串
+     */
+    public List<String> getOccupiedDates(Long employeeId, Long excludeLeaveId);
 }

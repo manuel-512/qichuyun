@@ -4,6 +4,8 @@ import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import com.ruoyi.common.utils.SecurityUtils;
@@ -24,6 +26,7 @@ import com.ruoyi.system.domain.TodoTask;
 @Service
 public class DashboardServiceImpl implements IDashboardService
 {
+    private static final Logger log = LoggerFactory.getLogger(DashboardServiceImpl.class);
     @Autowired
     private DashboardMapper dashboardMapper;
 
@@ -38,11 +41,14 @@ public class DashboardServiceImpl implements IDashboardService
     @Override
     public Map<String, Object> getDashboardData()
     {
+        log.info("=== getDashboardData 开始 ===");
         SysUser user = SecurityUtils.getLoginUser().getUser();
         Long userId = user.getUserId();
         Long deptId = user.getDeptId();
         Set<Long> roleIds = user.getRoles().stream()
             .map(r -> r.getRoleId()).collect(Collectors.toSet());
+
+        log.info("用户ID: {}, 部门ID: {}, 角色: {}", userId, deptId, roleIds);
 
         String currentMonth = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy-MM"));
 
@@ -50,8 +56,11 @@ public class DashboardServiceImpl implements IDashboardService
         boolean hasApprovalAuth = roleIds.stream().anyMatch(APPROVAL_ROLE_IDS::contains);
         boolean isDeptManager = roleIds.stream().anyMatch(DEPT_MANAGER_ROLE_IDS::contains);
 
+        log.info("hasApprovalAuth: {}, isDeptManager: {}", hasApprovalAuth, isDeptManager);
+
         // roleLevel 传给前端，控制"待审批/待处理"标签、"审批处理"快捷入口等UI展示
         String roleLevel = hasApprovalAuth ? "global" : "personal";
+        log.info("roleLevel: {}", roleLevel);
 
         // 客户统计范围（与审批权限解耦）：审批角色看全公司，部门主管看本部门，其他看个人
         String customerScope;
@@ -67,6 +76,8 @@ public class DashboardServiceImpl implements IDashboardService
         result.put("roleLevel", roleLevel);
         result.put("stats", buildStats(userId, deptId, currentMonth, roleLevel, customerScope));
         result.put("todoList", buildTodoList(userId, roleLevel));
+        
+        log.info("=== getDashboardData 结束 === roleLevel={}, todoList={}", roleLevel, result.get("todoList"));
         return result;
     }
 
@@ -100,19 +111,35 @@ public class DashboardServiceImpl implements IDashboardService
         }
         stats.put("monthlyCustomerCount", monthlyCustomerCount);
 
-        // 成交客户数（仅个人）
-        int dealCount = dashboardMapper.selectDealCustomerCount(userId);
+        // 成交客户数（与 customerScope 保持一致）
+        int dealCount;
+        if ("global".equals(customerScope)) {
+            dealCount = dashboardMapper.selectDealCustomerCountAll();
+        } else if ("dept".equals(customerScope)) {
+            dealCount = dashboardMapper.selectDealCustomerCountByDept(deptId);
+        } else {
+            dealCount = dashboardMapper.selectDealCustomerCount(userId);
+        }
         stats.put("dealCount", dealCount);
 
-        // 成交客户总面积（仅个人）
-        Double dealArea = dashboardMapper.selectDealCustomerArea(userId);
+        // 成交客户总面积（与 customerScope 保持一致）
+        Double dealArea;
+        if ("global".equals(customerScope)) {
+            dealArea = dashboardMapper.selectDealCustomerAreaAll();
+        } else if ("dept".equals(customerScope)) {
+            dealArea = dashboardMapper.selectDealCustomerAreaByDept(deptId);
+        } else {
+            dealArea = dashboardMapper.selectDealCustomerArea(userId);
+        }
         stats.put("dealArea", dealArea != null ? dealArea : 0.0);
 
-        // 待审批/待处理数量（按审批权限）
+        // 待审批/待处理数量（与 todoList 口径保持一致）
         int pendingCount;
         if ("global".equals(roleLevel)) {
+            // 审批人角色：仅统计待审批数量（status = 0）
             pendingCount = dashboardMapper.selectPendingCountAll(userId);
         } else {
+            // 普通员工/部门主管：只统计自己的未读通知
             pendingCount = dashboardMapper.selectMyNotifyCount(userId);
         }
         stats.put("pendingCount", pendingCount);
@@ -126,33 +153,56 @@ public class DashboardServiceImpl implements IDashboardService
 
     private List<Map<String, Object>> buildTodoList(Long userId, String roleLevel)
     {
+        log.info("=== buildTodoList 开始 === userId={}, roleLevel={}", userId, roleLevel);
+        
         List<Map<String, Object>> allItems = new ArrayList<>();
 
-        // 只返回审批结果通知，待审批任务不进消息中心
-        List<Map<String, Object>> notifyList = dashboardMapper.selectMyNotifyList(userId);
-        for (Map<String, Object> item : notifyList) {
-            item.put("source", "notification");
-            if (!item.containsKey("title")) {
+        if ("global".equals(roleLevel)) {
+            log.info("用户是审批人，查询待审批列表");
+            // 审批人：显示待审批列表（status = 0）
+            List<Map<String, Object>> pendingList = dashboardMapper.selectPendingListAll(userId);
+            log.info("待审批列表查询结果: {} 条", pendingList.size());
+            for (Map<String, Object> item : pendingList) {
+                item.put("source", "pending");
                 String type = (String) item.get("type");
-                Object statusObj = item.get("status");
-                if (statusObj != null) {
-                    int status = ((Number) statusObj).intValue();
-                    String result = status == 1 ? "已通过" : "已拒绝";
-                    switch (type) {
-                        case "leave":   item.put("title", "你的请假申请" + result); break;
-                        case "makeup":  item.put("title", "你的补卡申请" + result); break;
-                        case "dayoff":  item.put("title", "你的调休申请" + result); break;
-                        default:        item.put("title", "你的申请" + result); break;
+                switch (type) {
+                    case "leave":   item.put("title", "请假申请待审批"); break;
+                    case "makeup":  item.put("title", "补卡申请待审批"); break;
+                    case "dayoff":  item.put("title", "调休申请待审批"); break;
+                    default:        item.put("title", "申请待审批"); break;
+                }
+                allItems.add(item);
+            }
+        } else {
+            log.info("用户是普通员工，查询审批结果通知");
+            // 普通员工：显示审批结果通知（status = 1,2）
+            List<Map<String, Object>> notifyList = dashboardMapper.selectMyNotifyList(userId);
+            log.info("审批结果通知查询结果: {} 条", notifyList.size());
+            for (Map<String, Object> item : notifyList) {
+                item.put("source", "notification");
+                if (!item.containsKey("title")) {
+                    String type = (String) item.get("type");
+                    Object statusObj = item.get("status");
+                    if (statusObj != null) {
+                        int status = ((Number) statusObj).intValue();
+                        String result = status == 1 ? "已通过" : "已拒绝";
+                        switch (type) {
+                            case "leave":   item.put("title", "你的请假申请" + result); break;
+                            case "makeup":  item.put("title", "你的补卡申请" + result); break;
+                            case "dayoff":  item.put("title", "你的调休申请" + result); break;
+                            default:        item.put("title", "你的申请" + result); break;
+                        }
                     }
                 }
+                if (item.get("time") == null) {
+                    item.put("time", new Date());
+                }
+                allItems.add(item);
             }
-            // 如果时间为null，使用当前时间
-            if (item.get("time") == null) {
-                item.put("time", new Date());
-            }
-            allItems.add(item);
         }
 
+        log.info("allItems 数量: {}", allItems.size());
+        
         // 按类型分组统计
         Map<String, List<Map<String, Object>>> groupedByType = new HashMap<>();
         for (Map<String, Object> item : allItems) {
@@ -170,11 +220,22 @@ public class DashboardServiceImpl implements IDashboardService
             grouped.put("type", type);
             grouped.put("count", items.size());
 
-            // 计算未读数
-            long unreadCount = items.stream().filter(item -> {
-                Object isRead = item.get("isRead");
-                return isRead == null || Boolean.FALSE.equals(isRead) || Integer.valueOf(0).equals(isRead);
-            }).count();
+            // 计算未读数（待审批默认未读，审批结果按实际状态）
+            long unreadCount;
+            if ("global".equals(roleLevel)) {
+                unreadCount = items.size(); // 待审批全部视为未读
+            } else {
+                unreadCount = items.stream().filter(item -> {
+                    Object isRead = item.get("isRead");
+                    if (isRead == null) return true;
+                    if (Boolean.FALSE.equals(isRead)) return true;
+                    // 处理数值类型：Long, Integer, Short 等都为0时视为未读
+                    if (isRead instanceof Number) {
+                        return ((Number) isRead).intValue() == 0;
+                    }
+                    return false;
+                }).count();
+            }
             grouped.put("unreadCount", (int) unreadCount);
 
             // 使用最新的一条作为预览
@@ -186,14 +247,26 @@ public class DashboardServiceImpl implements IDashboardService
             Map<String, Object> latest = items.get(0);
 
             String groupTitle;
-            switch (type) {
-                case "leave":  groupTitle = "请假申请审批通知"; break;
-                case "makeup": groupTitle = "补卡申请审批通知"; break;
-                case "dayoff": groupTitle = "调休申请审批通知"; break;
-                default:       groupTitle = "系统通知"; break;
+            if ("global".equals(roleLevel)) {
+                // 审批人视角
+                switch (type) {
+                    case "leave":  groupTitle = "请假申请待审批"; break;
+                    case "makeup": groupTitle = "补卡申请待审批"; break;
+                    case "dayoff": groupTitle = "调休申请待审批"; break;
+                    default:       groupTitle = "待审批事项"; break;
+                }
+            } else {
+                // 普通员工视角
+                switch (type) {
+                    case "leave":  groupTitle = "请假申请审批通知"; break;
+                    case "makeup": groupTitle = "补卡申请审批通知"; break;
+                    case "dayoff": groupTitle = "调休申请审批通知"; break;
+                    default:       groupTitle = "系统通知"; break;
+                }
             }
 
             grouped.put("title", groupTitle);
+            grouped.put("id", latest.get("id"));
             grouped.put("detail", latest.get("detail"));
             grouped.put("time", latest.get("time"));
             grouped.put("items", items);
@@ -208,6 +281,74 @@ public class DashboardServiceImpl implements IDashboardService
             return tb.toString().compareTo(ta.toString());
         });
 
+        log.info("=== buildTodoList 结束 result={}", result);
+        return result;
+    }
+
+    @Override
+    public int getPendingCount()
+    {
+        SysUser user = SecurityUtils.getLoginUser().getUser();
+        Long userId = user.getUserId();
+        Set<Long> roleIds = user.getRoles().stream()
+            .map(r -> r.getRoleId()).collect(Collectors.toSet());
+        
+        boolean hasApprovalAuth = roleIds.stream().anyMatch(APPROVAL_ROLE_IDS::contains);
+        
+        if (hasApprovalAuth) {
+            return dashboardMapper.selectPendingCountAll(userId);
+        }
+        return 0;
+    }
+
+    @Override
+    public Map<String, Object> getPendingCountByType()
+    {
+        Map<String, Object> result = new HashMap<>();
+        
+        // 待审批数量（按类型）
+        Map<String, Integer> pending = new HashMap<>();
+        pending.put("leave", 0);
+        pending.put("makeup", 0);
+        pending.put("dayoff", 0);
+        
+        // 审批结果未读数量
+        int approvedUnread = 0;
+        
+        SysUser user = SecurityUtils.getLoginUser().getUser();
+        Long userId = user.getUserId();
+        Set<Long> roleIds = user.getRoles().stream()
+            .map(r -> r.getRoleId()).collect(Collectors.toSet());
+        
+        boolean hasApprovalAuth = roleIds.stream().anyMatch(APPROVAL_ROLE_IDS::contains);
+        
+        if (hasApprovalAuth) {
+            // 审批人：查询待审批数量
+            List<Map<String, Object>> pendingList = dashboardMapper.selectPendingListAll(userId);
+            for (Map<String, Object> item : pendingList) {
+                String type = (String) item.get("type");
+                if (type != null && pending.containsKey(type)) {
+                    pending.put(type, pending.get(type) + 1);
+                }
+            }
+            result.put("pending", pending);
+            result.put("approved", 0);
+        } else {
+            // 普通员工：查询审批结果未读数量
+            List<Map<String, Object>> notifyList = dashboardMapper.selectMyNotifyList(userId);
+            for (Map<String, Object> item : notifyList) {
+                Object isRead = item.get("isRead");
+                boolean unread = isRead == null || Boolean.FALSE.equals(isRead) 
+                    || (isRead instanceof Number && ((Number) isRead).intValue() == 0);
+                if (unread) {
+                    approvedUnread++;
+                }
+            }
+            result.put("pending", pending);
+            result.put("approved", approvedUnread);
+        }
+        
+        log.info("[getPendingCountByType] 返回: pending={}, approved={}", result.get("pending"), result.get("approved"));
         return result;
     }
 
@@ -224,6 +365,23 @@ public class DashboardServiceImpl implements IDashboardService
                 break;
             case "dayoff":
                 dashboardMapper.markDayoffRead(id, userId);
+                break;
+        }
+    }
+
+    @Override
+    public void markTypeAllRead(String type)
+    {
+        Long userId = SecurityUtils.getUserId();
+        switch (type) {
+            case "leave":
+                dashboardMapper.markAllLeaveRead(userId);
+                break;
+            case "makeup":
+                dashboardMapper.markAllMakeupRead(userId);
+                break;
+            case "dayoff":
+                dashboardMapper.markAllDayoffRead(userId);
                 break;
         }
     }

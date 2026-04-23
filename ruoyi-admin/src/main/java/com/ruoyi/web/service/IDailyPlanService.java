@@ -14,4 +14,6 @@ public interface IDailyPlanService {
     int updateDailyPlan(DailyPlan dailyPlan);
 
     int deleteDailyPlanById(Long id);
+
+    int deleteByPlanDate();
 }

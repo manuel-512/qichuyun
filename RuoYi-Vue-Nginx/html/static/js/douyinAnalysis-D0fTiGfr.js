@@ -1,0 +1,1 @@
+import{s as i}from"./index-B9ejN1XC.js";function u(n){return i({url:"/publicity/douyin/analysis/overview",method:"get",params:{accountId:n}})}function e(n){return i({url:"/publicity/douyin/analysis/funnel",method:"get",params:n})}function t(n){return i({url:"/publicity/douyin/analysis/sync",method:"post",params:{accountId:n}})}export{e as a,u as g,t as s};

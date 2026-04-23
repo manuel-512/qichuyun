@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.AttendanceRecordAuditMapper">
+
+    <resultMap type="com.ruoyi.system.domain.AttendanceRecordAudit" id="AttendanceRecordAuditResult">
+        <result property="id" column="id"/>
+        <result property="recordId" column="record_id"/>
+        <result property="employeeId" column="employee_id"/>
+        <result property="recordDate" column="record_date"/>
+        <result property="clockType" column="clock_type"/>
+        <result property="beforeStatus" column="before_status"/>
+        <result property="afterStatus" column="after_status"/>
+        <result property="beforeAttendanceType" column="before_attendance_type"/>
+        <result property="afterAttendanceType" column="after_attendance_type"/>
+        <result property="beforeRemark" column="before_remark"/>
+        <result property="afterRemark" column="after_remark"/>
+        <result property="operatorId" column="operator_id"/>
+        <result property="operatorName" column="operator_name"/>
+        <result property="operateTime" column="operate_time"/>
+    </resultMap>
+
+    <insert id="insertAttendanceRecordAudit" parameterType="com.ruoyi.system.domain.AttendanceRecordAudit" useGeneratedKeys="true" keyProperty="id">
+        insert into attendance_record_audit (
+            record_id, employee_id, record_date, clock_type, before_status, after_status,
+            before_attendance_type, after_attendance_type, before_remark, after_remark,
+            operator_id, operator_name, operate_time
+        ) values (
+            #{recordId}, #{employeeId}, #{recordDate}, #{clockType}, #{beforeStatus}, #{afterStatus},
+            #{beforeAttendanceType}, #{afterAttendanceType}, #{beforeRemark}, #{afterRemark},
+            #{operatorId}, #{operatorName}, #{operateTime}
+        )
+    </insert>
+
+    <select id="selectAttendanceRecordAuditList" resultMap="AttendanceRecordAuditResult">
+        select id, record_id, employee_id, record_date, clock_type, before_status, after_status,
+               before_attendance_type, after_attendance_type, before_remark, after_remark,
+               operator_id, operator_name, operate_time
+        from attendance_record_audit
+        where employee_id = #{employeeId}
+          and record_date = #{recordDate}
+        order by operate_time desc
+        limit 20
+    </select>
+</mapper>

@@ -1,6 +1,8 @@
 package com.ruoyi.common.filter;
 
 import java.io.IOException;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.util.Arrays;
 import java.util.List;
 import jakarta.servlet.Filter;
@@ -14,7 +16,7 @@ import jakarta.servlet.http.HttpServletResponse;
 
 /**
  * 防盗链过滤器
- * 
+ *
  * @author ruoyi
  */
 public class RefererFilter implements Filter
@@ -40,25 +42,31 @@ public class RefererFilter implements Filter
 
         String referer = req.getHeader("Referer");
 
-        // 如果Referer为空，拒绝访问
-        if (referer == null || referer.isEmpty())
+        // Referer 为空通常是 APP、直接打开图片或其他非浏览器场景，直接放行。
+        if (referer == null || referer.trim().isEmpty())
         {
-            resp.sendError(HttpServletResponse.SC_FORBIDDEN, "Access denied: Referer header is required");
+            chain.doFilter(request, response);
             return;
         }
 
-        // 检查Referer是否在允许的域名列表中
+        // 反向代理场景下，同域名访问头像也应该直接放行，避免部署后域名未写入白名单导致头像 403。
+        if (isSameHostRequest(req, referer))
+        {
+            chain.doFilter(request, response);
+            return;
+        }
+
         boolean allowed = false;
         for (String domain : allowedDomains)
         {
-            if (referer.contains(domain))
+            String candidate = domain == null ? "" : domain.trim();
+            if (!candidate.isEmpty() && referer.contains(candidate))
             {
                 allowed = true;
                 break;
             }
         }
 
-        // 根据检查结果决定是否放行
         if (allowed)
         {
             chain.doFilter(request, response);
@@ -73,5 +81,53 @@ public class RefererFilter implements Filter
     public void destroy()
     {
 
+    }
+
+    private boolean isSameHostRequest(HttpServletRequest request, String referer)
+    {
+        try
+        {
+            URI refererUri = new URI(referer);
+            String refererHost = normalizeHost(refererUri.getHost());
+            String requestHost = normalizeHost(resolveRequestHost(request));
+            return refererHost != null && refererHost.equalsIgnoreCase(requestHost);
+        }
+        catch (URISyntaxException e)
+        {
+            return false;
+        }
+    }
+
+    private String resolveRequestHost(HttpServletRequest request)
+    {
+        String forwardedHost = request.getHeader("X-Forwarded-Host");
+        if (forwardedHost != null && !forwardedHost.trim().isEmpty())
+        {
+            return forwardedHost.split(",")[0].trim();
+        }
+
+        String host = request.getHeader("Host");
+        if (host != null && !host.trim().isEmpty())
+        {
+            return host;
+        }
+
+        return request.getServerName();
+    }
+
+    private String normalizeHost(String host)
+    {
+        if (host == null || host.trim().isEmpty())
+        {
+            return null;
+        }
+
+        String value = host.trim();
+        int portIndex = value.indexOf(':');
+        if (portIndex > -1)
+        {
+            value = value.substring(0, portIndex);
+        }
+        return value;
     }
 }

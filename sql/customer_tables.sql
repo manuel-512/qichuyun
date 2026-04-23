@@ -32,6 +32,7 @@ CREATE TABLE IF NOT EXISTS `customer_info` (
   `intention` varchar(20) DEFAULT NULL COMMENT '意向度（低/中/高）',
   `customer_category` varchar(50) DEFAULT NULL COMMENT '客户类别',
   `customer_status` int(1) DEFAULT 0 COMMENT '客户状态（0潜在客户/1意向客户/2成交客户）',
+  `deal_date` date DEFAULT NULL COMMENT '转为成交客户日期（销售业绩按季统计用）',
   `owner_id` bigint(20) DEFAULT NULL COMMENT '负责人ID',
   `owner_name` varchar(50) DEFAULT NULL COMMENT '负责人姓名',
   `last_follow_time` datetime DEFAULT NULL COMMENT '最后跟进时间',
@@ -59,13 +60,14 @@ CREATE TABLE IF NOT EXISTS `customer_info` (
 CREATE TABLE IF NOT EXISTS `customer_follow_record` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT COMMENT '主键ID',
   `customer_id` bigint(20) NOT NULL COMMENT '客户ID（关联customer_info.id）',
-  `follow_type` int(1) DEFAULT NULL COMMENT '跟进方式（1电话/2微信/3邮件/4上门）',
+  `follow_type` int(1) DEFAULT NULL COMMENT '跟进方式（0电话/1拜访/2其他）',
   `customer_situation` text COMMENT '客情（文字段落，可包含时间信息）',
   `follow_content` text COMMENT '跟进内容',
   `extracted_date` date DEFAULT NULL COMMENT '从客情中提取的日期',
   `next_follow_time` date DEFAULT NULL COMMENT '下次跟进时间',
   `attachment_url` varchar(500) DEFAULT NULL COMMENT '附件URL',
   `follow_by` bigint(20) DEFAULT NULL COMMENT '跟进人ID（关联sys_user.user_id）',
+  `follower_snapshot` varchar(200) DEFAULT NULL COMMENT '登记时招商专员展示名（历史快照）',
   `follow_time` datetime DEFAULT NULL COMMENT '跟进时间（从客情中提取或系统时间）',
   `create_by` varchar(64) DEFAULT '' COMMENT '创建者',
   `create_time` datetime DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
@@ -103,7 +105,26 @@ CREATE TABLE IF NOT EXISTS `customer_archive` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='客户档案表';
 
 -- =============================================
--- 4. 公海池规则配置表
+-- 4. customer_industry_chain
+-- =============================================
+CREATE TABLE IF NOT EXISTS `customer_industry_chain` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT COMMENT 'primary key',
+  `customer_id` bigint(20) NOT NULL COMMENT 'customer id (fk customer_info.id)',
+  `chain_text` text COMMENT 'industry chain description',
+  `upstream_node` varchar(200) DEFAULT NULL COMMENT 'upstream node label',
+  `downstream_node` varchar(200) DEFAULT NULL COMMENT 'downstream node label',
+  `create_by` varchar(64) DEFAULT '' COMMENT 'created by',
+  `create_time` datetime DEFAULT CURRENT_TIMESTAMP COMMENT 'create time',
+  `update_by` varchar(64) DEFAULT '' COMMENT 'updated by',
+  `update_time` datetime DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT 'update time',
+  `remark` varchar(500) DEFAULT NULL COMMENT 'remark',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_customer_id` (`customer_id`),
+  CONSTRAINT `fk_chain_customer` FOREIGN KEY (`customer_id`) REFERENCES `customer_info` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='customer industry chain';
+
+-- =============================================
+-- 5. 公海池规则配置表
 -- =============================================
 CREATE TABLE IF NOT EXISTS `pool_config` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT COMMENT '主键ID',

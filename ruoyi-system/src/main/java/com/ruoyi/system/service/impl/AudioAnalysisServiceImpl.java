@@ -8,14 +8,19 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
+import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.common.utils.SecurityUtils;
+import com.ruoyi.common.utils.StringUtils;
 import com.ruoyi.common.utils.aliyun.AliOssUtil;
 import com.ruoyi.common.utils.tencent.TencentAsrUtil;
 import com.ruoyi.common.utils.aliyun.AliAiUtil;
 import com.ruoyi.common.utils.tencent.TencentCosUtil;
 import com.ruoyi.system.mapper.AudioAnalysisMapper;
 import com.ruoyi.system.domain.AudioAnalysisRecord;
+import com.ruoyi.system.domain.CustomerFollowRecord;
+import com.ruoyi.system.mapper.CustomerFollowRecordMapper;
 import com.ruoyi.system.service.IAudioAnalysisService;
+import com.ruoyi.system.service.helper.CustomerVisibilityHelper;
 
 /**
  * 录音AI分析Service实现
@@ -38,6 +43,12 @@ public class AudioAnalysisServiceImpl implements IAudioAnalysisService {
     @Autowired
     private AliAiUtil aliAiUtil;
 
+    @Autowired
+    private CustomerVisibilityHelper customerVisibilityHelper;
+
+    @Autowired
+    private CustomerFollowRecordMapper customerFollowRecordMapper;
+
     @Value("${server.public-url:http://localhost:8080}")
     private String serverPublicUrl;
 
@@ -53,10 +64,19 @@ public class AudioAnalysisServiceImpl implements IAudioAnalysisService {
 
     @Override
     public AudioAnalysisRecord uploadAndAnalyze(MultipartFile file, Long customerId) throws Exception {
+        if (customerId == null) {
+            throw new ServiceException("请指定所属客户后再上传录音");
+        }
+        if (!customerVisibilityHelper.canAccessCustomerId(customerId)) {
+            throw new ServiceException("没有权限为该客户上传通话录音（仅可为本人可见范围内的客户上传）");
+        }
+
         AudioAnalysisRecord record = new AudioAnalysisRecord();
         record.setUserId(SecurityUtils.getUserId());
         record.setUserName(SecurityUtils.getUsername());
         record.setCustomerId(customerId);
+        record.setStatus("pending");
+        record.setProgress(0);
 
         // 1. 上传到OSS
         String fileUrl = aliOssUtil.uploadFile(file.getOriginalFilename(), file.getInputStream());
@@ -77,14 +97,23 @@ public class AudioAnalysisServiceImpl implements IAudioAnalysisService {
             try {
                 System.out.println("开始处理录音，recordId: " + recordId + ", fileUrl: " + fileUrl);
 
+                // 更新状态：转换音频
+                updateStatus(recordId, "converting", 20, null);
+
                 // 转换音频格式
                 convertedUrl = convertAudioToPcm(fileUrl);
                 System.out.println("音频转换完成: " + convertedUrl);
+
+                // 更新状态：语音识别
+                updateStatus(recordId, "recognizing", 50, null);
 
                 // 语音识别
                 System.out.println("开始语音识别...");
                 String transcript = tencentAsrUtil.recognizeSpeech(convertedUrl);
                 System.out.println("语音识别完成，文本长度: " + (transcript != null ? transcript.length() : 0));
+
+                // 更新状态：AI分析
+                updateStatus(recordId, "analyzing", 80, null);
 
                 // 生成摘要
                 System.out.println("开始生成摘要...");
@@ -96,12 +125,14 @@ public class AudioAnalysisServiceImpl implements IAudioAnalysisService {
                 String analysis = aliAiUtil.analyzeCallContent(transcript);
                 System.out.println("AI分析完成");
 
-                // 更新记录
+                // 更新记录：完成
                 AudioAnalysisRecord update = new AudioAnalysisRecord();
                 update.setId(recordId);
                 update.setTranscriptText(transcript);
                 update.setSummary(summary);
                 update.setAiAnalysis(analysis);
+                update.setStatus("completed");
+                update.setProgress(100);
                 audioAnalysisMapper.updateAudioAnalysisRecord(update);
                 System.out.println("数据库更新完成");
             } catch (Exception e) {
@@ -112,6 +143,9 @@ public class AudioAnalysisServiceImpl implements IAudioAnalysisService {
                 try {
                     AudioAnalysisRecord update = new AudioAnalysisRecord();
                     update.setId(recordId);
+                    update.setStatus("failed");
+                    update.setProgress(0);
+                    update.setErrorMessage(e.getMessage());
                     update.setTranscriptText("识别失败: " + e.getMessage());
                     audioAnalysisMapper.updateAudioAnalysisRecord(update);
                 } catch (Exception ex) {
@@ -119,6 +153,22 @@ public class AudioAnalysisServiceImpl implements IAudioAnalysisService {
                 }
             }
         }).start();
+    }
+
+    /**
+     * 更新处理状态
+     */
+    private void updateStatus(Long recordId, String status, Integer progress, String errorMessage) {
+        try {
+            AudioAnalysisRecord update = new AudioAnalysisRecord();
+            update.setId(recordId);
+            update.setStatus(status);
+            update.setProgress(progress);
+            update.setErrorMessage(errorMessage);
+            audioAnalysisMapper.updateAudioAnalysisRecord(update);
+        } catch (Exception e) {
+            System.err.println("更新状态失败: " + e.getMessage());
+        }
     }
 
     private String convertAudioToPcm(String fileUrl) throws Exception {
@@ -175,5 +225,68 @@ public class AudioAnalysisServiceImpl implements IAudioAnalysisService {
     @Override
     public int deleteAudioAnalysisRecordById(Long id) {
         return audioAnalysisMapper.deleteAudioAnalysisRecordById(id);
+    }
+
+    @Override
+    public AudioAnalysisRecord updateContentAndAnalyze(Long id, String content) {
+        AudioAnalysisRecord record = audioAnalysisMapper.selectAudioAnalysisRecordById(id);
+        if (record == null) {
+            throw new ServiceException("录音记录不存在");
+        }
+        if (!customerVisibilityHelper.canAccessCustomerId(record.getCustomerId())) {
+            throw new ServiceException("无权限修改该客户的录音记录");
+        }
+        if (StringUtils.isBlank(content)) {
+            throw new ServiceException("通话内容不能为空");
+        }
+
+        AudioAnalysisRecord update = new AudioAnalysisRecord();
+        update.setId(id);
+        update.setSummary(content);
+        update.setStatus("completed");
+        update.setProgress(100);
+        update.setErrorMessage(null);
+        try {
+            String analysis = aliAiUtil.analyzeCallContent(content);
+            update.setAiAnalysis(analysis);
+        } catch (Exception e) {
+            update.setStatus("failed");
+            update.setErrorMessage("AI分析失败: " + e.getMessage());
+        }
+        audioAnalysisMapper.updateAudioAnalysisRecord(update);
+
+        return audioAnalysisMapper.selectAudioAnalysisRecordById(id);
+    }
+
+    @Override
+    public Long syncToFollowRecord(Long id) throws Exception {
+        AudioAnalysisRecord record = audioAnalysisMapper.selectAudioAnalysisRecordById(id);
+        if (record == null) {
+            throw new ServiceException("录音记录不存在");
+        }
+        if (record.getSummary() == null && record.getTranscriptText() == null) {
+            throw new ServiceException("录音分析未完成，无法同步");
+        }
+        if (Boolean.TRUE.equals(record.getSyncedToFollow())) {
+            throw new ServiceException("该录音已同步到跟进记录");
+        }
+
+        CustomerFollowRecord followRecord = new CustomerFollowRecord();
+        followRecord.setCustomerId(record.getCustomerId());
+        followRecord.setFollowType(0); // 0=电话
+        followRecord.setFollowContent(record.getTranscriptText());
+        followRecord.setCustomerSituation(record.getSummary());
+        followRecord.setAttachmentUrl(record.getFileUrl());
+        followRecord.setFollowBy(record.getUserId());
+        followRecord.setFollowerSnapshot(record.getUserName());
+        followRecord.setFollowTime(record.getCreateTime());
+
+        customerFollowRecordMapper.insertCustomerFollowRecord(followRecord);
+
+        record.setSyncedToFollow(true);
+        record.setSyncedFollowId(followRecord.getId());
+        audioAnalysisMapper.updateAudioAnalysisRecord(record);
+
+        return followRecord.getId();
     }
 }

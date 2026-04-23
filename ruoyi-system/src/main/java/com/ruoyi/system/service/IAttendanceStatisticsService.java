@@ -2,6 +2,8 @@ package com.ruoyi.system.service;
 
 import java.util.Date;
 import java.util.Map;
+import com.ruoyi.system.domain.dto.MonthlyReportDayDetailDTO;
+import com.ruoyi.system.domain.dto.MonthlyReportEditRequest;
 
 /**
  * 考勤统计Service接口
@@ -38,6 +40,14 @@ public interface IAttendanceStatisticsService
     public Map<String, Object> getCompanyStatistics(String month);
 
     /**
+     * 查询全公司单日考勤统计
+     *
+     * @param date 日期(格式: yyyy-MM-dd)
+     * @return 单日考勤统计数据
+     */
+    public Map<String, Object> getCompanyDailyStatistics(String date);
+
+    /**
      * 查询考勤异常统计
      *
      * @param month 月份(格式: yyyy-MM)
@@ -53,6 +63,32 @@ public interface IAttendanceStatisticsService
      * @return 月度考勤汇总数据
      */
     public Map<String, Object> getMonthlySummary(Long employeeId, String month);
+
+    /**
+     * 查询考勤月报表数据
+     *
+     * @param deptId 部门ID(可选)
+     * @param month 月份(格式: yyyy-MM)
+     * @return 月报表数据
+     */
+    public Map<String, Object> getMonthlyReport(Long deptId, String month);
+
+    /**
+     * 查询月报单日详情
+     *
+     * @param employeeId 员工ID
+     * @param date 日期(格式: yyyy-MM-dd)
+     * @return 单日详情
+     */
+    public MonthlyReportDayDetailDTO getMonthlyReportDayDetail(Long employeeId, String date);
+
+    /**
+     * 编辑月报单日数据
+     *
+     * @param request 编辑请求
+     * @return 编辑后的结果
+     */
+    public Map<String, Object> editMonthlyReport(MonthlyReportEditRequest request);
 
     /**
      * 导出考勤月报表

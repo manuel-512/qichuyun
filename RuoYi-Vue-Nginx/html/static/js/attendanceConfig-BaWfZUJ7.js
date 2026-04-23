@@ -1,0 +1,1 @@
+import{s as e}from"./index-ynJvg_d0.js";function a(t){return e({url:"/system/attendanceConfig/list",method:"get",params:t})}function i(t,n){return e({url:"/system/attendanceConfig/configKey/"+t,method:"put",data:n})}function r(){return e({url:"/system/attendanceConfig/clockConfig",method:"get"})}export{r as g,a as l,i as u};

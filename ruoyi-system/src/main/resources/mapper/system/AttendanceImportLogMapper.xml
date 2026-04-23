@@ -32,4 +32,10 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         order by create_time desc
     </select>
 
+    <select id="countByImportMonth" parameterType="String" resultType="int">
+        select count(1)
+        from attendance_import_log
+        where import_month = #{importMonth}
+    </select>
+
 </mapper>

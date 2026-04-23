@@ -44,6 +44,14 @@ public interface ISysUserService
     public SysUser selectUserByUserName(String userName);
 
     /**
+     * 登录用：按用户名、手机号或真实姓名（唯一时）解析用户
+     *
+     * @param loginKey 用户输入（登录框）
+     * @return 用户；未找到返回 null；真实姓名对应多账户时抛 ServiceException
+     */
+    public SysUser selectUserForLogin(String loginKey);
+
+    /**
      * 通过用户ID查询用户
      * 
      * @param userId 用户ID
@@ -90,6 +98,14 @@ public interface ISysUserService
      * @return 结果
      */
     public boolean checkEmailUnique(SysUser user);
+
+    /**
+     * 校验身份证号是否唯一
+     *
+     * @param user 用户信息
+     * @return 结果
+     */
+    public boolean checkIdCardUnique(SysUser user);
 
     /**
      * 校验用户是否允许操作

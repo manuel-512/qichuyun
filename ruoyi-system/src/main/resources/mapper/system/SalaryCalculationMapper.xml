@@ -125,7 +125,7 @@
         <trim prefix="SET" suffixOverrides=",">
             <if test="baseSalary != null">base_salary = #{baseSalary},</if>
             <if test="requiredDays != 0">required_days = #{requiredDays},</if>
-            <if test="actualDays != 0">actual_days = #{actualDays},</if>
+            <if test="actualDays != null">actual_days = #{actualDays},</if>
             <if test="dailySalary != null">daily_salary = #{dailySalary},</if>
             <if test="attendanceSalary != null">attendance_salary = #{attendanceSalary},</if>
             late_count = #{lateCount},

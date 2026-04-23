@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+  PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.DouyinVideoMapper">
+
+  <resultMap id="DouyinVideoResult" type="com.ruoyi.system.domain.publicity.DouyinVideo">
+    <id property="id" column="id"/>
+    <result property="videoId" column="video_id"/>
+    <result property="accountId" column="account_id"/>
+    <result property="title" column="title"/>
+    <result property="coverUrl" column="cover_url"/>
+    <result property="videoUrl" column="video_url"/>
+    <result property="playCount" column="play_count"/>
+    <result property="likeCount" column="like_count"/>
+    <result property="commentCount" column="comment_count"/>
+    <result property="shareCount" column="share_count"/>
+    <result property="collectCount" column="collect_count"/>
+    <result property="publishTime" column="publish_time"/>
+    <result property="collectTime" column="collect_time"/>
+    <result property="createBy" column="create_by"/>
+    <result property="createTime" column="create_time"/>
+    <result property="updateBy" column="update_by"/>
+    <result property="updateTime" column="update_time"/>
+  </resultMap>
+
+  <select id="selectDouyinVideoByVideoId" parameterType="string" resultMap="DouyinVideoResult">
+    select * from publicity_douyin_video where video_id = #{videoId}
+  </select>
+
+  <select id="selectDouyinVideoList" parameterType="com.ruoyi.system.domain.publicity.DouyinVideo" resultMap="DouyinVideoResult">
+    select * from publicity_douyin_video
+    <where>
+      <if test="accountId != null and accountId != ''">and account_id = #{accountId}</if>
+      <if test="videoId != null and videoId != ''">and video_id = #{videoId}</if>
+      <if test="title != null and title != ''">and title like concat('%', #{title}, '%')</if>
+    </where>
+    order by publish_time desc, id desc
+  </select>
+
+  <insert id="upsertDouyinVideo" parameterType="com.ruoyi.system.domain.publicity.DouyinVideo">
+    insert into publicity_douyin_video (
+      video_id, account_id, title, cover_url, video_url, play_count, like_count, comment_count,
+      share_count, collect_count, publish_time, collect_time, create_by, create_time, update_by, update_time
+    ) values (
+      #{videoId}, #{accountId}, #{title}, #{coverUrl}, #{videoUrl}, #{playCount}, #{likeCount}, #{commentCount},
+      #{shareCount}, #{collectCount}, #{publishTime}, #{collectTime}, #{createBy}, now(), #{updateBy}, now()
+    )
+    on duplicate key update
+      title = values(title),
+      cover_url = values(cover_url),
+      video_url = values(video_url),
+      play_count = values(play_count),
+      like_count = values(like_count),
+      comment_count = values(comment_count),
+      share_count = values(share_count),
+      collect_count = values(collect_count),
+      publish_time = values(publish_time),
+      collect_time = values(collect_time),
+      update_by = values(update_by),
+      update_time = now()
+  </insert>
+
+  <select id="selectLatestVideoByAccount" resultMap="DouyinVideoResult">
+    select * from publicity_douyin_video
+    where account_id = #{accountId}
+    order by publish_time desc, id desc
+    limit 1
+  </select>
+
+  <select id="sumPlayCount" resultType="long">
+    select ifnull(sum(play_count), 0) from publicity_douyin_video where account_id = #{accountId}
+  </select>
+
+  <select id="sumInteractionCount" resultType="long">
+    select ifnull(sum(like_count + comment_count + share_count), 0)
+    from publicity_douyin_video where account_id = #{accountId}
+  </select>
+
+</mapper>

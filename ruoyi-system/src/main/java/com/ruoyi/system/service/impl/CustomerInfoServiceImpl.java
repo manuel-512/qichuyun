@@ -6,16 +6,18 @@ import java.util.Date;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.common.utils.StringUtils;
 import com.ruoyi.common.utils.DateExtractUtil;
 import com.ruoyi.common.utils.SecurityUtils;
 import com.ruoyi.system.mapper.CustomerInfoMapper;
-import com.ruoyi.system.mapper.CustomerFollowRecordMapper;
 import com.ruoyi.system.domain.CustomerInfo;
 import com.ruoyi.system.domain.CustomerFollowRecord;
 import com.ruoyi.system.domain.dto.CustomerExportDTO;
+import com.ruoyi.system.service.ICustomerFollowRecordService;
 import com.ruoyi.system.service.ICustomerInfoService;
 import com.ruoyi.system.service.IPoolConfigService;
+import com.ruoyi.system.service.helper.CustomerVisibilityHelper;
 
 /**
  * 客户信息Service实现
@@ -24,14 +26,14 @@ import com.ruoyi.system.service.IPoolConfigService;
 @Service
 public class CustomerInfoServiceImpl implements ICustomerInfoService {
 
-    /** 总经理角色标识 */
-    private static final String ROLE_GENERAL_MANAGER = "general_manager";
-
     @Autowired
     private CustomerInfoMapper customerInfoMapper;
 
     @Autowired
-    private CustomerFollowRecordMapper customerFollowRecordMapper;
+    private CustomerVisibilityHelper customerVisibilityHelper;
+
+    @Autowired
+    private ICustomerFollowRecordService customerFollowRecordService;
 
     @Autowired
     private IPoolConfigService poolConfigService;
@@ -44,16 +46,16 @@ public class CustomerInfoServiceImpl implements ICustomerInfoService {
 
     @Override
     public CustomerInfo selectCustomerInfoById(Long id) {
-        return customerInfoMapper.selectCustomerInfoById(id);
+        CustomerInfo ci = customerInfoMapper.selectCustomerInfoById(id);
+        if (ci == null || !customerVisibilityHelper.canAccessCustomer(ci)) {
+            return null;
+        }
+        return ci;
     }
 
     @Override
     public List<CustomerInfo> selectCustomerInfoList(CustomerInfo customerInfo) {
-        // 数据可见性规则：超级管理员和总经理可以看到所有客户，其他角色只能看到自己创建的客户
-        if (!SecurityUtils.isAdmin() && !SecurityUtils.hasRole(ROLE_GENERAL_MANAGER)) {
-            // 非超级管理员和总经理，只能看到自己创建的客户
-            customerInfo.setCreateBy(SecurityUtils.getUsername());
-        }
+        customerVisibilityHelper.applyScopedCustomerFilter(customerInfo);
 
         List<CustomerInfo> list = customerInfoMapper.selectCustomerInfoList(customerInfo);
 
@@ -72,11 +74,7 @@ public class CustomerInfoServiceImpl implements ICustomerInfoService {
 
     @Override
     public List<CustomerExportDTO> selectCustomerExportList(CustomerInfo customerInfo) {
-        // 数据可见性规则：超级管理员和总经理可以导出所有客户，其他角色只能导出自己创建的客户
-        if (!SecurityUtils.isAdmin() && !SecurityUtils.hasRole(ROLE_GENERAL_MANAGER)) {
-            // 非超级管理员和总经理，只能导出自己创建的客户
-            customerInfo.setCreateBy(SecurityUtils.getUsername());
-        }
+        customerVisibilityHelper.applyScopedCustomerFilter(customerInfo);
         return customerInfoMapper.selectCustomerExportList(customerInfo);
     }
 
@@ -91,6 +89,10 @@ public class CustomerInfoServiceImpl implements ICustomerInfoService {
         // 设置创建人信息
         customerInfo.setCreateBy(SecurityUtils.getUsername());
         customerInfo.setCreateTime(new Date());
+        if (customerInfo.getCustomerStatus() != null && Integer.valueOf(2).equals(customerInfo.getCustomerStatus())
+            && customerInfo.getDealDate() == null) {
+            customerInfo.setDealDate(new Date());
+        }
         int rows = customerInfoMapper.insertCustomerInfo(customerInfo);
 
         // 如果填写了客情概览，同步创建一条跟进记录
@@ -107,7 +109,8 @@ public class CustomerInfoServiceImpl implements ICustomerInfoService {
                 followRecord.setExtractedDate(nextFollowTime);
             }
             followRecord.setFollowBy(SecurityUtils.getUserId());
-            customerFollowRecordMapper.insertCustomerFollowRecord(followRecord);
+            followRecord.setFollowType(2);
+            customerFollowRecordService.insertCustomerFollowRecord(followRecord);
 
             // 更新客户的最后跟进时间
             customerInfo.setLastFollowTime(followTime);
@@ -122,6 +125,12 @@ public class CustomerInfoServiceImpl implements ICustomerInfoService {
     public int updateCustomerInfo(CustomerInfo customerInfo) {
         // 查询旧客户信息
         CustomerInfo oldCustomer = customerInfoMapper.selectCustomerInfoById(customerInfo.getId());
+        if (oldCustomer == null) {
+            throw new ServiceException("客户不存在");
+        }
+        if (!customerVisibilityHelper.canAccessCustomer(oldCustomer)) {
+            throw new ServiceException("无权修改该客户");
+        }
 
         // 检查客情概览是否变化
         if (oldCustomer != null && StringUtils.isNotEmpty(customerInfo.getCustomerSituation())) {
@@ -142,7 +151,8 @@ public class CustomerInfoServiceImpl implements ICustomerInfoService {
                     followRecord.setExtractedDate(nextFollowTime);
                 }
                 followRecord.setFollowBy(SecurityUtils.getUserId());
-                customerFollowRecordMapper.insertCustomerFollowRecord(followRecord);
+                followRecord.setFollowType(2);
+                customerFollowRecordService.insertCustomerFollowRecord(followRecord);
 
                 // 更新客户的最后跟进时间
                 customerInfo.setLastFollowTime(followTime);
@@ -189,11 +199,28 @@ public class CustomerInfoServiceImpl implements ICustomerInfoService {
             e.printStackTrace();
         }
 
+        Integer newStatus = customerInfo.getCustomerStatus();
+        if (newStatus != null && Integer.valueOf(2).equals(newStatus)) {
+            Integer oldSt = oldCustomer.getCustomerStatus();
+            boolean alreadyDeal = oldSt != null && Integer.valueOf(2).equals(oldSt);
+            if (!alreadyDeal && customerInfo.getDealDate() == null) {
+                customerInfo.setDealDate(new Date());
+            }
+        }
+
         return customerInfoMapper.updateCustomerInfo(customerInfo);
     }
 
     @Override
     public int deleteCustomerInfoByIds(Long[] ids) {
+        if (ids == null) {
+            return 0;
+        }
+        for (Long id : ids) {
+            if (!customerVisibilityHelper.canAccessCustomerId(id)) {
+                throw new ServiceException("无权删除客户：" + id);
+            }
+        }
         return customerInfoMapper.deleteCustomerInfoByIds(ids);
     }
 
@@ -224,9 +251,10 @@ public class CustomerInfoServiceImpl implements ICustomerInfoService {
                     continue;
                 }
 
-                // 检测是否已有同名客户（精确匹配）
+                // 检测是否已有同名客户（精确匹配），仅在当前用户可见范围内查找
                 CustomerInfo query = new CustomerInfo();
                 query.setCustomerName(dto.getCustomerName());
+                customerVisibilityHelper.applyScopedCustomerFilter(query);
                 List<CustomerInfo> existList = customerInfoMapper.selectCustomerInfoList(query);
                 CustomerInfo existingCustomer = null;
                 if (existList != null) {
@@ -283,6 +311,11 @@ public class CustomerInfoServiceImpl implements ICustomerInfoService {
                 customer.setFollower(dto.getFollower());
 
                 if (isUpdate) {
+                    if (!customerVisibilityHelper.canAccessCustomer(customer)) {
+                        failureNum++;
+                        failureMsg.append("<br/>第").append(i + 1).append("行：无权更新该客户");
+                        continue;
+                    }
                     customerInfoMapper.updateCustomerInfo(customer);
                     updateNum++;
                 } else {
@@ -314,20 +347,15 @@ public class CustomerInfoServiceImpl implements ICustomerInfoService {
                     record.setCustomerId(customer.getId());
                     record.setCustomerSituation(dto.getCustomerSituation());
                     record.setFollowTime(followTime);
+                    record.setFollowType(2);
                     if (extractedDate != null) {
                         record.setExtractedDate(extractedDate);
                     }
-                    customerFollowRecordMapper.insertCustomerFollowRecord(record);
+                    customerFollowRecordService.insertCustomerFollowRecord(record);
 
                     // 更新客户的最后跟进时间
                     customer.setLastFollowTime(followTime);
                     customerInfoMapper.updateCustomerInfo(customer);
-                }
-
-                if (isUpdate) {
-                    updateNum++;
-                } else {
-                    insertNum++;
                 }
             } catch (Exception e) {
                 failureNum++;
@@ -343,27 +371,33 @@ public class CustomerInfoServiceImpl implements ICustomerInfoService {
 
     @Override
     public Map<String, Object> getCustomerStatistics() {
-        // 数据可见性规则：超级管理员和总经理可以看到所有客户统计，其他角色只能看到自己创建的客户统计
-        String createBy = null;
-        if (!SecurityUtils.isAdmin() && !SecurityUtils.hasRole(ROLE_GENERAL_MANAGER)) {
-            // 非超级管理员和总经理，只能看到自己创建的客户统计
-            createBy = SecurityUtils.getUsername();
-        }
-        Map<String, Object> result = customerInfoMapper.selectCustomerStatistics(createBy);
-        result.put("regionDistribution", customerInfoMapper.selectRegionDistribution(createBy));
-        result.put("areaDistribution", customerInfoMapper.selectAreaDistribution(createBy));
+        CustomerInfo scope = new CustomerInfo();
+        customerVisibilityHelper.applyScopedCustomerFilter(scope);
+        Map<String, Object> result = customerInfoMapper.selectCustomerStatistics(scope);
+        result.put("regionDistribution", customerInfoMapper.selectRegionDistribution(scope));
+        result.put("areaDistribution", customerInfoMapper.selectAreaDistribution(scope));
+        // 公海页「本月已认领」：与当前用户相关，与列表数据范围无关
+        result.put("monthClaimCount", customerInfoMapper.countMonthlyClaimedCustomers(SecurityUtils.getUserId()));
         return result;
     }
 
     @Override
     public int claimCustomer(Long customerId, Long userId, String userName) {
-        // 检查本月已领取的客户数量
-        int monthlyClaimedCount = customerInfoMapper.countMonthlyClaimedCustomers(userId);
+        CustomerInfo ci = customerInfoMapper.selectCustomerInfoById(customerId);
+        if (ci == null) {
+            throw new ServiceException("客户不存在");
+        }
+        if (ci.getIsInPool() == null || ci.getIsInPool() != 1) {
+            throw new ServiceException("该客户不在公海池，无法认领");
+        }
+        if (!customerVisibilityHelper.canAccessCustomer(ci)) {
+            throw new ServiceException("无权认领该客户");
+        }
 
-        // 从动态配置读取每月认领上限
+        int monthlyClaimedCount = customerInfoMapper.countMonthlyClaimedCustomers(userId);
         int monthlyClaimLimit = poolConfigService.getConfigValueAsInt("monthly_claim_limit", 10);
         if (monthlyClaimedCount >= monthlyClaimLimit) {
-            throw new RuntimeException("本月已领取" + monthlyClaimLimit + "个客户，无法继续领取");
+            throw new ServiceException("本月已领取" + monthlyClaimLimit + "个客户，无法继续领取");
         }
 
         return customerInfoMapper.claimCustomer(customerId, userId, userName);
@@ -371,32 +405,57 @@ public class CustomerInfoServiceImpl implements ICustomerInfoService {
 
     @Override
     public int releaseCustomerToPool(Long customerId) {
+        CustomerInfo ci = customerInfoMapper.selectCustomerInfoById(customerId);
+        if (ci == null) {
+            throw new ServiceException("客户不存在");
+        }
+        if (!customerVisibilityHelper.canAccessCustomer(ci)) {
+            throw new ServiceException("无权将该客户释放到公海池");
+        }
         return customerInfoMapper.releaseCustomerToPool(customerId);
     }
 
     @Override
     public int transferCustomer(Long customerId, Long targetUserId, String targetUserName) {
+        CustomerInfo ci = customerInfoMapper.selectCustomerInfoById(customerId);
+        if (ci == null) {
+            throw new ServiceException("客户不存在");
+        }
+        if (!customerVisibilityHelper.canAccessCustomer(ci)) {
+            throw new ServiceException("无权转移该客户");
+        }
         return customerInfoMapper.transferCustomer(customerId, targetUserId, targetUserName);
     }
 
     @Override
     public int adminAssignCustomer(Long customerId, Long targetUserId, String targetUserName) {
-        // 管理员强制分配客户，不受月度领取限制
+        CustomerInfo ci = customerInfoMapper.selectCustomerInfoById(customerId);
+        if (ci == null) {
+            throw new ServiceException("客户不存在");
+        }
         return customerInfoMapper.adminAssignCustomer(customerId, targetUserId, targetUserName);
     }
 
     @Override
     public List<Map<String, Object>> selectDailyNewCustomerCount(int days) {
-        return customerInfoMapper.selectDailyNewCustomerCount(days);
+        CustomerInfo scope = new CustomerInfo();
+        scope.getParams().put("days", days);
+        customerVisibilityHelper.applyScopedCustomerFilter(scope);
+        return customerInfoMapper.selectDailyNewCustomerCount(scope);
     }
 
     @Override
     public List<Map<String, Object>> selectIntentionDistribution() {
-        return customerInfoMapper.selectIntentionDistribution();
+        CustomerInfo scope = new CustomerInfo();
+        customerVisibilityHelper.applyScopedCustomerFilter(scope);
+        return customerInfoMapper.selectIntentionDistribution(scope);
     }
 
     @Override
     public List<Map<String, Object>> selectMonthlyConversionRate(int months) {
-        return customerInfoMapper.selectMonthlyConversionRate(months);
+        CustomerInfo scope = new CustomerInfo();
+        scope.getParams().put("months", months);
+        customerVisibilityHelper.applyScopedCustomerFilter(scope);
+        return customerInfoMapper.selectMonthlyConversionRate(scope);
     }
 }

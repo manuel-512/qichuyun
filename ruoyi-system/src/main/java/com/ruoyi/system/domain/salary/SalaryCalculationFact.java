@@ -25,7 +25,7 @@ public class SalaryCalculationFact
     private int requiredDays;
 
     /** 实际出勤天数 */
-    private int actualDays;
+    private BigDecimal actualDays = BigDecimal.ZERO;
 
     /** 迟到次数 */
     private int lateCount;
@@ -127,12 +127,12 @@ public class SalaryCalculationFact
         this.requiredDays = requiredDays;
     }
 
-    public int getActualDays()
+    public BigDecimal getActualDays()
     {
         return actualDays;
     }
 
-    public void setActualDays(int actualDays)
+    public void setActualDays(BigDecimal actualDays)
     {
         this.actualDays = actualDays;
     }

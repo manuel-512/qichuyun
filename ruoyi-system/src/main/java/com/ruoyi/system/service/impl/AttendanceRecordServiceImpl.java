@@ -1,5 +1,6 @@
 package com.ruoyi.system.service.impl;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
@@ -9,9 +10,13 @@ import com.ruoyi.common.utils.AttendanceUtils;
 import com.ruoyi.common.utils.DateUtils;
 import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.system.domain.CompanyLocation;
+import com.ruoyi.system.domain.DayOffAdjustment;
+import com.ruoyi.system.domain.LeaveApplication;
 import com.ruoyi.system.mapper.AttendanceConfigMapper;
 import com.ruoyi.system.mapper.CompanyLocationMapper;
+import com.ruoyi.system.mapper.DayOffAdjustmentMapper;
 import com.ruoyi.system.mapper.LeaveApplicationMapper;
+import com.ruoyi.system.service.IAnnualLeaveQuotaService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import com.ruoyi.system.mapper.AttendanceRecordMapper;
@@ -19,9 +24,9 @@ import com.ruoyi.system.domain.AttendanceRecord;
 import com.ruoyi.system.service.IAttendanceRecordService;
 
 /**
- * 考勤记录Service业务层处理
+ * 鑰冨嫟璁板綍Service涓氬姟灞傚鐞?
  *
- * @author 伊甸
+ * @author 浼婄敻
  * @date 2026-02-20
  */
 @Service
@@ -36,13 +41,20 @@ public class AttendanceRecordServiceImpl implements IAttendanceRecordService {
     private CompanyLocationMapper companyLocationMapper;
 
     @Autowired
+    private DayOffAdjustmentMapper dayOffAdjustmentMapper;
+
+    @Autowired
     private LeaveApplicationMapper leaveApplicationMapper;
 
+    @Autowired
+    private IAnnualLeaveQuotaService annualLeaveQuotaService;
+
+
     /**
-     * 查询考勤记录
+     * 鏌ヨ鑰冨嫟璁板綍
      * 
-     * @param id 考勤记录主键
-     * @return 考勤记录
+     * @param id 鑰冨嫟璁板綍涓婚敭
+     * @return 鑰冨嫟璁板綍
      */
     @Override
     public AttendanceRecord selectAttendanceRecordById(Long id) {
@@ -50,10 +62,10 @@ public class AttendanceRecordServiceImpl implements IAttendanceRecordService {
     }
 
     /**
-     * 查询考勤记录列表
+     * 鏌ヨ鑰冨嫟璁板綍鍒楄〃
      * 
-     * @param attendanceRecord 考勤记录
-     * @return 考勤记录
+     * @param attendanceRecord 鑰冨嫟璁板綍
+     * @return 鑰冨嫟璁板綍
      */
     @Override
     public List<AttendanceRecord> selectAttendanceRecordList(AttendanceRecord attendanceRecord) {
@@ -61,10 +73,10 @@ public class AttendanceRecordServiceImpl implements IAttendanceRecordService {
     }
 
     /**
-     * 新增考勤记录
+     * 鏂板鑰冨嫟璁板綍
      * 
-     * @param attendanceRecord 考勤记录
-     * @return 结果
+     * @param attendanceRecord 鑰冨嫟璁板綍
+     * @return 缁撴灉
      */
     @Override
     public int insertAttendanceRecord(AttendanceRecord attendanceRecord) {
@@ -73,10 +85,10 @@ public class AttendanceRecordServiceImpl implements IAttendanceRecordService {
     }
 
     /**
-     * 修改考勤记录
+     * 淇敼鑰冨嫟璁板綍
      * 
-     * @param attendanceRecord 考勤记录
-     * @return 结果
+     * @param attendanceRecord 鑰冨嫟璁板綍
+     * @return 缁撴灉
      */
     @Override
     public int updateAttendanceRecord(AttendanceRecord attendanceRecord) {
@@ -85,10 +97,10 @@ public class AttendanceRecordServiceImpl implements IAttendanceRecordService {
     }
 
     /**
-     * 批量删除考勤记录
+     * 鎵归噺鍒犻櫎鑰冨嫟璁板綍
      * 
-     * @param ids 需要删除的考勤记录主键
-     * @return 结果
+     * @param ids 闇€瑕佸垹闄ょ殑鑰冨嫟璁板綍涓婚敭
+     * @return 缁撴灉
      */
     @Override
     public int deleteAttendanceRecordByIds(Long[] ids) {
@@ -96,10 +108,10 @@ public class AttendanceRecordServiceImpl implements IAttendanceRecordService {
     }
 
     /**
-     * 删除考勤记录信息
+     * 鍒犻櫎鑰冨嫟璁板綍淇℃伅
      *
-     * @param id 考勤记录主键
-     * @return 结果
+     * @param id 鑰冨嫟璁板綍涓婚敭
+     * @return 缁撴灉
      */
     @Override
     public int deleteAttendanceRecordById(Long id) {
@@ -107,15 +119,14 @@ public class AttendanceRecordServiceImpl implements IAttendanceRecordService {
     }
 
     /**
-     * 员工打卡
+     * 鍛樺伐鎵撳崱
      *
-     * @param attendanceRecord 打卡信息
-     * @return 结果
+     * @param attendanceRecord 鎵撳崱淇℃伅
+     * @return 缁撴灉
      */
     @Override
     public int clockIn(AttendanceRecord attendanceRecord) {
-        // 如果没有传入打卡时间，使用当前时间（生产环境）
-        // 如果传入了打卡时间，使用传入的时间（测试环境）
+        // Use provided clock time in tests, otherwise use current time.
         Date now = attendanceRecord.getClockTime() != null ? attendanceRecord.getClockTime() : DateUtils.getNowDate();
         attendanceRecord.setClockTime(now);
         if (attendanceRecord.getCreateTime() == null) {
@@ -125,11 +136,10 @@ public class AttendanceRecordServiceImpl implements IAttendanceRecordService {
         LocalTime clockTime = now.toInstant().atZone(ZoneId.systemDefault()).toLocalTime();
         LocalDate clockDate = now.toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
 
-        // 1. 检查GPS定位（如果提供了GPS坐标，且不是外勤打卡）
-        boolean isFieldWork = attendanceRecord.getAttendanceType() != null
-                && attendanceRecord.getAttendanceType() == 2L;
+        // 1. GPS validation when not field work.
+        boolean isFieldWork = Long.valueOf(2L).equals(attendanceRecord.getAttendanceType())
+                || Long.valueOf(1L).equals(attendanceRecord.getIsFieldWork());
         if (!isFieldWork && attendanceRecord.getGpsLat() != null && attendanceRecord.getGpsLng() != null) {
-            // 查询公司位置
             CompanyLocation companyLocation = companyLocationMapper.selectActiveLocation();
             if (companyLocation != null) {
                 double distance = calculateDistance(
@@ -143,7 +153,7 @@ public class AttendanceRecordServiceImpl implements IAttendanceRecordService {
             }
         }
 
-        // 2. 读取上下班时间配置
+        // 2. Read time configs.
         String workStartTime;
         int month = clockDate.getMonthValue();
         if (month >= 5 && month <= 9) {
@@ -152,101 +162,89 @@ public class AttendanceRecordServiceImpl implements IAttendanceRecordService {
             workStartTime = attendanceConfigMapper.selectConfigValueByKey("winter_work_start_time");
         }
         String workEndTime = attendanceConfigMapper.selectConfigValueByKey("work_end_time");
+        String afternoonStartTime = attendanceConfigMapper.selectConfigValueByKey("pm_start_time");
+        String afternoonCheckinStart = attendanceConfigMapper.selectConfigValueByKey("pm_checkin_earliest");
+        String afternoonCheckinEnd = attendanceConfigMapper.selectConfigValueByKey("pm_checkin_latest");
 
-        // 处理时间格式：去除双引号，添加秒数
-        if (workStartTime != null) {
-            workStartTime = workStartTime.trim().replaceAll("^\"|\"$", "");
-            if (workStartTime.length() == 5) {
-                workStartTime = workStartTime + ":00";
-            }
-        }
-        if (workEndTime != null) {
-            workEndTime = workEndTime.trim().replaceAll("^\"|\"$", "");
-            if (workEndTime.length() == 5) {
-                workEndTime = workEndTime + ":00";
-            }
-        }
+        workStartTime = normalizeTime(workStartTime, "09:00:00");
+        workEndTime = normalizeTime(workEndTime, "17:30:00");
+        afternoonStartTime = normalizeTime(afternoonStartTime, "13:30:00");
+        afternoonCheckinStart = normalizeTime(afternoonCheckinStart, "13:00:00");
+        afternoonCheckinEnd = normalizeTime(afternoonCheckinEnd, "14:00:00");
 
-        // 3. 根据当前时间判断打卡类型
         LocalTime startTime = LocalTime.parse(workStartTime);
         LocalTime endTime = LocalTime.parse(workEndTime);
-        LocalTime middleTime = startTime
-                .plusMinutes(startTime.until(endTime, java.time.temporal.ChronoUnit.MINUTES) / 2);
+        LocalTime afternoonStart = LocalTime.parse(afternoonStartTime);
+        LocalTime afternoonCheckinStartTime = LocalTime.parse(afternoonCheckinStart);
+        LocalTime afternoonCheckinEndTime = LocalTime.parse(afternoonCheckinEnd);
 
-        Long clockType = clockTime.isBefore(middleTime) ? 1L : 2L;
+        LocalTime morningWindowStart = startTime.minusMinutes(30);
+        LocalTime morningWindowEnd = startTime.plusMinutes(30);
+        LocalTime eveningWindowStart = endTime.minusMinutes(30);
+        LocalTime eveningWindowEnd = endTime.plusMinutes(30);
 
-        // 3.1 检查是否在打卡时间窗口内（前后30分钟）
-        LocalTime windowStart, windowEnd;
-        String windowType;
-        if (clockType == 1L) {
-            // 上班打卡窗口：上班时间前后30分钟
-            windowStart = startTime.minusMinutes(30);
-            windowEnd = startTime.plusMinutes(30);
-            windowType = "上班";
+        Long clockType;
+        boolean isAfternoonCheckIn = false;
+        if (isWithin(clockTime, morningWindowStart, morningWindowEnd)) {
+            clockType = 1L;
+        } else if (isWithin(clockTime, afternoonCheckinStartTime, afternoonCheckinEndTime)) {
+            clockType = 1L;
+            isAfternoonCheckIn = true;
+        } else if (isWithin(clockTime, eveningWindowStart, eveningWindowEnd)) {
+            clockType = 2L;
         } else {
-            // 下班打卡窗口：下班时间前后30分钟
-            windowStart = endTime.minusMinutes(30);
-            windowEnd = endTime.plusMinutes(30);
-            windowType = "下班";
+            throw new ServiceException("不在打卡时间范围内（上班 " + morningWindowStart + "-" + morningWindowEnd
+                + "，下午上班 " + afternoonCheckinStartTime + "-" + afternoonCheckinEndTime
+                + "，下班 " + eveningWindowStart + "-" + eveningWindowEnd + "），无法打卡");
         }
 
-        if (clockTime.isBefore(windowStart) || clockTime.isAfter(windowEnd)) {
-            throw new ServiceException("不在" + windowType + "打卡时间范围内（" +
-                    windowStart + "-" + windowEnd + "），无法打卡");
-        }
-
-        // 3.2 检查当天是否有已审批通过的请假或调休
         String clockDateStr = DateUtils.parseDateToStr("yyyy-MM-dd", now);
-        int leaveCount = leaveApplicationMapper.countApprovedLeaveByEmployeeAndDate(
-                attendanceRecord.getEmployeeId(), clockDateStr);
-        if (leaveCount > 0) {
-            throw new ServiceException("您今天有已批准的请假或调休，无需打卡");
-        }
-
-        // 4. 检查今天是否已经打过相同类型的卡
-        AttendanceRecord queryRecord = new AttendanceRecord();
-        queryRecord.setEmployeeId(attendanceRecord.getEmployeeId());
-        queryRecord.setClockType(clockType);
-        List<AttendanceRecord> todayRecords = attendanceRecordMapper.selectTodayRecordsByType(queryRecord);
-        if (!todayRecords.isEmpty()) {
+        AttendanceRecord existing = attendanceRecordMapper.selectRecordByEmployeeDateAndClockType(
+            attendanceRecord.getEmployeeId(), clockType, clockDateStr);
+        boolean canOverrideMorningAbsenceWithAfternoonCheckIn = existing != null
+            && Long.valueOf(1L).equals(clockType)
+            && isAfternoonCheckIn
+            && isAbsenceRecord(existing);
+        if (existing != null && !isOffRecord(existing) && !canOverrideMorningAbsenceWithAfternoonCheckIn) {
             String clockTypeName = clockType == 1L ? "上班" : "下班";
             throw new ServiceException("今天已经" + clockTypeName + "打卡，请勿重复打卡");
         }
         attendanceRecord.setClockType(clockType);
+        if (isAfternoonCheckIn) {
+            attendanceRecord.setIsHalfDay(1);
+        }
 
-        // 如果前端没有指定考勤类型，默认为普通打卡
         if (attendanceRecord.getAttendanceType() == null) {
-            attendanceRecord.setAttendanceType(1L);
+            attendanceRecord.setAttendanceType(isFieldWork ? 2L : 1L);
         }
 
-        // 判断是否法定节假日
-        int holidayCount = leaveApplicationMapper.isLegalHoliday(clockDateStr);
-        if (holidayCount > 0) {
-            attendanceRecord.setStatus(0L); // 法定节假日打卡视为正常
-            return attendanceRecordMapper.insertAttendanceRecord(attendanceRecord);
-        }
-
-        // 读取迟到早退宽限时间配置
         String lateGraceStr = attendanceConfigMapper.selectConfigValueByKey("late_grace_minutes");
         String earlyGraceStr = attendanceConfigMapper.selectConfigValueByKey("early_grace_minutes");
 
         int lateGrace = lateGraceStr != null ? Integer.parseInt(lateGraceStr) : 0;
         int earlyGrace = earlyGraceStr != null ? Integer.parseInt(earlyGraceStr) : 0;
 
-        // 判断考勤状态
         if (clockType == 1L) {
-            // 上班打卡
-            if (AttendanceUtils.isLate(clockTime, workStartTime, lateGrace)) {
-                attendanceRecord.setStatus(1L); // 迟到
+            String compareStart = isAfternoonCheckIn ? afternoonStartTime : workStartTime;
+            if (AttendanceUtils.isLate(clockTime, compareStart, lateGrace)) {
+                attendanceRecord.setStatus(1L);
             } else {
-                attendanceRecord.setStatus(0L); // 正常
+                attendanceRecord.setStatus(0L);
             }
         } else {
-            // 下班打卡
             if (AttendanceUtils.isEarlyLeave(clockTime, workEndTime, earlyGrace)) {
-                attendanceRecord.setStatus(2L); // 早退
+                attendanceRecord.setStatus(2L);
             } else {
-                attendanceRecord.setStatus(0L); // 正常
+                attendanceRecord.setStatus(0L);
+            }
+        }
+
+        if (existing != null) {
+            if (Long.valueOf(6L).equals(existing.getStatus())) {
+                insertDayOffAdjustment(attendanceRecord.getEmployeeId(), clockDate, now);
+            }
+            if (Long.valueOf(5L).equals(existing.getStatus()) && Long.valueOf(3L).equals(existing.getAttendanceType())) {
+                restoreAnnualLeaveIfNeeded(attendanceRecord.getEmployeeId(), clockDateStr);
             }
         }
 
@@ -254,10 +252,10 @@ public class AttendanceRecordServiceImpl implements IAttendanceRecordService {
     }
 
     /**
-     * 计算两个GPS坐标之间的距离（单位：米）
+     * 璁＄畻涓や釜GPS鍧愭爣涔嬮棿鐨勮窛绂伙紙鍗曚綅锛氱背锛?
      */
     private double calculateDistance(double lat1, double lng1, double lat2, double lng2) {
-        double earthRadius = 6371000; // 地球半径（米）
+        double earthRadius = 6371000; // 鍦扮悆鍗婂緞锛堢背锛?
         double dLat = Math.toRadians(lat2 - lat1);
         double dLng = Math.toRadians(lng2 - lng1);
         double a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
@@ -266,4 +264,67 @@ public class AttendanceRecordServiceImpl implements IAttendanceRecordService {
         double c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
         return earthRadius * c;
     }
+    private boolean isOffRecord(AttendanceRecord record)
+    {
+        if (record == null) {
+            return false;
+        }
+        Long status = record.getStatus();
+        Long type = record.getAttendanceType();
+        return Long.valueOf(5L).equals(status)
+            || Long.valueOf(6L).equals(status)
+            || (Long.valueOf(0L).equals(status) && Long.valueOf(3L).equals(type));
+    }
+
+    private boolean isAbsenceRecord(AttendanceRecord record)
+    {
+        return record != null && Long.valueOf(4L).equals(record.getStatus());
+    }
+
+    private void insertDayOffAdjustment(Long employeeId, LocalDate clockDate, Date now)
+    {
+        DayOffAdjustment adjustment = new DayOffAdjustment();
+        adjustment.setEmployeeId(employeeId);
+        adjustment.setAdjustDate(Date.from(clockDate.atStartOfDay(ZoneId.systemDefault()).toInstant()));
+        adjustment.setAdjustDays(new BigDecimal("0.5"));
+        adjustment.setReason("Clock-in override day off");
+        adjustment.setCreateTime(now);
+        dayOffAdjustmentMapper.insertDayOffAdjustment(adjustment);
+    }
+
+    private void restoreAnnualLeaveIfNeeded(Long employeeId, String clockDateStr)
+    {
+        List<LeaveApplication> leaves = leaveApplicationMapper
+            .selectApprovedLeaveByEmployeeAndDate(employeeId, clockDateStr);
+        for (LeaveApplication leave : leaves) {
+            if (leave.getLeaveType() != null && leave.getLeaveType() == 3L) {
+                int year = leave.getStartTime().toInstant().atZone(ZoneId.systemDefault()).toLocalDate().getYear();
+                annualLeaveQuotaService.restoreQuota(employeeId, year, new BigDecimal("0.5"));
+                break;
+            }
+        }
+    }
+
+    private boolean isWithin(LocalTime time, LocalTime start, LocalTime end)
+    {
+        return !time.isBefore(start) && !time.isAfter(end);
+    }
+
+    private String normalizeTime(String timeStr, String fallback)
+    {
+        if (timeStr == null || timeStr.trim().isEmpty()) {
+            return fallback;
+        }
+        String normalized = timeStr.trim().replaceAll("^\"|\"$", "");
+        if (normalized.length() == 5) {
+            normalized = normalized + ":00";
+        }
+        return normalized;
+    }
 }
+
+
+
+
+
+

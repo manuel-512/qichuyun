@@ -18,6 +18,10 @@ public class CustomerInfo extends BaseEntity {
     @Excel(name = "状态", sort = 1, readConverterExp = "0=潜在客户,1=意向客户,2=成交客户")
     private Integer customerStatus;
 
+    /** 转为成交客户日期（销售业绩按季度统计用） */
+    @JsonFormat(pattern = "yyyy-MM-dd")
+    private Date dealDate;
+
     @Excel(name = "到访次数", sort = 2)
     private Integer visitCount;
 
@@ -127,6 +131,14 @@ public class CustomerInfo extends BaseEntity {
     /** 创建人所属部门（关联查询字段，不存储到数据库） */
     private String deptName;
 
+    /** 招商专员真实姓名（create_by 对应用户的 real_name，关联字段不存库） */
+    private String createByRealName;
+
+    /**
+     * 综合模糊搜索：企业名称、联系人或联系电话（仅列表查询用，非持久化字段）
+     */
+    private String searchKeyword;
+
     // Getters and Setters
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
@@ -188,6 +200,8 @@ public class CustomerInfo extends BaseEntity {
     public void setCustomerCategory(String customerCategory) { this.customerCategory = customerCategory; }
     public Integer getCustomerStatus() { return customerStatus; }
     public void setCustomerStatus(Integer customerStatus) { this.customerStatus = customerStatus; }
+    public Date getDealDate() { return dealDate; }
+    public void setDealDate(Date dealDate) { this.dealDate = dealDate; }
     public Long getOwnerId() { return ownerId; }
     public void setOwnerId(Long ownerId) { this.ownerId = ownerId; }
     public String getOwnerName() { return ownerName; }
@@ -206,4 +220,8 @@ public class CustomerInfo extends BaseEntity {
     public void setDaysSinceLastFollow(Long daysSinceLastFollow) { this.daysSinceLastFollow = daysSinceLastFollow; }
     public String getDeptName() { return deptName; }
     public void setDeptName(String deptName) { this.deptName = deptName; }
+    public String getCreateByRealName() { return createByRealName; }
+    public void setCreateByRealName(String createByRealName) { this.createByRealName = createByRealName; }
+    public String getSearchKeyword() { return searchKeyword; }
+    public void setSearchKeyword(String searchKeyword) { this.searchKeyword = searchKeyword; }
 }

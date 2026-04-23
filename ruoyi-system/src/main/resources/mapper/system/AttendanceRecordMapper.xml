@@ -28,12 +28,13 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="correctedBy"    column="corrected_by"    />
         <result property="correctedTime"    column="corrected_time"    />
         <result property="remark"    column="remark"    />
+        <result property="isHalfDay"    column="is_half_day"    />
         <result property="createTime"    column="create_time"    />
         <result property="updateTime"    column="update_time"    />
     </resultMap>
 
     <sql id="selectAttendanceRecordVo">
-        select id, employee_id, employee_name, dept_id, dept_name, clock_type, attendance_type, clock_time, gps_lat, gps_lng, address, face_photo, scene_photo, is_field_work, field_location_name, field_reason, status, is_appealed, appeal_status, correction_reason, corrected_by, corrected_time, remark, create_time, update_time from attendance_record
+        select id, employee_id, employee_name, dept_id, dept_name, clock_type, attendance_type, clock_time, gps_lat, gps_lng, address, face_photo, scene_photo, is_field_work, field_location_name, field_reason, status, is_appealed, appeal_status, correction_reason, corrected_by, corrected_time, remark, is_half_day, create_time, update_time from attendance_record
     </sql>
 
     <select id="selectAttendanceRecordList" parameterType="AttendanceRecord" resultMap="AttendanceRecordResult">
@@ -52,6 +53,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="appealStatus != null "> and appeal_status = #{appealStatus}</if>
             <if test="params.beginCreateTime != null and params.beginCreateTime != '' and params.endCreateTime != null and params.endCreateTime != ''"> and create_time between #{params.beginCreateTime} and #{params.endCreateTime}</if>
         </where>
+        order by clock_time desc, id desc
     </select>
     
     <select id="selectAttendanceRecordById" parameterType="Long" resultMap="AttendanceRecordResult">
@@ -84,6 +86,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="correctedBy != null">corrected_by,</if>
             <if test="correctedTime != null">corrected_time,</if>
             <if test="remark != null">remark,</if>
+            <if test="isHalfDay != null">is_half_day,</if>
             <if test="createTime != null">create_time,</if>
             <if test="updateTime != null">update_time,</if>
          </trim>
@@ -110,6 +113,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="correctedBy != null">#{correctedBy},</if>
             <if test="correctedTime != null">#{correctedTime},</if>
             <if test="remark != null">#{remark},</if>
+            <if test="isHalfDay != null">#{isHalfDay},</if>
             <if test="createTime != null">#{createTime},</if>
             <if test="updateTime != null">#{updateTime},</if>
          </trim>
@@ -140,6 +144,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="correctedBy != null">corrected_by = #{correctedBy},</if>
             <if test="correctedTime != null">corrected_time = #{correctedTime},</if>
             <if test="remark != null">remark = #{remark},</if>
+            <if test="isHalfDay != null">is_half_day = #{isHalfDay},</if>
             <if test="createTime != null">create_time = #{createTime},</if>
             <if test="updateTime != null">update_time = #{updateTime},</if>
         </trim>
@@ -162,12 +167,14 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         where employee_id = #{employeeId}
         and clock_type = #{clockType}
         and DATE(clock_time) = CURDATE()
+        order by clock_time desc, id desc
     </select>
 
     <select id="selectTodayRecords" parameterType="AttendanceRecord" resultMap="AttendanceRecordResult">
         <include refid="selectAttendanceRecordVo"/>
         where employee_id = #{employeeId}
         and DATE(clock_time) = CURDATE()
+        order by clock_time desc, id desc
     </select>
 
     <insert id="batchInsertAttendanceRecord" parameterType="java.util.List">
@@ -178,12 +185,49 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         </foreach>
     </insert>
 
+    <delete id="deleteImportRecordsByEmployeeAndMonth">
+        delete from attendance_record
+        where employee_id = #{employeeId}
+          and attendance_type in (2, 3)
+          and remark like concat(#{remarkPrefix}, '%')
+          and clock_time &gt;= #{beginDate}
+          and clock_time &lt; #{endDate}
+    </delete>
+
+    <select id="selectRecordByEmployeeDateAndClockType" resultMap="AttendanceRecordResult">
+        <include refid="selectAttendanceRecordVo"/>
+        where employee_id = #{employeeId}
+          and clock_type = #{clockType}
+          and DATE(clock_time) = #{recordDate}
+        order by clock_time desc
+        limit 1
+    </select>
+
     <select id="selectAbnormalDates" parameterType="Long" resultType="String">
         select distinct DATE_FORMAT(clock_time, '%Y-%m-%d')
         from attendance_record
         where employee_id = #{employeeId}
-          and status in (1, 2, 4)
+          and status in (1, 2, 3, 4)
           and clock_time >= DATE_FORMAT(CURDATE(), '%Y-%m-01')
         order by 1 desc
+    </select>
+
+    <select id="selectAbnormalMakeupSlots" parameterType="Long" resultType="com.ruoyi.system.domain.dto.MakeupAbnormalSlotDTO">
+        select MIN(ar.id) as recordId,
+               DATE_FORMAT(ar.clock_time, '%Y-%m-%d') as makeupDate,
+               ar.clock_type as clockType
+        from attendance_record ar
+        where ar.employee_id = #{employeeId}
+          and ar.status in (1, 2, 3, 4)
+          and ar.clock_time &gt;= DATE_FORMAT(CURDATE(), '%Y-%m-01')
+          and not exists (
+              select 1 from makeup_clock_application m
+              where m.employee_id = ar.employee_id
+                and m.status = 0
+                and DATE_FORMAT(m.makeup_date, '%Y-%m-%d') = DATE_FORMAT(ar.clock_time, '%Y-%m-%d')
+                and m.clock_type = ar.clock_type
+          )
+        group by ar.employee_id, DATE_FORMAT(ar.clock_time, '%Y-%m-%d'), ar.clock_type
+        order by MAX(ar.clock_time) desc, ar.clock_type asc
     </select>
 </mapper>

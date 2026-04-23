@@ -11,6 +11,8 @@ import com.ruoyi.common.core.controller.BaseController;
 import com.ruoyi.common.core.domain.AjaxResult;
 import com.ruoyi.system.service.IAttendanceStatisticsService;
 import com.ruoyi.common.utils.SecurityUtils;
+import com.ruoyi.system.domain.dto.MonthlyReportEditRequest;
+import com.ruoyi.system.domain.dto.MonthlyReportDayDetailDTO;
 
 /**
  * 考勤统计Controller
@@ -116,6 +118,38 @@ public class AttendanceStatisticsController extends BaseController
     }
 
     /**
+     * 查询全公司单日考勤统计
+     * 仅管理角色可查看
+     */
+    @PreAuthorize("@ss.hasPermi('system:attendance:query')")
+    @GetMapping("/company/day/{date}")
+    public AjaxResult getCompanyDailyStatistics(@PathVariable String date)
+    {
+        Set<Long> roleIds = getCurrentRoleIds();
+        if (!isAdminRole(roleIds))
+        {
+            return error("您没有权限查看全公司单日考勤统计");
+        }
+        return success(attendanceStatisticsService.getCompanyDailyStatistics(date));
+    }
+
+    /**
+     * 查询全公司单日考勤统计
+     * 查询参数版本，兼容 APP 端请求
+     */
+    @PreAuthorize("@ss.hasPermi('system:attendance:query')")
+    @GetMapping("/company/day")
+    public AjaxResult getCompanyDailyStatisticsByQuery(@RequestParam String date)
+    {
+        Set<Long> roleIds = getCurrentRoleIds();
+        if (!isAdminRole(roleIds))
+        {
+            return error("您没有权限查看全公司单日考勤统计");
+        }
+        return success(attendanceStatisticsService.getCompanyDailyStatistics(date));
+    }
+
+    /**
      * 查询考勤异常统计
      * PRD: 管理角色查看全部，部门主管查看本部门，普通员工查看本人
      */
@@ -150,6 +184,52 @@ public class AttendanceStatisticsController extends BaseController
             employeeId = getUserId();
         }
         return success(attendanceStatisticsService.getMonthlySummary(employeeId, month));
+    }
+
+    /**
+     * 查询考勤月报表数据
+     * PRD 5.5: 仅管理角色可查看
+     */
+    @PreAuthorize("@ss.hasPermi('system:attendance:export')")
+    @GetMapping("/report/monthly")
+    public AjaxResult getMonthlyReport(@RequestParam(required = false) Long deptId,
+                                       @RequestParam String month)
+    {
+        Set<Long> roleIds = getCurrentRoleIds();
+        if (!isAdminRole(roleIds)) {
+            return error("您没有权限查看考勤月报表");
+        }
+        return success(attendanceStatisticsService.getMonthlyReport(deptId, month));
+    }
+
+    /**
+     * 查询月报单日详情
+     */
+    @PreAuthorize("@ss.hasPermi('system:attendance:export')")
+    @GetMapping("/report/day")
+    public AjaxResult getMonthlyReportDayDetail(@RequestParam Long employeeId,
+                                                @RequestParam String date)
+    {
+        Set<Long> roleIds = getCurrentRoleIds();
+        if (!isAdminRole(roleIds)) {
+            return error("您没有权限查看考勤月报表");
+        }
+        MonthlyReportDayDetailDTO detail = attendanceStatisticsService.getMonthlyReportDayDetail(employeeId, date);
+        return success(detail);
+    }
+
+    /**
+     * 编辑月报单日数据
+     */
+    @PreAuthorize("@ss.hasPermi('system:attendance:export')")
+    @PostMapping("/report/monthly/edit")
+    public AjaxResult editMonthlyReport(@RequestBody MonthlyReportEditRequest request)
+    {
+        Set<Long> roleIds = getCurrentRoleIds();
+        if (!isAdminRole(roleIds)) {
+            return error("您没有权限编辑考勤月报表");
+        }
+        return success(attendanceStatisticsService.editMonthlyReport(request));
     }
 
     /**

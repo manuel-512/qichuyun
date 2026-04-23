@@ -24,8 +24,8 @@ public class CustomerFollowRecord extends BaseEntity
     @Excel(name = "客户ID", readConverterExp = "关=联customer_info.id")
     private Long customerId;
 
-    /** 跟进方式（1电话/2微信/3邮件/4上门） */
-    @Excel(name = "跟进方式", readConverterExp = "1=电话/2微信/3邮件/4上门")
+    /** 跟进方式（0电话/1拜访/2其他） */
+    @Excel(name = "跟进方式", readConverterExp = "0=电话/1=拜访/2=其他")
     private Integer followType;
 
     /** 客情（文字段落，可包含时间信息） */
@@ -50,6 +50,9 @@ public class CustomerFollowRecord extends BaseEntity
     /** 跟进人ID（关联sys_user.user_id） */
     @Excel(name = "跟进人ID", readConverterExp = "关=联sys_user.user_id")
     private Long followBy;
+
+    /** 登记时招商专员展示名（历史快照，对齐客户 follower 解析后的姓名） */
+    private String followerSnapshot;
 
     /** 跟进时间（从客情中提取或系统时间） */
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
@@ -152,6 +155,16 @@ public class CustomerFollowRecord extends BaseEntity
         return followBy;
     }
 
+    public void setFollowerSnapshot(String followerSnapshot)
+    {
+        this.followerSnapshot = followerSnapshot;
+    }
+
+    public String getFollowerSnapshot()
+    {
+        return followerSnapshot;
+    }
+
     public void setFollowTime(Date followTime)
     {
         this.followTime = followTime;
@@ -194,6 +207,7 @@ public class CustomerFollowRecord extends BaseEntity
             .append("nextFollowTime", getNextFollowTime())
             .append("attachmentUrl", getAttachmentUrl())
             .append("followBy", getFollowBy())
+            .append("followerSnapshot", getFollowerSnapshot())
             .append("followTime", getFollowTime())
             .toString();
     }

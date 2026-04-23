@@ -32,7 +32,6 @@ public class SalesTargetServiceImpl implements ISalesTargetService
     @Override
     public Map<String, Object> getTargetCompletion()
     {
-        String userName = SecurityUtils.getUsername();
         Long userId = SecurityUtils.getUserId();
         LocalDate now = LocalDate.now();
         int year = now.getYear();
@@ -56,8 +55,8 @@ public class SalesTargetServiceImpl implements ISalesTargetService
         }
 
         SalesTarget userTarget = targets.get(0);
-        BigDecimal quarterlyDealArea = customerInfoMapper.sumQuarterlyDealArea(userName, year, quarter);
-        BigDecimal annualDealArea = customerInfoMapper.sumAnnualDealArea(userName, year);
+        BigDecimal quarterlyDealArea = customerInfoMapper.sumQuarterlyDealArea(userId, year, quarter);
+        BigDecimal annualDealArea = customerInfoMapper.sumAnnualDealArea(userId, year);
 
         BigDecimal quarterlyTarget = getQuarterTarget(userTarget, quarter);
         BigDecimal annualTarget = userTarget.getAnnualAreaTarget();

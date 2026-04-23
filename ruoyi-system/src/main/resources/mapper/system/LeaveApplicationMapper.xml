@@ -161,15 +161,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         set approver_id = #{approverId},
             approve_time = #{approveTime},
             approval_comment = #{approvalComment},
-            approval_level = CASE
-                WHEN approval_level = 0 THEN 1
-                WHEN approval_level = 1 THEN 2
-                ELSE approval_level
-            END,
-            status = CASE
-                WHEN approval_level = 1 THEN 1
-                ELSE status
-            END
+            approval_level = 2,
+            status = 1
         where id = #{id}
     </update>
 
@@ -201,9 +194,29 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         and DATE(end_time) &gt;= #{dateStr}
     </select>
 
+    <select id="selectApprovedLeaveByEmployeeAndDate" resultMap="LeaveApplicationResult">
+        <include refid="selectLeaveApplicationVo"/>
+        where employee_id = #{employeeId}
+          and status = 1
+          and DATE(start_time) &lt;= #{dateStr}
+          and DATE(end_time) &gt;= #{dateStr}
+    </select>
+
     <select id="isLegalHoliday" resultType="int">
         select count(*) from legal_holiday
         where holiday_date = #{dateStr}
         and is_work_day = 0
+    </select>
+
+    <!-- 查询员工在指定时间范围内已批准或待审批的请假申请 -->
+    <select id="selectLeaveByEmployeeAndRange" resultMap="LeaveApplicationResult">
+        <include refid="selectLeaveApplicationVo"/>
+        where employee_id = #{employeeId}
+          and status in (0, 1)
+          and DATE(start_time) &lt;= #{endDate}
+          and DATE(end_time) &gt;= #{startDate}
+          <if test="excludeId != null">
+            and id != #{excludeId}
+          </if>
     </select>
 </mapper>

@@ -35,4 +35,9 @@ public class DailyPlanServiceImpl implements IDailyPlanService {
     public int deleteDailyPlanById(Long id) {
         return dailyPlanMapper.deleteDailyPlanById(id);
     }
+
+    @Override
+    public int deleteByPlanDate() {
+        return dailyPlanMapper.deleteByPlanDate();
+    }
 }

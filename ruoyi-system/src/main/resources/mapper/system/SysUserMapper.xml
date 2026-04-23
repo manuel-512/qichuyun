@@ -129,6 +129,26 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 	    <include refid="selectUserVo"/>
 		where u.user_name = #{userName} and u.del_flag = '0'
 	</select>
+
+	<select id="selectUserByPhonenumber" parameterType="String" resultMap="SysUserResult">
+	    <include refid="selectUserVo"/>
+		where u.phonenumber = #{phonenumber} and u.del_flag = '0'
+	</select>
+
+	<select id="countUserByRealName" resultType="int">
+		select count(*) from sys_user u
+		where u.del_flag = '0'
+		  and u.real_name is not null and trim(u.real_name) != ''
+		  and u.real_name = #{realName}
+	</select>
+
+	<select id="selectUserIdByRealName" resultType="long">
+		select u.user_id from sys_user u
+		where u.del_flag = '0'
+		  and u.real_name is not null and trim(u.real_name) != ''
+		  and u.real_name = #{realName}
+		limit 1
+	</select>
 	
 	<select id="selectUserById" parameterType="Long" resultMap="SysUserResult">
 		<include refid="selectUserVo"/>
@@ -145,6 +165,10 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 	
 	<select id="checkEmailUnique" parameterType="String" resultMap="SysUserResult">
 		select user_id, email from sys_user where email = #{email} and del_flag = '0' limit 1
+	</select>
+
+	<select id="checkIdCardUnique" parameterType="String" resultMap="SysUserResult">
+		select user_id, id_card from sys_user where id_card = #{idCard} and del_flag = '0' limit 1
 	</select>
 
 	<select id="selectUserByOpenid" parameterType="String" resultMap="SysUserResult">

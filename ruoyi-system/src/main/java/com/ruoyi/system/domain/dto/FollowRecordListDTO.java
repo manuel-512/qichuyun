@@ -53,8 +53,11 @@ public class FollowRecordListDTO {
     /** 意向度 */
     private String intention;
 
-    /** 跟进人 */
+    /** 跟进人（操作人 userId 等，审计用） */
     private String followBy;
+
+    /** 登记时招商专员展示名（历史快照） */
+    private String followerSnapshot;
 
     // Getters and Setters
     public Long getId() {
@@ -167,6 +170,14 @@ public class FollowRecordListDTO {
 
     public void setFollowBy(String followBy) {
         this.followBy = followBy;
+    }
+
+    public String getFollowerSnapshot() {
+        return followerSnapshot;
+    }
+
+    public void setFollowerSnapshot(String followerSnapshot) {
+        this.followerSnapshot = followerSnapshot;
     }
 
     public String getIntention() {

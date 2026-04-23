@@ -147,6 +147,26 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         and #{date} between day_off_date and day_off_end_date
     </select>
 
+    <!-- 查询员工在指定日期是否有已批准的调休 -->
+    <select id="countApprovedDayOffByEmployeeAndDate" resultType="int">
+        select count(1) from day_off_request
+        where employee_id = #{employeeId}
+        and status = 1
+        and #{date} between day_off_date and day_off_end_date
+    </select>
+
+    <!-- 查询员工在指定时间范围内已批准或待审批的调休申请 -->
+    <select id="selectApprovedDayOffByEmployeeAndRange" resultMap="DayOffRequestResult">
+        <include refid="selectDayOffRequestVo"/>
+        where employee_id = #{employeeId}
+          and status in (0, 1)
+          and DATE(day_off_date) &lt;= DATE(#{endDate})
+          and DATE(day_off_end_date) &gt;= DATE(#{startDate})
+          <if test="excludeId != null">
+            and id != #{excludeId}
+          </if>
+    </select>
+
     <!-- 查询部门总人数 -->
     <select id="countDeptEmployees" resultType="int">
         select count(*)

@@ -14,7 +14,7 @@ import com.ruoyi.system.service.IGpsTrackService;
 import com.ruoyi.system.service.IAttendanceConfigService;
 
 /**
- * GPS轨迹Service业务层处理
+ * GPS轨迹Service业务层处�?
  *
  * @author 伊甸
  * @date 2026-02-27
@@ -49,9 +49,8 @@ public class GpsTrackServiceImpl implements IGpsTrackService
 
         LocalTime workStart = getWorkStartTime();
         LocalTime workEnd = getWorkEndTime();
-        LocalTime morningEnd = LocalTime.of(11, 30);
-        LocalTime afternoonStart = LocalTime.of(13, 30);
-
+        LocalTime morningEnd = parseConfigTime("am_end_time", "11:30:00");
+        LocalTime afternoonStart = parseConfigTime("pm_start_time", "13:30:00");
         return list.stream().filter(track -> {
             if (track.getRecordTime() == null) return false;
             LocalTime time = track.getRecordTime().toInstant()
@@ -61,6 +60,18 @@ public class GpsTrackServiceImpl implements IGpsTrackService
         }).collect(Collectors.toList());
     }
 
+    private LocalTime parseConfigTime(String key, String fallback) {
+        String timeStr = attendanceConfigService.getConfigValueByKey(key);
+        if (timeStr == null || timeStr.trim().isEmpty()) {
+            timeStr = fallback;
+        } else {
+            timeStr = timeStr.replace("\"", "");
+        }
+        if (timeStr.length() == 5) {
+            timeStr = timeStr + ":00";
+        }
+        return LocalTime.parse(timeStr);
+    }
     private LocalTime getWorkStartTime() {
         int month = LocalDate.now().getMonthValue();
         boolean isSummer = month >= 5 && month <= 9;
@@ -107,3 +118,5 @@ public class GpsTrackServiceImpl implements IGpsTrackService
         return gpsTrackMapper.deleteGpsTrackByIds(ids);
     }
 }
+
+

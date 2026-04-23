@@ -42,10 +42,18 @@
 
     <update id="updateSalesTarget" parameterType="com.ruoyi.system.domain.SalesTarget">
         UPDATE sales_target
-        SET q1_area_target = #{q1AreaTarget}, q2_area_target = #{q2AreaTarget}, q3_area_target = #{q3AreaTarget},
-            q4_area_target = #{q4AreaTarget}, annual_area_target = #{annualAreaTarget},
-            q1_amount_target = #{q1AmountTarget}, q2_amount_target = #{q2AmountTarget}, q3_amount_target = #{q3AmountTarget},
-            q4_amount_target = #{q4AmountTarget}, annual_amount_target = #{annualAmountTarget}
+        <set>
+            <if test="q1AreaTarget != null">q1_area_target = #{q1AreaTarget},</if>
+            <if test="q2AreaTarget != null">q2_area_target = #{q2AreaTarget},</if>
+            <if test="q3AreaTarget != null">q3_area_target = #{q3AreaTarget},</if>
+            <if test="q4AreaTarget != null">q4_area_target = #{q4AreaTarget},</if>
+            <if test="annualAreaTarget != null">annual_area_target = #{annualAreaTarget},</if>
+            <if test="q1AmountTarget != null">q1_amount_target = #{q1AmountTarget},</if>
+            <if test="q2AmountTarget != null">q2_amount_target = #{q2AmountTarget},</if>
+            <if test="q3AmountTarget != null">q3_amount_target = #{q3AmountTarget},</if>
+            <if test="q4AmountTarget != null">q4_amount_target = #{q4AmountTarget},</if>
+            <if test="annualAmountTarget != null">annual_amount_target = #{annualAmountTarget},</if>
+        </set>
         WHERE target_id = #{targetId}
     </update>
 

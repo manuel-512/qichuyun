@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="renderer" content="webkit">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@300;400;500;600;700&family=Poppins:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@300;400;500;600;700&family=Poppins:wght@400;500;600;700&display=swap" media="print" onload="this.media='all'">
+  <noscript>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@300;400;500;600;700&family=Poppins:wght@400;500;600;700&display=swap">
+  </noscript>
+  <link rel="preload" as="image" href="/static/webp/naruto-F-M9t1Q6.webp" type="image/webp">
+  <link rel="icon" href="/favicon.ico">
+  <title>起初云-你的好伙伴</title>
+  <!--[if lt IE 11]><script>window.location.href='/html/ie.html';</script><![endif]-->
+  <style>
+    html,
+    body,
+    #app {
+      height: 100%;
+      margin: 0px;
+      padding: 0px;
+    }
+
+    .chromeframe {
+      margin: 0.2em 0;
+      background: #ccc;
+      color: #000;
+      padding: 0.2em 0;
+    }
+
+    #loader-wrapper {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 999999;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      background-color: #f8fafc;
+      background-image:
+        radial-gradient(at 40% 20%, rgba(220, 38, 38, 0.08) 0px, transparent 50%),
+        radial-gradient(at 80% 0%, rgba(241, 245, 249, 1) 0px, transparent 50%),
+        radial-gradient(at 0% 50%, rgba(220, 38, 38, 0.05) 0px, transparent 50%),
+        radial-gradient(at 80% 50%, rgba(241, 245, 249, 1) 0px, transparent 50%),
+        radial-gradient(at 0% 100%, rgba(220, 38, 38, 0.08) 0px, transparent 50%),
+        radial-gradient(at 80% 100%, rgba(241, 245, 249, 1) 0px, transparent 50%),
+        radial-gradient(at 0% 0%, rgba(241, 245, 249, 1) 0px, transparent 50%);
+      background-size: 200% 200%;
+      animation: gradientMove 15s ease infinite;
+      transition: opacity 0.8s cubic-bezier(0.4, 0, 0.2, 1), visibility 0.8s, transform 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    #loader-wrapper.loaded {
+      opacity: 0;
+      visibility: hidden;
+      transform: scale(1.05);
+      pointer-events: none;
+    }
+
+    #loader-wrapper::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background-image:
+        linear-gradient(rgba(148, 163, 184, 0.05) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(148, 163, 184, 0.05) 1px, transparent 1px);
+      background-size: 30px 30px;
+      z-index: 1;
+      pointer-events: none;
+    }
+
+    @keyframes gradientMove {
+      0% { background-position: 0% 50%; }
+      50% { background-position: 100% 50%; }
+      100% { background-position: 0% 50%; }
+    }
+
+    .aura {
+      position: absolute;
+      width: 160px;
+      height: 160px;
+      border-radius: 50%;
+      background: #ef4444;
+      filter: blur(40px);
+      opacity: 0.15;
+      animation: pulse-aura 2s ease-in-out infinite alternate;
+    }
+
+    .sharingan {
+      width: 80px;
+      height: 80px;
+      background: #dc2626;
+      border-radius: 50%;
+      border: 3px solid #1e293b;
+      position: relative;
+      box-shadow: inset 0 0 15px rgba(0,0,0,0.4), 0 10px 25px rgba(220, 38, 38, 0.2);
+      animation: spin 1.5s cubic-bezier(0.7, 0, 0.3, 1) infinite;
+      z-index: 2;
+    }
+
+    .sharingan::before {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 14px;
+      height: 14px;
+      background: #1e293b;
+      border-radius: 50%;
+      box-shadow: 0 0 8px rgba(0,0,0,0.6);
+    }
+
+    .sharingan::after {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 44px;
+      height: 44px;
+      border: 1px solid rgba(30, 41, 59, 0.3);
+      border-radius: 50%;
+    }
+
+    .tomoe {
+      position: absolute;
+      width: 12px;
+      height: 12px;
+      background: #1e293b;
+      border-radius: 50%;
+      top: 12px;
+      left: 50%;
+      margin-left: -6px;
+    }
+
+    .tomoe::after {
+      content: '';
+      position: absolute;
+      top: -6px;
+      left: -3px;
+      width: 10px;
+      height: 14px;
+      border-left: 4px solid #1e293b;
+      border-radius: 50%;
+      transform: rotate(-65deg);
+    }
+
+    .tomoe-1 { transform-origin: 6px 24px; transform: rotate(0deg); }
+    .tomoe-2 { transform-origin: 6px 24px; transform: rotate(120deg); }
+    .tomoe-3 { transform-origin: 6px 24px; transform: rotate(240deg); }
+
+    @keyframes spin {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+
+    @keyframes pulse-aura {
+      0% { transform: scale(0.8); opacity: 0.1; }
+      100% { transform: scale(1.2); opacity: 0.2; }
+    }
+
+    #loader-wrapper .load_title {
+      margin-top: 40px;
+      color: #475569;
+      font-size: 15px;
+      letter-spacing: 4px;
+      font-weight: 500;
+      z-index: 2;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      font-family: 'PingFang SC', 'Microsoft YaHei', 'Helvetica Neue', Arial, sans-serif;
+    }
+
+    .dots span {
+      animation: blink 1.4s infinite both;
+      font-size: 18px;
+      color: #dc2626;
+    }
+    .dots span:nth-child(2) { animation-delay: 0.2s; }
+    .dots span:nth-child(3) { animation-delay: 0.4s; }
+
+    @keyframes blink {
+      0% { opacity: 0.2; }
+      20% { opacity: 1; }
+      100% { opacity: 0.2; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      #loader-wrapper {
+        animation: none;
+      }
+
+      #loader-wrapper::before {
+        background-image: none;
+      }
+
+      .aura,
+      .sharingan,
+      .dots span {
+        animation: none;
+      }
+    }
+  </style>
+  <script type="module" crossorigin src="/static/js/index-DBJWUY_y.js"></script>
+  <link rel="modulepreload" crossorigin href="/static/js/vendor-YBXVZYA-.js">
+  <link rel="modulepreload" crossorigin href="/static/js/vendor-vue-BxCV1f6S.js">
+  <link rel="modulepreload" crossorigin href="/static/js/vendor-element-plus-BoNUyizj.js">
+  <link rel="stylesheet" crossorigin href="/static/css/vendor-BTnAbeUZ.css">
+  <link rel="stylesheet" crossorigin href="/static/css/vendor-vue-6HNvM_iO.css">
+  <link rel="stylesheet" crossorigin href="/static/css/vendor-element-plus-BqkndM5U.css">
+  <link rel="stylesheet" crossorigin href="/static/css/index-CYNHiAXL.css">
+</head>
+
+<body>
+  <div id="app">
+    <div id="loader-wrapper">
+      <div class="aura"></div>
+      <div class="sharingan">
+        <div class="tomoe tomoe-1"></div>
+        <div class="tomoe tomoe-2"></div>
+        <div class="tomoe tomoe-3"></div>
+      </div>
+      <div class="load_title">
+        正在加载系统资源
+        <div class="dots">
+          <span>.</span><span>.</span><span>.</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+
+</html>

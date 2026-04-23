@@ -46,4 +46,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         where follow_id = #{followId}
     </update>
 
+    <delete id="deleteByFollowId" parameterType="Long">
+        delete from customer_follow_ai_analysis where follow_id = #{followId}
+    </delete>
+
 </mapper>

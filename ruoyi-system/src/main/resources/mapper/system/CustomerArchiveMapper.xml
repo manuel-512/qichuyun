@@ -31,6 +31,9 @@
             <if test="fileName != null and fileName != ''">and file_name like concat('%', #{fileName}, '%')</if>
             <if test="fileType != null and fileType != ''">and file_type = #{fileType}</if>
             <if test="folderPath != null and folderPath != ''">and folder_path = #{folderPath}</if>
+            <if test="params != null and params.archiveScopeRestricted != null and params.archiveScopeRestricted == true">
+                and upload_by = #{params.archiveScopeUploadBy}
+            </if>
         </where>
         order by upload_time desc
     </select>

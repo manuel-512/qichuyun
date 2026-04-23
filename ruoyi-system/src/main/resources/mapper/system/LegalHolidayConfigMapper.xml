@@ -74,6 +74,12 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         </foreach>
     </delete>
 
+    <select id="countHolidaysBetweenDates" resultType="int">
+        select count(*) from legal_holiday_config
+        where holiday_date between #{startDate} and #{endDate}
+          and holiday_type = 2
+    </select>
+
     <update id="resetAutoIncrement">
         ALTER TABLE legal_holiday_config AUTO_INCREMENT = 1
     </update>

@@ -53,12 +53,12 @@
         )
     </select>
 
-    <!-- 个人审批结果通知数量 -->
+    <!-- 个人审批结果通知数量（仅统计未读的） -->
     <select id="selectMyNotifyCount" resultType="int">
         SELECT (
-            (SELECT COUNT(*) FROM leave_application WHERE status IN (1,2) AND employee_id = #{employeeId}) +
-            (SELECT COUNT(*) FROM makeup_clock_application WHERE status IN (1,2) AND employee_id = #{employeeId}) +
-            (SELECT COUNT(*) FROM day_off_request WHERE status IN (1,2) AND employee_id = #{employeeId})
+            (SELECT COUNT(*) FROM leave_application WHERE status IN (1,2) AND employee_id = #{employeeId} AND IFNULL(employee_read, 0) = 0) +
+            (SELECT COUNT(*) FROM makeup_clock_application WHERE status IN (1,2) AND employee_id = #{employeeId} AND IFNULL(employee_read, 0) = 0) +
+            (SELECT COUNT(*) FROM day_off_request WHERE status IN (1,2) AND employee_id = #{employeeId} AND IFNULL(employee_read, 0) = 0)
         )
     </select>
 
@@ -109,23 +109,20 @@
             ' | ', leave_days, '天') AS detail,
             COALESCE(update_time, approve_time, apply_time) AS time
         FROM leave_application
-        WHERE status IN (1,2) AND employee_id = #{employeeId}
-        AND apply_time >= DATE_SUB(CURDATE(), INTERVAL WEEKDAY(CURDATE()) DAY))
+        WHERE status IN (1,2) AND employee_id = #{employeeId})
         UNION ALL
         (SELECT id, 'makeup' AS type, status, IFNULL(employee_read, 0) AS isRead,
             CONCAT('补卡日期:', makeup_date, ' | ', CASE clock_type WHEN 1 THEN '上班卡' ELSE '下班卡' END) AS detail,
             COALESCE(update_time, apply_time) AS time
         FROM makeup_clock_application
-        WHERE status IN (1,2) AND employee_id = #{employeeId}
-        AND apply_time >= DATE_SUB(CURDATE(), INTERVAL WEEKDAY(CURDATE()) DAY))
+        WHERE status IN (1,2) AND employee_id = #{employeeId})
         UNION ALL
         (SELECT id, 'dayoff' AS type, status, IFNULL(employee_read, 0) AS isRead,
             CONCAT('调休日期:', day_off_date, ' | ', CASE day_off_type WHEN 1 THEN '全天' WHEN 2 THEN '上午' WHEN 3 THEN '下午' END) AS detail,
             COALESCE(update_time, create_time) AS time
         FROM day_off_request
-        WHERE status IN (1,2) AND employee_id = #{employeeId}
-        AND create_time >= DATE_SUB(CURDATE(), INTERVAL WEEKDAY(CURDATE()) DAY))
-        ORDER BY time DESC LIMIT 20
+        WHERE status IN (1,2) AND employee_id = #{employeeId})
+        ORDER BY time DESC LIMIT 50
     </select>
 
     <!-- 本月客户数 - 全部 -->
@@ -155,10 +152,40 @@
         WHERE owner_id = #{ownerId} AND customer_status = 2
     </select>
 
+    <!-- 成交客户数 - 全部 -->
+    <select id="selectDealCustomerCountAll" resultType="int">
+        SELECT COUNT(*) FROM customer_info
+        WHERE customer_status = 2
+    </select>
+
+    <!-- 成交客户数 - 按部门 -->
+    <select id="selectDealCustomerCountByDept" resultType="int">
+        SELECT COUNT(*)
+        FROM customer_info ci
+        INNER JOIN sys_user su ON ci.owner_id = su.user_id
+        WHERE ci.customer_status = 2
+          AND su.dept_id = #{deptId}
+    </select>
+
     <!-- 成交客户总面积 - 按负责人 -->
     <select id="selectDealCustomerArea" resultType="java.lang.Double">
         SELECT IFNULL(SUM(area), 0) FROM customer_info
         WHERE owner_id = #{ownerId} AND customer_status = 2
+    </select>
+
+    <!-- 成交客户总面积 - 全部 -->
+    <select id="selectDealCustomerAreaAll" resultType="java.lang.Double">
+        SELECT IFNULL(SUM(area), 0) FROM customer_info
+        WHERE customer_status = 2
+    </select>
+
+    <!-- 成交客户总面积 - 按部门 -->
+    <select id="selectDealCustomerAreaByDept" resultType="java.lang.Double">
+        SELECT IFNULL(SUM(ci.area), 0)
+        FROM customer_info ci
+        INNER JOIN sys_user su ON ci.owner_id = su.user_id
+        WHERE ci.customer_status = 2
+          AND su.dept_id = #{deptId}
     </select>
 
     <!-- 标记请假申请已读 -->
@@ -174,6 +201,21 @@
     <!-- 标记调休申请已读 -->
     <update id="markDayoffRead">
         UPDATE day_off_request SET employee_read = 1 WHERE id = #{id} AND employee_id = #{employeeId}
+    </update>
+
+    <!-- 标记当前用户所有请假申请已读 -->
+    <update id="markAllLeaveRead">
+        UPDATE leave_application SET employee_read = 1 WHERE employee_id = #{employeeId} AND status IN (1,2) AND IFNULL(employee_read, 0) = 0
+    </update>
+
+    <!-- 标记当前用户所有补卡申请已读 -->
+    <update id="markAllMakeupRead">
+        UPDATE makeup_clock_application SET employee_read = 1 WHERE employee_id = #{employeeId} AND status IN (1,2) AND IFNULL(employee_read, 0) = 0
+    </update>
+
+    <!-- 标记当前用户所有调休申请已读 -->
+    <update id="markAllDayoffRead">
+        UPDATE day_off_request SET employee_read = 1 WHERE employee_id = #{employeeId} AND status IN (1,2) AND IFNULL(employee_read, 0) = 0
     </update>
 
 </mapper>

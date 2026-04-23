@@ -1,7 +1,9 @@
 package com.ruoyi.system.mapper;
 
 import java.util.List;
+import org.apache.ibatis.annotations.Param;
 import com.ruoyi.system.domain.AttendanceRecord;
+import com.ruoyi.system.domain.dto.MakeupAbnormalSlotDTO;
 
 /**
  * 考勤记录Mapper接口
@@ -84,10 +86,36 @@ public interface AttendanceRecordMapper
     public int batchInsertAttendanceRecord(List<AttendanceRecord> list);
 
     /**
+     * 删除指定员工在某月的导入/系统标记记录
+     *
+     * @param employeeId 员工ID
+     * @param beginDate 月初日期（yyyy-MM-dd）
+     * @param endDate 月末后一天（yyyy-MM-dd）
+     * @param remarkPrefix 备注前缀
+     * @return 删除条数
+     */
+    public int deleteImportRecordsByEmployeeAndMonth(@Param("employeeId") Long employeeId,
+                                                     @Param("beginDate") String beginDate,
+                                                     @Param("endDate") String endDate,
+                                                     @Param("remarkPrefix") String remarkPrefix);
+
+    /**
+     * 查询指定员工日期与打卡类型的考勤记录
+     */
+    public AttendanceRecord selectRecordByEmployeeDateAndClockType(@Param("employeeId") Long employeeId,
+                                                                    @Param("clockType") Long clockType,
+                                                                    @Param("recordDate") String recordDate);
+
+    /**
      * 查询员工近N天内有考勤异常的日期（status=1迟到/2早退/4缺勤）
      *
      * @param employeeId 员工ID
      * @return 异常日期字符串列表（yyyy-MM-dd）
      */
     public List<String> selectAbnormalDates(Long employeeId);
+
+    /**
+     * 当月可补卡异常槽位（按日期+打卡类型，已存在待审批同槽位申请的排除）
+     */
+    public List<MakeupAbnormalSlotDTO> selectAbnormalMakeupSlots(Long employeeId);
 }

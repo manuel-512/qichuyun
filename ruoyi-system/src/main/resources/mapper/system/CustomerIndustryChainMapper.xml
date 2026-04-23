@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.CustomerIndustryChainMapper">
+
+    <resultMap type="CustomerIndustryChain" id="CustomerIndustryChainResult">
+        <result property="id"            column="id" />
+        <result property="customerId"    column="customer_id" />
+        <result property="chainText"     column="chain_text" />
+        <result property="upstreamNode"  column="upstream_node" />
+        <result property="downstreamNode" column="downstream_node" />
+        <result property="createBy"      column="create_by" />
+        <result property="createTime"    column="create_time" />
+        <result property="updateBy"      column="update_by" />
+        <result property="updateTime"    column="update_time" />
+        <result property="remark"        column="remark" />
+    </resultMap>
+
+    <select id="selectByCustomerId" parameterType="Long" resultMap="CustomerIndustryChainResult">
+        select id, customer_id, chain_text, upstream_node, downstream_node,
+               create_by, create_time, update_by, update_time, remark
+        from customer_industry_chain
+        where customer_id = #{customerId}
+    </select>
+
+    <insert id="insert" parameterType="CustomerIndustryChain" useGeneratedKeys="true" keyProperty="id">
+        insert into customer_industry_chain (
+            customer_id, chain_text, upstream_node, downstream_node,
+            create_by, create_time, update_by, update_time, remark
+        ) values (
+            #{customerId}, #{chainText}, #{upstreamNode}, #{downstreamNode},
+            #{createBy}, #{createTime}, #{updateBy}, #{updateTime}, #{remark}
+        )
+    </insert>
+
+    <update id="updateByCustomerId" parameterType="CustomerIndustryChain">
+        update customer_industry_chain
+        set chain_text = #{chainText},
+            upstream_node = #{upstreamNode},
+            downstream_node = #{downstreamNode},
+            update_by = #{updateBy},
+            update_time = #{updateTime},
+            remark = #{remark}
+        where customer_id = #{customerId}
+    </update>
+
+    <delete id="deleteByCustomerId" parameterType="Long">
+        delete from customer_industry_chain where customer_id = #{customerId}
+    </delete>
+
+</mapper>

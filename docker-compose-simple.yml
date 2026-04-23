@@ -1,0 +1,81 @@
+# 简化版 - 只包含后端和 MinIO（MySQL/Redis/Nginx 使用宝塔）
+name: qichuyun
+
+services:
+  # MinIO 对象存储（宝塔没有，必须使用 Docker）
+  minio:
+    image: minio/minio:latest
+    container_name: qichuyun-minio
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:-admin}
+      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:-woainqymm615438}
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - minio-data:/data
+    command: server /data --console-address ":9001"
+    networks:
+      - qichuyun-network
+
+  # 后端应用
+  ruoyi-admin:
+    build:
+      context: ./ruoyi-admin
+      dockerfile: Dockerfile
+    image: qichuyun-admin:latest
+    container_name: qichuyun-admin
+    restart: always
+    env_file:
+      - ./.env
+    environment:
+      RUOYI_PROFILE: /app/uploadPath
+      JWT_SECRET: ${JWT_SECRET}
+      # 连接宝塔 MySQL（localhost / 127.0.0.1）
+      DB_HOST: host.docker.internal
+      DB_PORT: 3306
+      DB_NAME: ${DB_NAME:-ry-vue}
+      DB_USER: ${DB_USER:-root}
+      DB_PASSWORD: ${DB_PASSWORD}
+      SPRING_DATASOURCE_URL: jdbc:mysql://host.docker.internal:3306/${DB_NAME:-ry-vue}?useUnicode=true&characterEncoding=utf8&zeroDateTimeBehavior=convertToNull&useSSL=true&serverTimezone=GMT%2B8
+      SPRING_DATASOURCE_USERNAME: ${DB_USER:-root}
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD}
+      AI_DEEPSEEK_API_KEY: ${AI_DEEPSEEK_API_KEY:-}
+      AI_TONGYI_API_KEY: ${AI_TONGYI_API_KEY:-}
+      DOUYIN_AI_ENABLED: ${DOUYIN_AI_ENABLED:-true}
+      # 连接宝塔 Redis
+      REDIS_HOST: host.docker.internal
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      # MinIO
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-admin}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY}
+      REFERER_ALLOWED_DOMAINS: ${REFERER_ALLOWED_DOMAINS:-qichucloud.cn,www.qichucloud.cn,43.137.38.223,localhost,127.0.0.1}
+      TZ: Asia/Shanghai
+      JAVA_OPTS: >-
+        -Xms1536m
+        -Xmx1536m
+        -XX:+UseG1GC
+        -XX:MaxGCPauseMillis=200
+        -XX:+HeapDumpOnOutOfMemoryError
+        -XX:HeapDumpPath=/app/logs/
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./logs:/app/logs
+      - ./uploadPath:/app/uploadPath
+    depends_on:
+      - minio
+    networks:
+      - qichuyun-network
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+volumes:
+  minio-data:
+    driver: local
+
+networks:
+  qichuyun-network:
+    driver: bridge

@@ -1,17 +1,25 @@
 package com.ruoyi.system.service.impl;
 
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.ruoyi.common.core.domain.entity.SysUser;
+import com.ruoyi.common.exception.ServiceException;
+import com.ruoyi.common.utils.SecurityUtils;
+import com.ruoyi.common.utils.StringUtils;
 import com.ruoyi.system.mapper.CustomerFollowRecordMapper;
+import com.ruoyi.system.mapper.CustomerFollowAiAnalysisMapper;
 import com.ruoyi.system.mapper.CustomerInfoMapper;
 import com.ruoyi.system.domain.CustomerFollowRecord;
 import com.ruoyi.system.domain.CustomerInfo;
 import com.ruoyi.system.domain.dto.FollowRecordListDTO;
 import com.ruoyi.system.service.ICustomerFollowRecordService;
+import com.ruoyi.system.service.ISysUserService;
+import com.ruoyi.system.service.helper.CustomerVisibilityHelper;
 
 /**
  * 客户跟进记录Service业务层处理
@@ -28,56 +36,70 @@ public class CustomerFollowRecordServiceImpl implements ICustomerFollowRecordSer
     @Autowired
     private CustomerInfoMapper customerInfoMapper;
 
-    /**
-     * 查询客户跟进记录
-     *
-     * @param id 客户跟进记录主键
-     * @return 客户跟进记录
-     */
+    @Autowired
+    private CustomerVisibilityHelper customerVisibilityHelper;
+
+    @Autowired
+    private ISysUserService userService;
+
+    @Autowired(required = false)
+    private CustomerFollowAiAnalysisMapper followAiAnalysisMapper;
+
     @Override
     public CustomerFollowRecord selectCustomerFollowRecordById(Long id)
     {
-        return customerFollowRecordMapper.selectCustomerFollowRecordById(id);
+        CustomerFollowRecord r = customerFollowRecordMapper.selectCustomerFollowRecordById(id);
+        if (r == null || !customerVisibilityHelper.canAccessCustomerId(r.getCustomerId())) {
+            return null;
+        }
+        return r;
     }
 
-    /**
-     * 查询客户跟进记录列表
-     *
-     * @param customerFollowRecord 客户跟进记录
-     * @return 客户跟进记录
-     */
     @Override
     public List<CustomerFollowRecord> selectCustomerFollowRecordList(CustomerFollowRecord customerFollowRecord)
     {
+        customerVisibilityHelper.applyScopedCustomerFilter(customerFollowRecord);
         return customerFollowRecordMapper.selectCustomerFollowRecordList(customerFollowRecord);
     }
 
-    /**
-     * 新增客户跟进记录
-     *
-     * @param customerFollowRecord 客户跟进记录
-     * @return 结果
-     */
     @Override
     @Transactional
     public int insertCustomerFollowRecord(CustomerFollowRecord customerFollowRecord)
     {
-        // 插入跟进记录
+        if (customerFollowRecord.getCustomerId() == null
+            || !customerVisibilityHelper.canAccessCustomerId(customerFollowRecord.getCustomerId())) {
+            throw new ServiceException("无权在该客户下新增跟进");
+        }
+        if (customerFollowRecord.getFollowType() == null) {
+            throw new ServiceException("请选择跟进方式");
+        }
+        validateFollowType(customerFollowRecord.getFollowType());
+
+        CustomerInfo ciSnap = customerInfoMapper.selectCustomerInfoById(customerFollowRecord.getCustomerId());
+        String snap = resolveMerchantSpecialistDisplay(ciSnap);
+        customerFollowRecord.setFollowerSnapshot(StringUtils.isNotEmpty(snap) ? snap : null);
+
+        if (customerFollowRecord.getFollowBy() == null) {
+            customerFollowRecord.setFollowBy(SecurityUtils.getUserId());
+        }
         int result = customerFollowRecordMapper.insertCustomerFollowRecord(customerFollowRecord);
 
-        // 更新客户信息
         if (result > 0 && customerFollowRecord.getCustomerId() != null) {
+            CustomerInfo fullOld = customerInfoMapper.selectCustomerInfoById(customerFollowRecord.getCustomerId());
             CustomerInfo customer = new CustomerInfo();
             customer.setId(customerFollowRecord.getCustomerId());
 
-            // 更新最后跟进时间
             if (customerFollowRecord.getFollowTime() != null) {
                 customer.setLastFollowTime(customerFollowRecord.getFollowTime());
             }
 
-            // 更新客户状态（如果提供）
             if (customerFollowRecord.getCustomerStatus() != null) {
                 customer.setCustomerStatus(customerFollowRecord.getCustomerStatus());
+                if (Integer.valueOf(2).equals(customerFollowRecord.getCustomerStatus())
+                    && (fullOld == null || fullOld.getCustomerStatus() == null
+                        || !Integer.valueOf(2).equals(fullOld.getCustomerStatus()))) {
+                    customer.setDealDate(new java.util.Date());
+                }
             }
 
             customerInfoMapper.updateCustomerInfo(customer);
@@ -86,41 +108,54 @@ public class CustomerFollowRecordServiceImpl implements ICustomerFollowRecordSer
         return result;
     }
 
-    /**
-     * 修改客户跟进记录，并同步关联字段到客户信息表
-     */
     @Override
     @Transactional
     public int updateCustomerFollowRecord(CustomerFollowRecord customerFollowRecord)
     {
+        CustomerFollowRecord existing = customerFollowRecordMapper.selectCustomerFollowRecordById(customerFollowRecord.getId());
+        if (existing == null) {
+            throw new ServiceException("跟进记录不存在");
+        }
+        if (!customerVisibilityHelper.canAccessCustomerId(existing.getCustomerId())) {
+            throw new ServiceException("无权修改该跟进记录");
+        }
+        Long newCid = customerFollowRecord.getCustomerId();
+        if (newCid != null && !newCid.equals(existing.getCustomerId())
+            && !customerVisibilityHelper.canAccessCustomerId(newCid)) {
+            throw new ServiceException("无权将跟进记录关联到该客户");
+        }
+
+        if (customerFollowRecord.getFollowType() != null) {
+            validateFollowType(customerFollowRecord.getFollowType());
+        }
+
         int result = customerFollowRecordMapper.updateCustomerFollowRecord(customerFollowRecord);
 
-        // 同步关联字段到客户信息表
+        if (result > 0) {
+            clearFollowAiCache(existing.getId());
+        }
+
         if (result > 0 && customerFollowRecord.getCustomerId() != null) {
             CustomerInfo customer = new CustomerInfo();
             customer.setId(customerFollowRecord.getCustomerId());
 
             boolean needUpdate = false;
 
-            // 同步意向度
             if (customerFollowRecord.getIntention() != null) {
                 customer.setIntention(customerFollowRecord.getIntention());
                 needUpdate = true;
             }
 
-            // 同步下次跟进时间
             if (customerFollowRecord.getNextFollowTime() != null) {
                 customer.setNextFollowTime(customerFollowRecord.getNextFollowTime());
                 needUpdate = true;
             }
 
-            // 同步客情
             if (customerFollowRecord.getCustomerSituation() != null) {
                 customer.setCustomerSituation(customerFollowRecord.getCustomerSituation());
                 needUpdate = true;
             }
 
-            // 同步跟进时间到最后跟进时间
             if (customerFollowRecord.getFollowTime() != null) {
                 customer.setLastFollowTime(customerFollowRecord.getFollowTime());
                 needUpdate = true;
@@ -134,69 +169,116 @@ public class CustomerFollowRecordServiceImpl implements ICustomerFollowRecordSer
         return result;
     }
 
-    /**
-     * 批量删除客户跟进记录
-     *
-     * @param ids 需要删除的客户跟进记录主键
-     * @return 结果
-     */
     @Override
     public int deleteCustomerFollowRecordByIds(Long[] ids)
     {
+        if (ids == null) {
+            return 0;
+        }
+        for (Long id : ids) {
+            CustomerFollowRecord r = customerFollowRecordMapper.selectCustomerFollowRecordById(id);
+            if (r == null || !customerVisibilityHelper.canAccessCustomerId(r.getCustomerId())) {
+                throw new ServiceException("无权删除跟进记录");
+            }
+        }
+        for (Long id : ids) {
+            clearFollowAiCache(id);
+        }
         return customerFollowRecordMapper.deleteCustomerFollowRecordByIds(ids);
     }
 
-    /**
-     * 删除客户跟进记录信息
-     *
-     * @param id 客户跟进记录主键
-     * @return 结果
-     */
     @Override
     public int deleteCustomerFollowRecordById(Long id)
     {
+        CustomerFollowRecord r = customerFollowRecordMapper.selectCustomerFollowRecordById(id);
+        if (r == null || !customerVisibilityHelper.canAccessCustomerId(r.getCustomerId())) {
+            throw new ServiceException("无权删除该跟进记录");
+        }
+        clearFollowAiCache(id);
         return customerFollowRecordMapper.deleteCustomerFollowRecordById(id);
     }
 
-    /**
-     * 查询最新跟进记录列表（每个客户的最新一条记录）
-     *
-     * @param customerFollowRecord 客户跟进记录
-     * @return 跟进记录列表DTO集合
-     */
     @Override
     public List<FollowRecordListDTO> selectLatestFollowRecordList(CustomerFollowRecord customerFollowRecord)
     {
+        customerVisibilityHelper.applyScopedCustomerFilter(customerFollowRecord);
         return customerFollowRecordMapper.selectLatestFollowRecordList(customerFollowRecord);
     }
 
-    /**
-     * 根据客户ID查询所有跟进记录
-     *
-     * @param customerId 客户ID
-     * @return 跟进记录列表DTO集合
-     */
     @Override
     public List<FollowRecordListDTO> selectFollowRecordListByCustomerId(Long customerId)
     {
-        return customerFollowRecordMapper.selectFollowRecordListByCustomerId(customerId);
+        if (!customerVisibilityHelper.canAccessCustomerId(customerId)) {
+            return Collections.emptyList();
+        }
+        CustomerFollowRecord q = new CustomerFollowRecord();
+        q.setCustomerId(customerId);
+        customerVisibilityHelper.applyScopedCustomerFilter(q);
+        return customerFollowRecordMapper.selectFollowRecordListByCustomerId(q);
     }
 
-    /**
-     * 查询跟进记录统计数据
-     */
     @Override
     public Map<String, Object> selectFollowStatistics()
     {
+        CustomerFollowRecord scope = new CustomerFollowRecord();
+        customerVisibilityHelper.applyScopedCustomerFilter(scope);
         Map<String, Object> result = new HashMap<>();
-        result.put("totalCount", customerFollowRecordMapper.selectFollowRecordCount());
-        result.put("todayCount", customerFollowRecordMapper.selectTodayFollowCount());
-        result.put("typeDistribution", customerFollowRecordMapper.selectFollowCountByType());
+        result.put("totalCount", customerFollowRecordMapper.selectFollowRecordCount(scope));
+        result.put("todayCount", customerFollowRecordMapper.selectTodayFollowCount(scope));
+        result.put("typeDistribution", customerFollowRecordMapper.selectFollowCountByType(scope));
         return result;
     }
 
     @Override
     public List<Map<String, Object>> selectDailyMaintenanceRate(int days) {
-        return customerFollowRecordMapper.selectDailyMaintenanceRate(days);
+        CustomerFollowRecord scope = new CustomerFollowRecord();
+        scope.getParams().put("days", days);
+        customerVisibilityHelper.applyScopedCustomerFilter(scope);
+        return customerFollowRecordMapper.selectDailyMaintenanceRate(scope);
+    }
+
+    private void clearFollowAiCache(Long followId) {
+        if (followAiAnalysisMapper != null && followId != null) {
+            followAiAnalysisMapper.deleteByFollowId(followId);
+        }
+    }
+
+    private void validateFollowType(Integer followType) {
+        if (followType == null || followType < 0 || followType > 2) {
+            throw new ServiceException("跟进方式仅支持：0电话、1拜访、2其他");
+        }
+    }
+
+    /**
+     * 将客户表 follower（用户名或 userId 字符串）解析为展示名：优先真实姓名，其次昵称、账号。
+     */
+    private String resolveMerchantSpecialistDisplay(CustomerInfo ci) {
+        if (ci == null) {
+            return "";
+        }
+        String raw = StringUtils.trim(ci.getFollower());
+        if (StringUtils.isEmpty(raw)) {
+            return "";
+        }
+        SysUser user = null;
+        try {
+            Long uid = Long.parseLong(raw);
+            user = userService.selectUserById(uid);
+        } catch (NumberFormatException ignored) {
+            // 按用户名解析
+        }
+        if (user == null) {
+            user = userService.selectUserByUserName(raw);
+        }
+        if (user != null) {
+            if (StringUtils.isNotEmpty(user.getRealName())) {
+                return user.getRealName();
+            }
+            if (StringUtils.isNotEmpty(user.getNickName())) {
+                return user.getNickName();
+            }
+            return user.getUserName();
+        }
+        return raw;
     }
 }

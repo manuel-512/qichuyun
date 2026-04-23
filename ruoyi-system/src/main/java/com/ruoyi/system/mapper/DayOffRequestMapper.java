@@ -31,6 +31,24 @@ public interface DayOffRequestMapper
     public int countApprovedDayOffByDeptAndDate(@Param("deptId") Long deptId, @Param("date") Date date);
 
     /**
+     * 查询员工在指定时间范围内已批准或待审批的调休申请
+     * @param employeeId 员工ID
+     * @param startDate 开始日期
+     * @param endDate 结束日期
+     * @param excludeId 排除的申请ID（修改时使用）
+     * @return 调休申请列表
+     */
+    public List<DayOffRequest> selectApprovedDayOffByEmployeeAndRange(@Param("employeeId") Long employeeId,
+                                                                     @Param("startDate") Date startDate,
+                                                                     @Param("endDate") Date endDate,
+                                                                     @Param("excludeId") Long excludeId);
+
+    /**
+     * 查询员工在指定日期是否有已批准的调休
+     */
+    public int countApprovedDayOffByEmployeeAndDate(@Param("employeeId") Long employeeId, @Param("date") String date);
+
+    /**
      * 查询部门总人数
      */
     public int countDeptEmployees(@Param("deptId") Long deptId);

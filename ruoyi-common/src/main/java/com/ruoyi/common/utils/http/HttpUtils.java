@@ -11,6 +11,7 @@ import java.net.URL;
 import java.net.URLConnection;
 import java.nio.charset.StandardCharsets;
 import java.security.cert.X509Certificate;
+import java.util.Map;
 import javax.net.ssl.HostnameVerifier;
 import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.SSLContext;
@@ -65,6 +66,20 @@ public class HttpUtils
      */
     public static String sendGet(String url, String param, String contentType)
     {
+        return sendGet(url, param, contentType, null);
+    }
+
+    /**
+     * Sends a GET request with optional custom headers.
+     *
+     * @param url request url
+     * @param param query string
+     * @param contentType response charset
+     * @param headers request headers
+     * @return response body
+     */
+    public static String sendGet(String url, String param, String contentType, Map<String, String> headers)
+    {
         StringBuilder result = new StringBuilder();
         BufferedReader in = null;
         try
@@ -76,6 +91,7 @@ public class HttpUtils
             connection.setRequestProperty("accept", "*/*");
             connection.setRequestProperty("connection", "Keep-Alive");
             connection.setRequestProperty("user-agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
+            applyHeaders(connection, headers);
             connection.connect();
             in = new BufferedReader(new InputStreamReader(connection.getInputStream(), contentType));
             String line;
@@ -140,6 +156,20 @@ public class HttpUtils
      */
     public static String sendPost(String url, String param, String contentType)
     {
+        return sendPost(url, param, contentType, null);
+    }
+
+    /**
+     * Sends a POST request with optional custom headers.
+     *
+     * @param url request url
+     * @param param request body
+     * @param contentType content type
+     * @param headers request headers
+     * @return response body
+     */
+    public static String sendPost(String url, String param, String contentType, Map<String, String> headers)
+    {
         PrintWriter out = null;
         BufferedReader in = null;
         StringBuilder result = new StringBuilder();
@@ -153,6 +183,7 @@ public class HttpUtils
             conn.setRequestProperty("user-agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
             conn.setRequestProperty("Accept-Charset", "utf-8");
             conn.setRequestProperty("Content-Type", contentType);
+            applyHeaders(conn, headers);
             conn.setDoOutput(true);
             conn.setDoInput(true);
             out = new PrintWriter(conn.getOutputStream());
@@ -201,6 +232,20 @@ public class HttpUtils
             }
         }
         return result.toString();
+    }
+
+    private static void applyHeaders(URLConnection connection, Map<String, String> headers)
+    {
+        if (headers == null || headers.isEmpty())
+        {
+            return;
+        }
+        headers.forEach((key, value) -> {
+            if (StringUtils.isNotEmpty(key) && value != null)
+            {
+                connection.setRequestProperty(key, value);
+            }
+        });
     }
 
     public static String sendSSLPost(String url, String param)

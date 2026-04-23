@@ -33,7 +33,7 @@ rule "考勤工资计算"
     then
         // 考勤工资 = 日薪 × 实际出勤天数
         BigDecimal salary = $fact.getDailySalary()
-                .multiply(new BigDecimal($fact.getActualDays()))
+                .multiply($fact.getActualDays())
                 .setScale(2, RoundingMode.HALF_UP);
         modify($fact) { setAttendanceSalary(salary) }
 end

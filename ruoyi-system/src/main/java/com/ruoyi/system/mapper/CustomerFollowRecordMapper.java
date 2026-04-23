@@ -75,27 +75,27 @@ public interface CustomerFollowRecordMapper
      * @param customerId 客户ID
      * @return 跟进记录列表DTO集合
      */
-    public List<FollowRecordListDTO> selectFollowRecordListByCustomerId(Long customerId);
+    public List<FollowRecordListDTO> selectFollowRecordListByCustomerId(CustomerFollowRecord query);
 
     /**
      * 统计跟进记录总数
      */
-    public int selectFollowRecordCount();
+    public int selectFollowRecordCount(CustomerFollowRecord scope);
 
     /**
      * 按跟进方式统计数量
      */
-    public List<Map<String, Object>> selectFollowCountByType();
+    public List<Map<String, Object>> selectFollowCountByType(CustomerFollowRecord scope);
 
     /**
      * 统计今日跟进数量
      */
-    public int selectTodayFollowCount();
+    public int selectTodayFollowCount(CustomerFollowRecord scope);
+
     /**
-     * 查询每日客户维护更新率
-     * @param days 最近天数
+     * 查询每日客户维护更新率（params.days 为天数）
      */
-    public List<Map<String, Object>> selectDailyMaintenanceRate(int days);
+    public List<Map<String, Object>> selectDailyMaintenanceRate(CustomerFollowRecord scope);
 
     /**
      * 统计用户当年有电话沟通的客户数

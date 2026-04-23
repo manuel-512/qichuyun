@@ -42,7 +42,7 @@ public class SalaryCalculation extends BaseEntity
 
     /** 实际出勤天数 */
     @Excel(name = "实际出勤天数")
-    private int actualDays;
+    private BigDecimal actualDays;
 
     /** 日薪 */
     @Excel(name = "日薪")
@@ -126,8 +126,8 @@ public class SalaryCalculation extends BaseEntity
     public int getRequiredDays() { return requiredDays; }
     public void setRequiredDays(int requiredDays) { this.requiredDays = requiredDays; }
 
-    public int getActualDays() { return actualDays; }
-    public void setActualDays(int actualDays) { this.actualDays = actualDays; }
+    public BigDecimal getActualDays() { return actualDays; }
+    public void setActualDays(BigDecimal actualDays) { this.actualDays = actualDays; }
 
     public BigDecimal getDailySalary() { return dailySalary; }
     public void setDailySalary(BigDecimal dailySalary) { this.dailySalary = dailySalary; }

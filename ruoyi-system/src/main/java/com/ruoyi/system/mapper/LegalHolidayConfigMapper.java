@@ -63,4 +63,9 @@ public interface LegalHolidayConfigMapper
      * 重置自增ID
      */
     public void resetAutoIncrement();
+
+    /**
+     * 统计指定日期范围内的节假日天数
+     */
+    public int countHolidaysBetweenDates(java.util.Date startDate, java.util.Date endDate);
 }

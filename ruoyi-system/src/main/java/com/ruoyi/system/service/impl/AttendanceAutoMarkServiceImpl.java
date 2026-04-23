@@ -6,6 +6,7 @@ import com.ruoyi.common.utils.DateUtils;
 import com.ruoyi.system.domain.AttendanceRecord;
 import com.ruoyi.system.mapper.AttendanceConfigMapper;
 import com.ruoyi.system.mapper.AttendanceRecordMapper;
+import com.ruoyi.system.mapper.DayOffRequestMapper;
 import com.ruoyi.system.mapper.LeaveApplicationMapper;
 import com.ruoyi.system.mapper.SysUserMapper;
 import com.ruoyi.system.service.IAttendanceAutoMarkService;
@@ -41,6 +42,9 @@ public class AttendanceAutoMarkServiceImpl implements IAttendanceAutoMarkService
     private LeaveApplicationMapper leaveApplicationMapper;
 
     @Autowired
+    private DayOffRequestMapper dayOffRequestMapper;
+
+    @Autowired
     private AttendanceConfigMapper attendanceConfigMapper;
 
     @Override
@@ -49,20 +53,7 @@ public class AttendanceAutoMarkServiceImpl implements IAttendanceAutoMarkService
         String dateStr = DateUtils.parseDateToStr("yyyy-MM-dd", today);
         LocalDate localDate = today.toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
 
-        // 1. 排除周末
-        if (AttendanceUtils.isWeekend(localDate)) {
-            log.info("[考勤自动标记] {} 是周末，跳过", dateStr);
-            return;
-        }
-
-        // 2. 排除法定节假日
-        int holidayCount = leaveApplicationMapper.isLegalHoliday(dateStr);
-        if (holidayCount > 0) {
-            log.info("[考勤自动标记] {} 是法定节假日，跳过", dateStr);
-            return;
-        }
-
-        // 3. 查询所有正常状态的用户（排除已禁用和已删除）
+        // 查询所有正常状态的用户（排除已禁用和已删除）
         SysUser queryUser = new SysUser();
         queryUser.setStatus("0"); // 只查正常状态用户
         List<SysUser> users = userMapper.selectUserList(queryUser);
@@ -76,19 +67,7 @@ public class AttendanceAutoMarkServiceImpl implements IAttendanceAutoMarkService
                 continue;
             }
 
-            // 4. 检查是否有已审批通过的请假
-            int approvedLeave = leaveApplicationMapper.countApprovedLeaveByEmployeeAndDate(
-                    user.getUserId(), dateStr);
-
-            if (approvedLeave > 0) {
-                // 有请假记录，生成请假考勤记录(status=5)
-                createLeaveRecord(user, 1L, today);
-                createLeaveRecord(user, 2L, today);
-                leaveCount++;
-                continue;
-            }
-
-            // 5. 检查今天的打卡记录
+            // 4. 检查今天的打卡记录
             AttendanceRecord query = new AttendanceRecord();
             query.setEmployeeId(user.getUserId());
             query.setBeginClockTime(dateStr);
@@ -97,6 +76,22 @@ public class AttendanceAutoMarkServiceImpl implements IAttendanceAutoMarkService
 
             boolean hasClockIn = records.stream().anyMatch(r -> r.getClockType() == 1L);
             boolean hasClockOut = records.stream().anyMatch(r -> r.getClockType() == 2L);
+
+            // 5. 检查是否有已审批通过的请假
+            int approvedLeave = leaveApplicationMapper.countApprovedLeaveByEmployeeAndDate(
+                    user.getUserId(), dateStr);
+
+            if (approvedLeave > 0) {
+                // 有请假记录，生成请假考勤记录(status=5)，已有打卡则跳过
+                if (!hasClockIn) {
+                    createLeaveRecord(user, 1L, today);
+                }
+                if (!hasClockOut) {
+                    createLeaveRecord(user, 2L, today);
+                }
+                leaveCount++;
+                continue;
+            }
 
             // 6. 未打卡的标记为缺勤(status=4)
             if (!hasClockIn) {
@@ -118,15 +113,6 @@ public class AttendanceAutoMarkServiceImpl implements IAttendanceAutoMarkService
         String dateStr = DateUtils.parseDateToStr("yyyy-MM-dd", today);
         LocalDate localDate = today.toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
         LocalTime now = LocalTime.now();
-
-        if (AttendanceUtils.isWeekend(localDate)) {
-            log.info("[上班缺勤标记] {} 是周末，跳过", dateStr);
-            return;
-        }
-        if (leaveApplicationMapper.isLegalHoliday(dateStr) > 0) {
-            log.info("[上班缺勤标记] {} 是法定节假日，跳过", dateStr);
-            return;
-        }
 
         // 读取当前季节的上班时间
         int month = localDate.getMonthValue();
@@ -153,17 +139,7 @@ public class AttendanceAutoMarkServiceImpl implements IAttendanceAutoMarkService
     public void markEveningAbsence() {
         Date today = DateUtils.getNowDate();
         String dateStr = DateUtils.parseDateToStr("yyyy-MM-dd", today);
-        LocalDate localDate = today.toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
         LocalTime now = LocalTime.now();
-
-        if (AttendanceUtils.isWeekend(localDate)) {
-            log.info("[下班缺勤标记] {} 是周末，跳过", dateStr);
-            return;
-        }
-        if (leaveApplicationMapper.isLegalHoliday(dateStr) > 0) {
-            log.info("[下班缺勤标记] {} 是法定节假日，跳过", dateStr);
-            return;
-        }
 
         // 读取下班时间
         String endTimeStr = attendanceConfigMapper.selectConfigValueByKey("work_end_time");
@@ -202,20 +178,33 @@ public class AttendanceAutoMarkServiceImpl implements IAttendanceAutoMarkService
                 continue;
             }
 
-            // 检查请假
-            int approvedLeave = leaveApplicationMapper.countApprovedLeaveByEmployeeAndDate(
-                    user.getUserId(), dateStr);
-            if (approvedLeave > 0) {
-                createLeaveRecord(user, clockType, today);
-                leaveCount++;
-                continue;
-            }
-
             // 检查是否已有该类型的打卡记录
             AttendanceRecord query = new AttendanceRecord();
             query.setEmployeeId(user.getUserId());
             query.setClockType(clockType);
             List<AttendanceRecord> records = attendanceRecordMapper.selectTodayRecordsByType(query);
+
+            // 检查请假
+            int approvedLeave = leaveApplicationMapper.countApprovedLeaveByEmployeeAndDate(
+                    user.getUserId(), dateStr);
+            if (approvedLeave > 0) {
+                if (records.isEmpty()) {
+                    createLeaveRecord(user, clockType, today);
+                }
+                leaveCount++;
+                continue;
+            }
+
+            // 检查调休：已有调休记录则跳过
+            int approvedDayOff = dayOffRequestMapper.countApprovedDayOffByEmployeeAndDate(
+                    user.getUserId(), dateStr);
+            if (approvedDayOff > 0) {
+                if (records.isEmpty()) {
+                    createDayOffRecord(user, clockType, today);
+                }
+                leaveCount++;
+                continue;
+            }
 
             if (records.isEmpty()) {
                 createAbsenceRecord(user, clockType, today);
@@ -247,6 +236,26 @@ public class AttendanceAutoMarkServiceImpl implements IAttendanceAutoMarkService
     }
 
     /**
+     * 创建调休记录 status=6
+     */
+    private void createDayOffRecord(SysUser user, Long clockType, Date clockTime) {
+        AttendanceRecord record = new AttendanceRecord();
+        record.setEmployeeId(user.getUserId());
+        record.setEmployeeName(user.getNickName());
+        if (user.getDept() != null) {
+            record.setDeptId(user.getDept().getDeptId());
+            record.setDeptName(user.getDept().getDeptName());
+        }
+        record.setClockType(clockType);
+        record.setClockTime(clockTime);
+        record.setAttendanceType(3L);
+        record.setStatus(6L);
+        record.setIsFieldWork(0L);
+        record.setCreateTime(new Date());
+        attendanceRecordMapper.insertAttendanceRecord(record);
+    }
+
+    /**
      * 创建请假记录 status=5
      */
     private void createLeaveRecord(SysUser user, Long clockType, Date clockTime) {
@@ -266,3 +275,4 @@ public class AttendanceAutoMarkServiceImpl implements IAttendanceAutoMarkService
         attendanceRecordMapper.insertAttendanceRecord(record);
     }
 }
+

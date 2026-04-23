@@ -1,5 +1,6 @@
 package com.ruoyi.web.controller.system;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -12,6 +13,7 @@ import com.ruoyi.common.annotation.Log;
 import com.ruoyi.common.core.controller.BaseController;
 import com.ruoyi.common.core.domain.AjaxResult;
 import com.ruoyi.common.enums.BusinessType;
+import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.common.utils.SecurityUtils;
 import com.ruoyi.system.domain.MakeupClockApplication;
 import com.ruoyi.system.service.IMakeupClockApplicationService;
@@ -22,8 +24,11 @@ import com.ruoyi.common.core.page.TableDataInfo;
  * 补卡申请Controller
  *
  * 权限矩阵：
- * - 所有角色均可查看（管理角色看全部，其他角色只看自己）
- * - 审批/修改/删除/导出：超级管理员(1)、总经理(2)、行政部主管(3)、行政部员工(4)
+ * - 查看：审批角色(1–4)看全员，其余只看本人
+ * - 审批：超管、总经理、行政部主管/员工
+ * - 导出：仅超管、总经理、行政部（菜单权限 system:makeup:export）
+ * - 修改/删除：审批角色可操作他人；普通员工仅可改删本人且待审批的单据
+ * - 新增：除总经理外需打卡人员（总经理不打卡；超管可新增便于测试）
  *
  * @author 伊甸
  * @date 2026-02-20
@@ -90,7 +95,17 @@ public class MakeupClockApplicationController extends BaseController
     @GetMapping(value = "/{id}")
     public AjaxResult getInfo(@PathVariable("id") Long id)
     {
-        return success(makeupClockApplicationService.selectMakeupClockApplicationById(id));
+        MakeupClockApplication m = makeupClockApplicationService.selectMakeupClockApplicationById(id);
+        if (m == null)
+        {
+            return error("补卡申请不存在");
+        }
+        Set<Long> roleIds = getCurrentRoleIds();
+        if (!isAdmin(roleIds) && !m.getEmployeeId().equals(getUserId()))
+        {
+            return error("无权查看该补卡申请");
+        }
+        return success(m);
     }
 
     /**
@@ -101,6 +116,9 @@ public class MakeupClockApplicationController extends BaseController
     @PostMapping
     public AjaxResult add(@RequestBody MakeupClockApplication makeupClockApplication)
     {
+        if (SecurityUtils.hasRole("general_manager") && !SecurityUtils.isAdmin()) {
+            throw new ServiceException("总经理无需提交补卡申请");
+        }
         return toAjax(makeupClockApplicationService.insertMakeupClockApplication(makeupClockApplication));
     }
 
@@ -144,10 +162,9 @@ public class MakeupClockApplicationController extends BaseController
     @PreAuthorize("@ss.hasPermi('system:makeup:approve')")
     @Log(title = "补卡审批", businessType = BusinessType.UPDATE)
     @PutMapping("/reject/{id}")
-    public AjaxResult reject(@PathVariable Long id, @RequestBody Map<String, String> params)
+    public AjaxResult reject(@PathVariable Long id, @RequestBody String rejectReason)
     {
         Long approverId = getUserId();
-        String rejectReason = params.get("rejectReason");
         return toAjax(makeupClockApplicationService.rejectMakeupClockApplication(id, approverId, rejectReason));
     }
 
@@ -156,8 +173,25 @@ public class MakeupClockApplicationController extends BaseController
     @GetMapping("/abnormalDates")
     public AjaxResult getAbnormalDates()
     {
+        if (SecurityUtils.hasRole("general_manager") && !SecurityUtils.isAdmin()) {
+            return success(Collections.emptyList());
+        }
         Long employeeId = SecurityUtils.getUserId();
         List<String> dates = attendanceRecordMapper.selectAbnormalDates(employeeId);
         return success(dates);
+    }
+
+    /**
+     * 可补卡异常槽位（日期+上班/下班），同一天可两条；已存在待审批同槽位的不返回
+     */
+    @PreAuthorize("@ss.hasPermi('system:makeup:add')")
+    @GetMapping("/abnormalSlots")
+    public AjaxResult abnormalSlots()
+    {
+        if (SecurityUtils.hasRole("general_manager") && !SecurityUtils.isAdmin()) {
+            return success(Collections.emptyList());
+        }
+        Long employeeId = SecurityUtils.getUserId();
+        return success(attendanceRecordMapper.selectAbnormalMakeupSlots(employeeId));
     }
 }

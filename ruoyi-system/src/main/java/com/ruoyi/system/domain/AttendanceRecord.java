@@ -98,6 +98,9 @@ public class AttendanceRecord extends BaseEntity
     /** 修正时间 */
     private Date correctedTime;
 
+    /** 是否半天(0否1是) */
+    private Integer isHalfDay;
+
     /** 开始打卡时间（查询参数） */
     @JsonFormat(pattern = "yyyy-MM-dd")
     private String beginClockTime;
@@ -345,6 +348,9 @@ public class AttendanceRecord extends BaseEntity
     {
         return endClockTime;
     }
+
+    public Integer getIsHalfDay() { return isHalfDay; }
+    public void setIsHalfDay(Integer isHalfDay) { this.isHalfDay = isHalfDay; }
 
     @Override
     public String toString() {

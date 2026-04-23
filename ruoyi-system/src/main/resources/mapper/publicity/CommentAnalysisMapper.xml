@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+  PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.CommentAnalysisMapper">
+
+  <resultMap id="CommentAnalysisResult" type="com.ruoyi.system.domain.publicity.CommentAnalysis">
+    <id property="id" column="id"/>
+    <result property="commentId" column="comment_id"/>
+    <result property="intentionScore" column="intention_score"/>
+    <result property="intentionLevel" column="intention_level"/>
+    <result property="sentiment" column="sentiment"/>
+    <result property="keywords" column="keywords"/>
+    <result property="intentionType" column="intention_type"/>
+    <result property="aiSummary" column="ai_summary"/>
+    <result property="isLead" column="is_lead"/>
+    <result property="analysisTime" column="analysis_time"/>
+    <result property="createBy" column="create_by"/>
+    <result property="createTime" column="create_time"/>
+    <result property="updateBy" column="update_by"/>
+    <result property="updateTime" column="update_time"/>
+  </resultMap>
+
+  <select id="selectByCommentId" resultMap="CommentAnalysisResult">
+    select * from publicity_comment_analysis where comment_id = #{commentId}
+  </select>
+
+  <insert id="insertCommentAnalysis" parameterType="com.ruoyi.system.domain.publicity.CommentAnalysis" useGeneratedKeys="true" keyProperty="id">
+    insert into publicity_comment_analysis (
+      comment_id, intention_score, intention_level, sentiment, keywords, intention_type,
+      ai_summary, is_lead, analysis_time, create_by, create_time, update_by, update_time
+    ) values (
+      #{commentId}, #{intentionScore}, #{intentionLevel}, #{sentiment}, #{keywords}, #{intentionType},
+      #{aiSummary}, #{isLead}, #{analysisTime}, #{createBy}, now(), #{updateBy}, now()
+    )
+  </insert>
+
+  <update id="updateCommentAnalysis" parameterType="com.ruoyi.system.domain.publicity.CommentAnalysis">
+    update publicity_comment_analysis
+    <set>
+      <if test="intentionScore != null">intention_score = #{intentionScore},</if>
+      <if test="intentionLevel != null">intention_level = #{intentionLevel},</if>
+      <if test="sentiment != null">sentiment = #{sentiment},</if>
+      <if test="keywords != null">keywords = #{keywords},</if>
+      <if test="intentionType != null">intention_type = #{intentionType},</if>
+      <if test="aiSummary != null">ai_summary = #{aiSummary},</if>
+      <if test="isLead != null">is_lead = #{isLead},</if>
+      <if test="analysisTime != null">analysis_time = #{analysisTime},</if>
+      <if test="updateBy != null">update_by = #{updateBy},</if>
+      update_time = now()
+    </set>
+    where comment_id = #{commentId}
+  </update>
+
+  <select id="countHighIntention" resultType="int">
+    select count(1)
+    from publicity_comment_analysis ca
+    join publicity_douyin_comment dc on ca.comment_id = dc.comment_id
+    where ca.intention_score &gt;= 80
+    <if test="accountId != null">and dc.account_id = #{accountId}</if>
+  </select>
+
+</mapper>

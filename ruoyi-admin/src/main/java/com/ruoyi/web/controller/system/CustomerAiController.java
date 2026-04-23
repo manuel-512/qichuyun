@@ -11,8 +11,10 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import com.ruoyi.common.core.controller.BaseController;
 import com.ruoyi.common.core.domain.AjaxResult;
+import com.ruoyi.common.utils.ChineseTextSanitizer;
 import com.ruoyi.system.domain.CustomerAiAnalysis;
 import com.ruoyi.system.domain.CustomerAiLevelHistory;
+import com.ruoyi.system.domain.CustomerAiProgress;
 import com.ruoyi.system.service.ICustomerAiService;
 
 /**
@@ -57,7 +59,15 @@ public class CustomerAiController extends BaseController
     public AjaxResult getAnalysis(@PathVariable Long customerId)
     {
         CustomerAiAnalysis analysis = customerAiService.getAnalysis(customerId);
-        return success(analysis);
+        return success(ChineseTextSanitizer.sanitizeObject(analysis));
+    }
+
+    @PreAuthorize("@ss.hasPermi('system:customer:query')")
+    @GetMapping("/progress/{customerId}")
+    public AjaxResult getAnalysisProgress(@PathVariable Long customerId)
+    {
+        CustomerAiProgress progress = customerAiService.getAnalysisProgress(customerId);
+        return success(ChineseTextSanitizer.sanitizeObject(progress));
     }
 
     /**
@@ -68,7 +78,7 @@ public class CustomerAiController extends BaseController
     public AjaxResult reAnalyze(@PathVariable Long customerId)
     {
         CustomerAiAnalysis analysis = customerAiService.reAnalyze(customerId);
-        return success(analysis);
+        return success(ChineseTextSanitizer.sanitizeObject(analysis));
     }
 
     /**
@@ -79,7 +89,7 @@ public class CustomerAiController extends BaseController
     public AjaxResult getFollowAnalyses(@PathVariable Long customerId)
     {
         List<JSONObject> analyses = customerAiService.analyzeFollowRecords(customerId);
-        return success(analyses);
+        return success(ChineseTextSanitizer.sanitizeObject(analyses));
     }
 
     /**
@@ -90,6 +100,6 @@ public class CustomerAiController extends BaseController
     public AjaxResult getLevelHistory(@PathVariable Long customerId)
     {
         List<CustomerAiLevelHistory> history = customerAiService.getLevelHistory(customerId);
-        return success(history);
+        return success(ChineseTextSanitizer.sanitizeObject(history));
     }
 }

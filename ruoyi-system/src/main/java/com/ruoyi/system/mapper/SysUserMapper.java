@@ -45,6 +45,21 @@ public interface SysUserMapper
     public SysUser selectUserByUserName(String userName);
 
     /**
+     * 通过手机号查询用户（登录，精确匹配）
+     */
+    public SysUser selectUserByPhonenumber(String phonenumber);
+
+    /**
+     * 统计未删除用户中真实姓名精确匹配的数量（登录消歧）
+     */
+    public int countUserByRealName(@Param("realName") String realName);
+
+    /**
+     * 真实姓名精确匹配时取一个用户ID（仅当 count==1 时调用）
+     */
+    public Long selectUserIdByRealName(@Param("realName") String realName);
+
+    /**
      * 通过用户ID查询用户
      * 
      * @param userId 用户ID
@@ -144,6 +159,14 @@ public interface SysUserMapper
      * @return 结果
      */
     public SysUser checkEmailUnique(String email);
+
+    /**
+     * 校验身份证号是否唯一
+     *
+     * @param idCard 身份证号
+     * @return 结果
+     */
+    public SysUser checkIdCardUnique(String idCard);
 
     /**
      * 通过OpenID查询用户

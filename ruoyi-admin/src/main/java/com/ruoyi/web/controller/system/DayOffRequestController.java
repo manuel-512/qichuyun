@@ -3,6 +3,8 @@ package com.ruoyi.web.controller.system;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.time.YearMonth;
+import java.time.format.DateTimeParseException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
@@ -12,8 +14,10 @@ import com.ruoyi.common.core.domain.AjaxResult;
 import com.ruoyi.common.core.page.TableDataInfo;
 import com.ruoyi.common.enums.BusinessType;
 import com.ruoyi.common.utils.SecurityUtils;
+import com.ruoyi.common.utils.StringUtils;
 import com.ruoyi.common.utils.poi.ExcelUtil;
 import com.ruoyi.system.domain.DayOffRequest;
+import com.ruoyi.system.domain.vo.DayOffQuotaSummary;
 import com.ruoyi.system.service.IDayOffRequestService;
 
 /**
@@ -87,6 +91,23 @@ public class DayOffRequestController extends BaseController
     public AjaxResult getInfo(@PathVariable Long id)
     {
         return success(dayOffRequestService.selectDayOffRequestById(id));
+    }
+
+    /** 获取当前用户调休额度（月度汇总） */
+    @PreAuthorize("@ss.hasPermi('system:dayoff:list')")
+    @GetMapping("/quota")
+    public AjaxResult getQuota(@RequestParam(value = "month", required = false) String month)
+    {
+        YearMonth yearMonth = YearMonth.now();
+        if (StringUtils.isNotEmpty(month)) {
+            try {
+                yearMonth = YearMonth.parse(month);
+            } catch (DateTimeParseException ex) {
+                return AjaxResult.error("月份格式错误，示例：2026-04");
+            }
+        }
+        DayOffQuotaSummary summary = dayOffRequestService.getMonthlyQuotaSummary(SecurityUtils.getUserId(), yearMonth);
+        return success(summary);
     }
 
     /** 员工提交调休申请 */

@@ -2,10 +2,12 @@ package com.ruoyi.system.service.impl;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
@@ -127,8 +129,45 @@ public class SysMenuServiceImpl implements ISysMenuService {
             menus = menuMapper.selectMenuTreeAll();
         } else {
             menus = menuMapper.selectMenuTreeByUserId(userId);
+            fillMissingAncestorsForMenuTree(menus);
         }
         return getChildPerms(menus, MENU_ROOT_ID);
+    }
+
+    /**
+     * 角色在「菜单权限」中只勾选了子菜单、未勾选上级目录时，getChildPerms(0) 无法挂树，侧栏整棵子树消失。
+     * 按 parent_id 链向上补全状态正常的 M/C 祖先（与 selectMenuTreeByUserId 查询类型一致）。
+     */
+    private void fillMissingAncestorsForMenuTree(List<SysMenu> menus) {
+        if (menus == null || menus.isEmpty()) {
+            return;
+        }
+        Map<Long, SysMenu> byId = new HashMap<>();
+        for (SysMenu m : menus) {
+            if (m.getMenuId() != null) {
+                byId.put(m.getMenuId(), m);
+            }
+        }
+        for (int depth = 0; depth < 32; depth++) {
+            boolean added = false;
+            for (SysMenu m : new ArrayList<>(byId.values())) {
+                Long p = m.getParentId();
+                if (p == null || p.longValue() == 0L || byId.containsKey(p)) {
+                    continue;
+                }
+                SysMenu parent = menuMapper.selectMenuById(p);
+                if (parent != null && "0".equals(parent.getStatus())
+                        && (UserConstants.TYPE_DIR.equals(parent.getMenuType())
+                            || UserConstants.TYPE_MENU.equals(parent.getMenuType()))) {
+                    byId.put(parent.getMenuId(), parent);
+                    menus.add(parent);
+                    added = true;
+                }
+            }
+            if (!added) {
+                break;
+            }
+        }
     }
 
     /**

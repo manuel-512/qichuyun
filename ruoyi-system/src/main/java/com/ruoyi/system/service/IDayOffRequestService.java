@@ -1,7 +1,9 @@
 package com.ruoyi.system.service;
 
 import java.util.List;
+import java.time.YearMonth;
 import com.ruoyi.system.domain.DayOffRequest;
+import com.ruoyi.system.domain.vo.DayOffQuotaSummary;
 
 /**
  * 调休申请Service接口
@@ -20,6 +22,15 @@ public interface IDayOffRequestService
     public int updateDayOffRequest(DayOffRequest dayOffRequest);
 
     public int deleteDayOffRequestByIds(Long[] ids);
+
+    /**
+     * 获取员工指定月份的调休额度汇总
+     *
+     * @param employeeId 员工ID
+     * @param yearMonth  月份
+     * @return 调休额度汇总
+     */
+    public DayOffQuotaSummary getMonthlyQuotaSummary(Long employeeId, YearMonth yearMonth);
 
     /** 审批通过（自动生成考勤记录） */
     public int approve(Long id, String approveRemark);

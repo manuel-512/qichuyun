@@ -2,6 +2,27 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.ruoyi.system.mapper.CustomerInfoMapper">
 
+    <!-- 受限用户：引入人本人 / 负责人 / 招商专员匹配 / 引入人与当前用户同部门 -->
+    <sql id="scopedCustomerConditionOnCi">
+        (
+            ci.create_by = #{params.scopeUsername}
+            or ci.owner_id = #{params.scopeUserId}
+            or (ci.follower is not null and ci.follower != '' and (ci.follower = #{params.scopeUsername} or ci.follower = #{params.scopeUserIdStr}))
+            or exists (
+                select 1 from sys_user u_intro
+                where u_intro.user_name = ci.create_by collate utf8mb4_unicode_ci
+                  and u_intro.del_flag = '0'
+                  and u_intro.dept_id = #{params.scopeDeptId}
+            )
+        )
+    </sql>
+    <sql id="customerDataScopeFilter">
+        <if test="params != null and params.customerScopeRestricted != null and params.customerScopeRestricted == true">
+            and
+            <include refid="scopedCustomerConditionOnCi"/>
+        </if>
+    </sql>
+
     <resultMap type="CustomerInfo" id="CustomerInfoResult">
         <result property="id" column="id" />
         <result property="customerName" column="customer_name" />
@@ -33,6 +54,7 @@
         <result property="intention" column="intention" />
         <result property="customerCategory" column="customer_category" />
         <result property="customerStatus" column="customer_status" />
+        <result property="dealDate" column="deal_date" />
         <result property="ownerId" column="owner_id" />
         <result property="ownerName" column="owner_name" />
         <result property="follower" column="follower" />
@@ -41,6 +63,7 @@
         <result property="isInPool" column="is_in_pool" />
         <result property="poolTime" column="pool_time" />
         <result property="createBy" column="create_by" />
+        <result property="createByRealName" column="create_by_real_name" />
         <result property="createTime" column="create_time" />
         <result property="deptName" column="dept_name" />
     </resultMap>
@@ -50,9 +73,11 @@
         ci.company_address, ci.factory_images, ci.region, ci.land_category, ci.land_supply_park, ci.industry_type, ci.main_products,
         ci.output_value, ci.tax_revenue, ci.site_nature, ci.rent, ci.area, ci.pain_points,
         ci.customer_situation, ci.required_area, ci.required_layout, ci.parking_spaces,
-        ci.visit_date, ci.visit_channel, ci.visit_count, ci.intention, ci.customer_category, ci.customer_status,
+        ci.visit_date, ci.visit_channel, ci.visit_count, ci.intention, ci.customer_category, ci.customer_status, ci.deal_date,
         ci.owner_id, ci.owner_name, ci.follower, ci.last_follow_time, ci.next_follow_time, ci.is_in_pool, ci.pool_time,
-        ci.create_by, ci.create_time, d.dept_name
+        ci.create_by,
+        coalesce(nullif(trim(u.real_name), ''), nullif(trim(u.nick_name), ''), ci.create_by) as create_by_real_name,
+        ci.create_time, d.dept_name
         from customer_info ci
         left join sys_user u on ci.create_by = u.user_name COLLATE utf8mb4_unicode_ci
         left join sys_dept d on u.dept_id = d.dept_id
@@ -61,6 +86,11 @@
     <select id="selectCustomerInfoList" parameterType="CustomerInfo" resultMap="CustomerInfoResult">
         <include refid="selectCustomerInfoVo"/>
         <where>
+            <if test="searchKeyword != null and searchKeyword != ''">
+                and (ci.customer_name like concat('%', #{searchKeyword}, '%')
+                or ci.contact_person like concat('%', #{searchKeyword}, '%')
+                or ci.contact_phone like concat('%', #{searchKeyword}, '%'))
+            </if>
             <if test="customerName != null and customerName != ''">and ci.customer_name like concat('%', #{customerName}, '%')</if>
             <if test="contactPerson != null and contactPerson != ''">and ci.contact_person like concat('%', #{contactPerson}, '%')</if>
             <if test="contactPhone != null and contactPhone != ''">and ci.contact_phone like concat('%', #{contactPhone}, '%')</if>
@@ -73,6 +103,7 @@
             <if test="customerCategory != null and customerCategory != ''">and ci.customer_category = #{customerCategory}</if>
             <if test="visitChannel != null and visitChannel != ''">and ci.visit_channel = #{visitChannel}</if>
             <if test="createBy != null and createBy != ''">and ci.create_by = #{createBy}</if>
+            <include refid="customerDataScopeFilter"/>
         </where>
     </select>
 
@@ -113,6 +144,7 @@
             <if test="intention != null">intention,</if>
             <if test="customerCategory != null">customer_category,</if>
             <if test="customerStatus != null">customer_status,</if>
+            <if test="dealDate != null">deal_date,</if>
             <if test="ownerId != null">owner_id,</if>
             <if test="ownerName != null">owner_name,</if>
             <if test="follower != null">follower,</if>
@@ -153,6 +185,7 @@
             <if test="intention != null">#{intention},</if>
             <if test="customerCategory != null">#{customerCategory},</if>
             <if test="customerStatus != null">#{customerStatus},</if>
+            <if test="dealDate != null">#{dealDate},</if>
             <if test="ownerId != null">#{ownerId},</if>
             <if test="ownerName != null">#{ownerName},</if>
             <if test="follower != null">#{follower},</if>
@@ -197,6 +230,7 @@
             <if test="intention != null">intention = #{intention},</if>
             <if test="customerCategory != null">customer_category = #{customerCategory},</if>
             <if test="customerStatus != null">customer_status = #{customerStatus},</if>
+            <if test="dealDate != null">deal_date = #{dealDate},</if>
             <if test="ownerId != null">owner_id = #{ownerId},</if>
             <if test="ownerName != null">owner_name = #{ownerName},</if>
             <if test="follower != null">follower = #{follower},</if>
@@ -263,6 +297,11 @@
                 where customer_id = ci.id
             )
         <where>
+            <if test="searchKeyword != null and searchKeyword != ''">
+                and (ci.customer_name like concat('%', #{searchKeyword}, '%')
+                or ci.contact_person like concat('%', #{searchKeyword}, '%')
+                or ci.contact_phone like concat('%', #{searchKeyword}, '%'))
+            </if>
             <if test="customerName != null and customerName != ''">and ci.customer_name like concat('%', #{customerName}, '%')</if>
             <if test="contactPerson != null and contactPerson != ''">and ci.contact_person like concat('%', #{contactPerson}, '%')</if>
             <if test="contactPhone != null and contactPhone != ''">and ci.contact_phone like concat('%', #{contactPhone}, '%')</if>
@@ -270,19 +309,20 @@
             <if test="industryType != null and industryType != ''">and ci.industry_type like concat('%', #{industryType}, '%')</if>
             <if test="customerStatus != null">and ci.customer_status = #{customerStatus}</if>
             <if test="ownerId != null">and ci.owner_id = #{ownerId}</if>
+            <include refid="customerDataScopeFilter"/>
         </where>
     </select>
 
-    <select id="selectCustomerStatistics" resultType="map">
+    <select id="selectCustomerStatistics" parameterType="CustomerInfo" resultType="map">
         select
             count(*) as totalCount,
-            sum(case when customer_status = 0 then 1 else 0 end) as potentialCount,
-            sum(case when customer_status = 1 then 1 else 0 end) as intentionCount,
-            sum(case when customer_status = 2 then 1 else 0 end) as dealCount,
-            sum(case when is_in_pool = 1 then 1 else 0 end) as poolCount
-        from customer_info
+            sum(case when ci.customer_status = 0 then 1 else 0 end) as potentialCount,
+            sum(case when ci.customer_status = 1 then 1 else 0 end) as intentionCount,
+            sum(case when ci.customer_status = 2 then 1 else 0 end) as dealCount,
+            sum(case when ci.is_in_pool = 1 then 1 else 0 end) as poolCount
+        from customer_info ci
         <where>
-            <if test="createBy != null and createBy != ''">and create_by = #{createBy}</if>
+            <include refid="customerDataScopeFilter"/>
         </where>
     </select>
 
@@ -334,44 +374,47 @@
           and (last_follow_time is null or last_follow_time &lt; DATE_SUB(NOW(), INTERVAL #{days} DAY))
     </select>
 
-    <select id="selectRegionDistribution" resultType="map">
+    <select id="selectRegionDistribution" parameterType="CustomerInfo" resultType="map">
         select
-            IFNULL(NULLIF(region, ''), '未填写') as name,
+            IFNULL(NULLIF(ci.region, ''), '未填写') as name,
             count(*) as value
-        from customer_info
+        from customer_info ci
         <where>
-            <if test="createBy != null and createBy != ''">and create_by = #{createBy}</if>
+            <include refid="customerDataScopeFilter"/>
         </where>
         group by name
         order by value desc
     </select>
 
-    <select id="selectAreaDistribution" resultType="map">
+    <select id="selectAreaDistribution" parameterType="CustomerInfo" resultType="map">
         select
             CASE
-                WHEN required_area IS NULL THEN '未填写'
-                WHEN required_area &lt; 500 THEN '500㎡以下'
-                WHEN required_area &lt; 1000 THEN '500-1000㎡'
-                WHEN required_area &lt; 2000 THEN '1000-2000㎡'
-                WHEN required_area &lt; 5000 THEN '2000-5000㎡'
+                WHEN ci.required_area IS NULL THEN '未填写'
+                WHEN ci.required_area &lt; 500 THEN '500㎡以下'
+                WHEN ci.required_area &lt; 1000 THEN '500-1000㎡'
+                WHEN ci.required_area &lt; 2000 THEN '1000-2000㎡'
+                WHEN ci.required_area &lt; 5000 THEN '2000-5000㎡'
                 ELSE '5000㎡以上'
             END as name,
             count(*) as value
-        from customer_info
+        from customer_info ci
         <where>
-            <if test="createBy != null and createBy != ''">and create_by = #{createBy}</if>
+            <include refid="customerDataScopeFilter"/>
         </where>
         group by name
         order by value desc
     </select>
-    <select id="selectIntentionDistribution" resultType="map">
-        select IFNULL(NULLIF(intention, ''), '未设置') as name, count(*) as value
-        from customer_info
+    <select id="selectIntentionDistribution" parameterType="CustomerInfo" resultType="map">
+        select IFNULL(NULLIF(ci.intention, ''), '未设置') as name, count(*) as value
+        from customer_info ci
+        <where>
+            <include refid="customerDataScopeFilter"/>
+        </where>
         group by name
         order by value desc
     </select>
 
-    <select id="selectMonthlyConversionRate" resultType="map">
+    <select id="selectMonthlyConversionRate" parameterType="CustomerInfo" resultType="map">
         select d.month,
                IFNULL(ab.ab_count, 0) as abCount,
                IFNULL(t.total, 0) as totalCount
@@ -381,27 +424,36 @@
                 SELECT 0 AS n UNION SELECT 1 UNION SELECT 2 UNION SELECT 3 UNION SELECT 4
                 UNION SELECT 5 UNION SELECT 6 UNION SELECT 7 UNION SELECT 8 UNION SELECT 9
                 UNION SELECT 10 UNION SELECT 11
-            ) nums WHERE n &lt; #{months}
+            ) nums WHERE n &lt; #{params.months}
         ) d
         left join (
-            select DATE_FORMAT(create_time, '%Y-%m') as m, count(*) as total
-            from customer_info
+            select DATE_FORMAT(ci.create_time, '%Y-%m') as m, count(*) as total
+            from customer_info ci
+            <where>
+                <include refid="customerDataScopeFilter"/>
+            </where>
             group by m
         ) t on d.month = t.m
         left join (
-            select DATE_FORMAT(create_time, '%Y-%m') as m,
+            select DATE_FORMAT(ci.create_time, '%Y-%m') as m,
                    count(*) as ab_count
-            from customer_info
-            where intention in ('A类客户', 'B类客户')
+            from customer_info ci
+            <where>
+                ci.intention in ('A类客户', 'B类客户')
+                <include refid="customerDataScopeFilter"/>
+            </where>
             group by m
         ) ab on d.month = ab.m
         order by d.month
     </select>
 
-    <select id="selectDailyNewCustomerCount" resultType="map">
-        select DATE_FORMAT(create_time, '%Y-%m-%d') as date, count(*) as count
-        from customer_info
-        where create_time &gt;= DATE_SUB(CURDATE(), INTERVAL #{days} DAY)
+    <select id="selectDailyNewCustomerCount" parameterType="CustomerInfo" resultType="map">
+        select DATE_FORMAT(ci.create_time, '%Y-%m-%d') as date, count(*) as count
+        from customer_info ci
+        <where>
+            ci.create_time &gt;= DATE_SUB(CURDATE(), INTERVAL #{params.days} DAY)
+            <include refid="customerDataScopeFilter"/>
+        </where>
         group by date
         order by date
     </select>
@@ -446,20 +498,34 @@
         </select>
 
         <select id="sumQuarterlyDealArea" resultType="java.math.BigDecimal">
-                select IFNULL(SUM(area), 0)
-                from customer_info
-                where create_by = #{userName}
-                    and customer_status = 3
-                    and YEAR(create_time) = #{year}
-                    and QUARTER(create_time) = #{quarter}
+                select IFNULL(SUM(ci.area), 0)
+                from customer_info ci
+                where ci.owner_id = #{userId}
+                    and ci.customer_status = 2
+                    and YEAR(COALESCE(ci.deal_date, DATE(ci.update_time))) = #{year}
+                    and QUARTER(COALESCE(ci.deal_date, DATE(ci.update_time))) = #{quarter}
         </select>
 
         <select id="sumAnnualDealArea" resultType="java.math.BigDecimal">
-                select IFNULL(SUM(area), 0)
-                from customer_info
-                where create_by = #{userName}
-                    and customer_status = 3
-                    and YEAR(create_time) = #{year}
+                select IFNULL(SUM(ci.area), 0)
+                from customer_info ci
+                where ci.owner_id = #{userId}
+                    and ci.customer_status = 2
+                    and YEAR(COALESCE(ci.deal_date, DATE(ci.update_time))) = #{year}
+        </select>
+
+        <select id="sumClosedCustomerMetricByOwnerYearQuarter" resultType="java.math.BigDecimal">
+                select IFNULL(SUM(
+                    <choose>
+                        <when test="metric == 'area'">ci.area</when>
+                        <otherwise>IFNULL(ci.output_value, 0)</otherwise>
+                    </choose>
+                ), 0)
+                from customer_info ci
+                where ci.owner_id = #{ownerId}
+                    and ci.customer_status = 2
+                    and YEAR(COALESCE(ci.deal_date, DATE(ci.update_time))) = #{year}
+                    and QUARTER(COALESCE(ci.deal_date, DATE(ci.update_time))) = #{quarter}
         </select>
 
         <select id="countOwnedCustomers" resultType="int">

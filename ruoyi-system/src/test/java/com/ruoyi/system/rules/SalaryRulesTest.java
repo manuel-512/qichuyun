@@ -57,7 +57,7 @@ public class SalaryRulesTest
         fact.setMonth("2026-02");
         fact.setBaseSalary(new BigDecimal("6600"));
         fact.setRequiredDays(22);
-        fact.setActualDays(22);
+        fact.setActualDays(new BigDecimal("22"));
         return fact;
     }
 
@@ -87,7 +87,7 @@ public class SalaryRulesTest
     void testAttendanceSalary_partialAttendance()
     {
         SalaryCalculationFact fact = baseFact();
-        fact.setActualDays(20);
+        fact.setActualDays(new BigDecimal("20"));
         fireRules(fact);
         // 300 × 20 = 6000
         assertEquals(new BigDecimal("6000.00"), fact.getAttendanceSalary());
@@ -193,7 +193,7 @@ public class SalaryRulesTest
     void testFinalSalary_comprehensive()
     {
         SalaryCalculationFact fact = baseFact();
-        fact.setActualDays(20);                                // 考勤工资 = 300×20 = 6000
+        fact.setActualDays(new BigDecimal("20"));              // 考勤工资 = 300×20 = 6000
         fact.setLateCount(2);                                  // 扣款 2×50 = 100
         fact.setMissedPunchCount(1);                           // 扣款 1×100 = 100
         fact.setWorkdayOvertimeHours(new BigDecimal("4"));     // 加班 37.5×1.5×4 = 225

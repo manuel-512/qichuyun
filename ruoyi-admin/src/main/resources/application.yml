@@ -7,7 +7,7 @@ ruoyi:
   # 版权年份
   copyrightYear: 2026
   # 文件路径 示例（ Windows配置D:/ruoyi/uploadPath，Linux配置 /home/ruoyi/uploadPath）
-  profile: D:/ruoyi/uploadPath
+  profile: app/uploadPath
   # 获取ip地址开关
   addressEnabled: false
   # 验证码类型 math 数字计算 char 字符验证
@@ -16,19 +16,16 @@ ruoyi:
 # MinIO配置
 minio:
   enabled: true
-  endpoint: http://localhost:9000
-  accessKey: admin
-  secretKey: woainqymm615438
+  endpoint: ${MINIO_ENDPOINT:http://localhost:9000}
+  accessKey: ${MINIO_ACCESS_KEY:admin}
+  secretKey: ${MINIO_SECRET_KEY:}
   bucketName: ruoyi
 
-# OnlyOffice配置
-onlyoffice:
-  # OnlyOffice Document Server 地址（前端浏览器访问）
-  docServerUrl: http://localhost:8088
-  # 后端内网地址（OnlyOffice容器回调后端用，Docker部署时改为 http://ruoyi-admin:8080）
-  callbackBaseUrl: http://host.docker.internal:8080
-  # JWT密钥（需与docker-compose中一致）
-  jwtSecret: qichuyun_onlyoffice_secret_key
+# 推送配置（个推/unipush）
+push:
+  appKey: ${PUSH_APP_KEY:}
+  masterSecret: ${PUSH_MASTER_SECRET:}
+  enabled: ${PUSH_ENABLED:true}
 
 # 开发环境配置
 server:
@@ -43,18 +40,19 @@ server:
     # tomcat的URI编码
     uri-encoding: UTF-8
     # 连接数满后的排队数，默认为100
-    accept-count: 1000
+    accept-count: 200
     threads:
-      # tomcat最大线程数，默认为200
-      max: 800
+      # tomcat最大线程数，默认为200（中小企业20-50人，100线程足够）
+      max: 100
       # Tomcat启动初始化的线程数，默认值10
-      min-spare: 100
+      min-spare: 10
 
 # 日志配置
 logging:
   level:
-    com.ruoyi: debug
+    com.ruoyi: info
     org.springframework: warn
+    com.alibaba.druid: error
 
 # 用户配置
 user:
@@ -62,10 +60,14 @@ user:
     # 密码最大错误次数
     maxRetryCount: 5
     # 密码锁定时间（默认10分钟）
-    lockTime: 10
+    lockTime: 30
 
 # Spring配置
 spring:
+  config:
+    import:
+      - optional:file:.env[.properties]
+      - optional:file:../.env[.properties]
   output:
     ansi:
       enabled: always
@@ -86,18 +88,18 @@ spring:
   devtools:
     restart:
       # 热部署开关
-      enabled: true
+      enabled: false
   data:
     # redis 配置
     redis:
       # 地址
-      host: localhost
+      host: ${REDIS_HOST:localhost}
       # 端口，默认为6379
-      port: 6379
+      port: ${REDIS_PORT:6379}
       # 数据库索引
       database: 0
       # 密码
-      password:
+      password: ${REDIS_PASSWORD:}
       # 连接超时时间
       timeout: 10s
       lettuce:
@@ -116,7 +118,7 @@ token:
   # 令牌自定义标识
   header: Authorization
   # 令牌密钥
-  secret: abcdefghijklmnopqrstuvwxyz
+  secret: ${JWT_SECRET:}
   # 访问令牌有效期（7天）
   expireTime: 10080
   # 普通刷新令牌有效期（7天）
@@ -155,10 +157,11 @@ springdoc:
 
 # 防盗链配置
 referer:
-  # 防盗链开关
-  enabled: false
-  # 允许的域名列表
-  allowed-domains: localhost,127.0.0.1,ruoyi.vip,www.ruoyi.vip
+  # 防盗链开关（公网部署可在运行环境设为 false 或收紧 allowed-domains）
+  enabled: ${REFERER_ENABLED:true}
+  # 允许的域名列表（逗号分隔，匹配 Referer 子串）。默认可覆盖局域网与 Docker 宿主机常见形态，与本地开发一致。
+  # 注意：RefererFilter 作用在 /profile/*（头像/上传文件）。APP 无 Referer 时直接放行。
+  allowed-domains: ${REFERER_ALLOWED_DOMAINS:localhost,127.0.0.1,qichucloud.cn,www.qichucloud.cn,43.137.38.223,ruoyi.vip,www.ruoyi.vip,192.168.,10.,vicp.fun}
 
 # 防止XSS攻击
 xss:
@@ -181,7 +184,7 @@ ai:
     # API地址（OpenAI兼容格式）
     api-url: https://api.deepseek.com/v1/chat/completions
     # API密钥（请替换为真实密钥）
-    api-key: sk-6c9b666f14b049bc9117aaed78baf628
+    api-key: ${AI_DEEPSEEK_API_KEY:}
     # 模型名称
     model: deepseek-chat
     # 请求超时（秒）
@@ -191,7 +194,7 @@ ai:
     # 最大token数
     max-tokens: 1024
     # 温度参数（0-1，越低越确定性）
-    temperature: 0.3
+    temperature: 0.2
 
 # 多平台接入配置
 platform:
@@ -200,28 +203,50 @@ platform:
   # 微信公众号配置
   wechat-mp:
     enabled: false
-    app-id: your-wechat-mp-app-id
-    app-secret: your-wechat-mp-app-secret
+    app-id: ${WECHAT_MP_APP_ID:your-wechat-mp-app-id}
+    app-secret: ${WECHAT_MP_APP_SECRET:your-wechat-mp-app-secret}
   # 微信视频号配置（复用公众号凭证或独立配置）
   wechat-video:
     enabled: false
-    app-id: your-wechat-video-app-id
-    app-secret: your-wechat-video-app-secret
+    app-id: ${WECHAT_VIDEO_APP_ID:your-wechat-video-app-id}
+    app-secret: ${WECHAT_VIDEO_APP_SECRET:your-wechat-video-app-secret}
   # 抖音配置
   douyin:
     enabled: false
-    client-key: your-douyin-client-key
-    client-secret: your-douyin-client-secret
+    client-key: ${DOUYIN_CLIENT_KEY:your-douyin-client-key}
+    client-secret: ${DOUYIN_CLIENT_SECRET:your-douyin-client-secret}
+
+# 企宣部-抖音运营配置（OAuth + 数据分析）
+publicity:
+  douyin:
+    enabled: true
+    client-key: ${DOUYIN_CLIENT_KEY:}
+    client-secret: ${DOUYIN_CLIENT_SECRET:}
+    # 回调地址需在抖音开放平台后台配置
+    redirect-uri: ${DOUYIN_REDIRECT_URI:}
+    # 授权scope（按需调整）
+    scope: ${DOUYIN_SCOPE:user_info,video.list,video.data}
+    auth-url: ${DOUYIN_AUTH_URL:https://open.douyin.com/platform/oauth/connect/}
+    token-url: ${DOUYIN_TOKEN_URL:https://open.douyin.com/oauth/access_token/}
+    refresh-url: ${DOUYIN_REFRESH_URL:https://open.douyin.com/oauth/refresh_token/}
+    user-info-url: ${DOUYIN_USERINFO_URL:https://open.douyin.com/oauth/userinfo/}
+    video-list-url: ${DOUYIN_VIDEO_LIST_URL:https://open.douyin.com/video/list/}
+    video-data-url: ${DOUYIN_VIDEO_DATA_URL:https://open.douyin.com/video/data/}
+    video-comment-list-url: ${DOUYIN_VIDEO_COMMENT_LIST_URL:https://open.douyin.com/video/comment/list/}
+    item-comment-list-url: ${DOUYIN_ITEM_COMMENT_LIST_URL:https://open.douyin.com/item/comment/list/}
+    comment-api-type: ${DOUYIN_COMMENT_API_TYPE:video}
+    success-redirect: ${DOUYIN_AUTH_SUCCESS_REDIRECT:}
+    ai-enabled: ${DOUYIN_AI_ENABLED:false}
 
 # 腾讯云呼叫中心配置
 tencent:
   ccc:
     # SDK AppID
-    sdk-app-id: 1600129383
+    sdk-app-id: ${TENCENT_SDK_APP_ID:1600129383}
     # SecretId
-    secret-id: your-tencent-secret-id
+    secret-id: ${TENCENT_SECRET_ID:}
     # SecretKey
-    secret-key: your-tencent-secret-key
+    secret-key: ${TENCENT_SECRET_KEY:}
     # 回调地址（后续部署到服务器后在腾讯云控制台配置）
     callback-url: /api/tencent/ccc/callback
     # 音频文件存储路径
@@ -230,31 +255,31 @@ tencent:
     caller-number:
   # COS对象存储配置
   cos:
-    secretId: your-tencent-cos-secret-id
-    secretKey: your-tencent-cos-secret-key
+    secretId: ${TENCENT_COS_SECRET_ID:}
+    secretKey: ${TENCENT_COS_SECRET_KEY:}
     region: ap-guangzhou
     bucketName: qichuyun-audio1-1325642252
   # ASR语音识别配置
   asr:
-    secret-id: your-tencent-asr-secret-id
-    secret-key: your-tencent-asr-secret-key
+    secret-id: ${TENCENT_COS_SECRET_ID:}
+    secret-key: ${TENCENT_COS_SECRET_KEY:}
 
 # 阿里云智能语音配置
 aliyun:
   # OSS配置
   oss:
     endpoint: oss-cn-hangzhou.aliyuncs.com
-    accessKeyId: your-aliyun-access-key-id
-    accessKeySecret: your-aliyun-access-key-secret
+    accessKeyId: ${ALIYUN_ACCESS_KEY_ID:}
+    accessKeySecret: ${ALIYUN_ACCESS_KEY_SECRET:}
     bucketName: qichuyun-audio-new
   # 语音识别配置
   asr:
     # AccessKey ID
-    access-key-id: your-aliyun-asr-access-key-id
+    access-key-id: ${ALIYUN_ACCESS_KEY_ID:}
     # AccessKey Secret
-    access-key-secret: your-aliyun-asr-access-key-secret
+    access-key-secret: ${ALIYUN_ACCESS_KEY_SECRET:}
     # AppKey
-    app-key: YZbPkjdK0uw6Gpki
+    app-key: ${ALIYUN_ASR_APP_KEY:}
     # 是否启用双通道识别（代码中配置）
     enable-dual-channel: true
     # 采样率
@@ -263,7 +288,7 @@ aliyun:
     format: wav
   # 通义千问AI配置
   ai:
-    apiKey: your-qwen-api-key
+    apiKey: ${AI_TONGYI_API_KEY:}
     model: qwen-turbo
 
 # 企业信息查询配置（天眼查/爱企查）
@@ -275,8 +300,8 @@ enterprise:
   tianyancha:
     enabled: false
     api-url: https://open.api.tianyancha.com
-    api-key: your-tianyancha-api-key
+    api-key: ${TIANYANCHA_API_KEY:your-tianyancha-api-key}
   aiqicha:
     enabled: false
     api-url: https://openapi.baidu.com/rest/2.0/aiqicha
-    api-key: your-aiqicha-api-key
+    api-key: ${AIQICHA_API_KEY:your-aiqicha-api-key}

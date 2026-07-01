@@ -1,7 +1,7 @@
-﻿{
-    "name" : "璧峰垵浜?,
+{
+    "name" : "起初云",
     "appid" : "__UNI__7A8E33D",
-    "description" : "姹借溅鍒堕€犱笟绠＄悊绯荤粺绉诲姩绔?,
+    "description" : "汽车制造业管理系统移动端",
     "versionName" : "1.0.8",
     "versionCode" : 141,
     "transformPx" : false,
@@ -80,11 +80,11 @@
                 "dSYMs" : false,
                 "idfa" : false,
                 "privacyDescription" : {
-                    "NSLocationAlwaysAndWhenInUseUsageDescription" : "璁块棶浣嶇疆浠ョ‘瀹氫綘褰撳墠浣嶇疆杩涜鎵撳崱锛屽绂佹灏嗘棤娉曟墦鍗″姛鑳?,
-                    "NSLocationWhenInUseUsageDescription" : "璁块棶浣嶇疆浠ョ‘瀹氫綘褰撳墠浣嶇疆杩涜鎵撳崱锛屽绂佹灏嗘棤娉曟墦鍗″姛鑳?,
-                    "NSCameraUsageDescription" : "璁块棶鐩告満杩涜鎷嶆憚鐓х墖涓婁紶澶村儚淇℃伅锛屽绂佹灏嗘棤娉曟媿鐓т笂浼犲ご鍍忎俊鎭?,
-                    "NSPhotoLibraryUsageDescription" : "璁块棶鐩稿唽杩涜閫夋嫨鐓х墖涓婁紶澶村儚杩涜鏇存柊锛屽绂佹灏嗘棤娉曟洿鏂板ご鍍?,
-                    "NSPhotoLibraryAddUsageDescription" : "璁块棶鐩稿唽杩涜鍐欏叆鐓х墖浠ヤ緵鎮ㄧ敤浜庡垎浜紝濡傜姝㈠皢鏃犳硶淇濆瓨鍥剧墖鍒嗕韩浠栦汉"
+                    "NSLocationAlwaysAndWhenInUseUsageDescription" : "访问位置以确定你当前位置进行打卡，如禁止将无法打卡功能",
+                    "NSLocationWhenInUseUsageDescription" : "访问位置以确定你当前位置进行打卡，如禁止将无法打卡功能",
+                    "NSCameraUsageDescription" : "访问相机进行拍摄照片上传头像信息，如禁止将无法拍照上传头像信息",
+                    "NSPhotoLibraryUsageDescription" : "访问相册进行选择照片上传头像进行更新，如禁止将无法更新头像",
+                    "NSPhotoLibraryAddUsageDescription" : "访问相册进行写入照片以供您用于分享，如禁止将无法保存图片分享他人"
                 }
             },
             "sdkConfigs" : {
@@ -158,13 +158,13 @@
                 "androidStyle" : "default",
                 "useOriginalMsgbox" : false,
                 "android" : {
-                    "hdpi" : "C:/Users/manual/Downloads/鏈爣棰?1.png",
-                    "xhdpi" : "C:/Users/manual/Downloads/鏈爣棰?2.png",
-                    "xxhdpi" : "C:/Users/manual/Downloads/鏈爣棰?3.png"
+                    "hdpi" : "C:/Users/manual/Downloads/未标题-1.png",
+                    "xhdpi" : "C:/Users/manual/Downloads/未标题-2.png",
+                    "xxhdpi" : "C:/Users/manual/Downloads/未标题-3.png"
                 },
                 "iosStyle" : "storyboard",
                 "ios" : {
-                    "storyboard" : "D:/杩呴浄涓嬭浇/CustomStoryboard/CustomStoryboard/storyboard.zip"
+                    "storyboard" : "D:/迅雷下载/CustomStoryboard/CustomStoryboard/storyboard.zip"
                 }
             }
         },
@@ -200,7 +200,7 @@
                 }
             }
         },
-        "title" : "璧峰垵浜?,
+        "title" : "起初云",
         "router" : {
             "mode" : "hash",
             "base" : "./"
@@ -234,4 +234,3 @@
         }
     }
 }
-

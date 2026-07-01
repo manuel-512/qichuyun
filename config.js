@@ -1,19 +1,20 @@
-﻿// 搴旂敤鍏ㄥ眬閰嶇疆
+// 应用全局配置
 //
-// ========== 绗笁鏂?API 閰嶇疆 ==========
-// 楂樺痉鍦板浘 Web API Key锛堢敤浜庨€嗗湴鐞嗙紪鐮侊級
-// 璇峰墠寰€ https://console.amap.com/dev/key/app 鐢宠锛岄噸瑕侊細鍔″繀鍦ㄥ悗绔厤缃?key绠＄悊涓坊鍔燱eb鏈嶅姟鍩熷悕鐨勭櫧鍚嶅崟
+// ========== 第三方 API 配置 ==========
+// 高德地图 Web API Key（用于逆地理编码）
+// 请前往 https://console.amap.com/dev/key/app 申请，重要：务必在后端配置-key管理中添加Web服务域名的白名单
 const AMAP_WEB_API_KEY = ''
-// 楦胯挋楂樺痉瀹氫綅 SDK Key锛圚armonyOS NEXT 鍘熺敓瀹氫綅涓撶敤锛屼笉瑕佸鐢?Web/Android/iOS Key锛?const HARMONY_AMAP_LOCATION_KEY = ''
+// 鸿蒙高德定位 SDK Key（HarmonyOS NEXT 原生定位专用，不要复用 Web/Android/iOS Key）
+const HARMONY_AMAP_LOCATION_KEY = ''
 //
-// ========== GPS / 鍚庡彴涓婁紶蹇呰 ==========
-// 1) APP 绔紙鐪熸満/妯℃嫙鍣級涓嶄細璧?H5 鐨?devServer 浠ｇ悊锛宐aseUrl 蹇呴』鏄墜鏈鸿兘璁块棶鍒扮殑缁濆鍦板潃銆?
-// 2) 鏈湴璋冭瘯锛氱敤鐢佃剳灞€鍩熺綉 IP锛堝 http://192.168.x.x:8080锛夛紝鎵嬫満涓庣數鑴戝悓涓€ WiFi銆?
-// 3) 姝ｅ紡涓婄嚎锛氬姟蹇呮敼涓?HTTPS 鐢熶骇鍩熷悕锛涙槑鏂?HTTP 鍦ㄦ寮忓寘涓婂父琚郴缁熸垨搴旂敤鍟嗗簵绛栫暐鎷︽埅銆?
-// 4) 鏀?baseUrl 鍚庡彧闇€閲嶆柊杩愯/閲嶆墦鍖?APP锛屾棤闇€鏀圭璺緞锛堜粛涓?/system/gps/batch-upload锛夈€?
-// 5) 鏃犳硶淇濊瘉銆岃繘绋嬫案杩滀笉姝汇€嶁€斺€旇 docs/gps-config-and-limits.md銆?
+// ========== GPS / 后台上传必读 ==========
+// 1) APP 端（真机/模拟器）不会走 H5 的 devServer 代理，baseUrl 必须是手机能访问到的绝对地址。
+// 2) 本地调试：用电脑局域网 IP（如 http://192.168.x.x:8080），手机与电脑同一 WiFi。
+// 3) 正式上线：务必改为 HTTPS 生产域名；明文 HTTP 在正式包上常被系统或应用商店策略拦截。
+// 4) 改 baseUrl 后只需重新运行/重打包 APP，无需改端路径（仍为 /system/gps/batch-upload）。
+// 5) 无法保证「进程永远不死」——见 docs/gps-config-and-limits.md。
 //
-// 鍙戝竷鍓嶅皢 USE_PRODUCTION_API 璁句负 true锛屽苟濉啓 PRODUCTION_BASE_URL銆?
+// 发布前将 USE_PRODUCTION_API 设为 true，并填写 PRODUCTION_BASE_URL。
 const USE_PRODUCTION_API = true
 const PRODUCTION_BASE_URL = 'https://qichucloud.cn/prod-api'
 const IOS_STARTUP_DIAGNOSTICS = {
@@ -53,7 +54,7 @@ const HARMONY_FEATURES = {
   trustedDevice: true
 }
 
-// 鏈湴/娴嬭瘯鐜锛堢湡鏈鸿繛鏈満鍚庣鏃朵娇鐢ㄥ眬鍩熺綉 IP锛?
+// 本地/测试环境（真机连本机后端时使用局域网 IP）
 const DEVELOPMENT_BASE_URL = 'http://192.168.110.70:8080'
 
 let baseUrl = USE_PRODUCTION_API ? PRODUCTION_BASE_URL : DEVELOPMENT_BASE_URL
@@ -71,32 +72,31 @@ export default {
   diagnostics: {
     iosStartup: IOS_STARTUP_DIAGNOSTICS
   },
-  /** 鏄惁浣跨敤鐢熶骇 API锛堜粎 APP 鎵撳寘鏃惰鍦ㄥ彂甯冨墠鏀逛负 true锛?*/
+  /** 是否使用生产 API（仅 APP 打包时请在发布前改为 true） */
   useProductionApi: USE_PRODUCTION_API,
-  /** 楂樺痉鍦板浘 Web API Key锛堢敤浜庨€嗗湴鐞嗙紪鐮侊級 */
+  /** 高德地图 Web API Key（用于逆地理编码） */
   amapWebApiKey: AMAP_WEB_API_KEY,
-  /** 楦胯挋楂樺痉瀹氫綅 SDK Key锛堢敤浜?APP-HARMONY 鍘熺敓瀹炴椂瀹氫綅锛?*/
+  /** 鸿蒙高德定位 SDK Key（用于 APP-HARMONY 原生实时定位） */
   harmonyAmapLocationKey: HARMONY_AMAP_LOCATION_KEY,
-  // 搴旂敤淇℃伅
+  // 应用信息
   appInfo: {
-    // 搴旂敤鍚嶇О
-    name: '璧峰垵浜?,
-    // 搴旂敤鐗堟湰
+    // 应用名称
+    name: '起初云',
+    // 应用版本
     version: '1.0.4',
-    // 搴旂敤logo
+    // 应用logo
     logo: '/static/logo.png',
-    // 瀹樻柟缃戠珯
+    // 官方网站
     site_url: 'https://www.qichucloud.cn',
-    // 鏀跨瓥鍗忚
+    // 政策协议
     agreements: [{
-      title: '闅愮鏀跨瓥',
+      title: '隐私政策',
       url: 'https://www.qichucloud.cn/protocol.html'
     },
     {
-      title: '鐢ㄦ埛鏈嶅姟鍗忚',
+      title: '用户服务协议',
       url: 'https://www.qichucloud.cn/protocol.html'
     }
     ]
   }
 }
-

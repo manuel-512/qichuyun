@@ -1,8 +1,9 @@
-﻿# 涓庣幇鏈夊鍣?鍗峰榻愶細鏄惧紡椤圭洰鍚嶏紙涓?com.docker.compose.project=ruoyi-vue 涓€鑷达級
+# 与现有容器/卷对齐：显式项目名（与 com.docker.compose.project=ruoyi-vue 一致）
 name: ruoyi-vue
 
 services:
-  # MySQL 8.0 鏁版嵁搴?  mysql:
+  # MySQL 8.0 数据库
+  mysql:
     image: mysql:8.0
     container_name: qichuyun-mysql
     restart: always
@@ -39,7 +40,7 @@ services:
       timeout: 5s
       retries: 5
 
-  # Redis 7.0 缂撳瓨
+  # Redis 7.0 缓存
   redis:
     image: redis:7.0-alpine
     container_name: qichuyun-redis
@@ -65,7 +66,7 @@ services:
       timeout: 5s
       retries: 5
 
-  # MinIO 瀵硅薄瀛樺偍
+  # MinIO 对象存储
   minio:
     image: minio/minio:latest
     container_name: qichuyun-minio
@@ -95,7 +96,7 @@ services:
       timeout: 20s
       retries: 3
 
-  # 鍚庣搴旂敤
+  # 后端应用
   ruoyi-admin:
     build:
       context: ./ruoyi-admin
@@ -106,7 +107,7 @@ services:
     env_file:
       - ./.env
     environment:
-      # 瀹瑰櫒鍐呭繀椤讳笌 volume 鎸傝浇涓€鑷达紝鍚﹀垯浼氭部鐢?application.yml 鐨?Windows 璺緞瀵艰嚧涓婁紶/澶村儚寮傚父
+      # 容器内必须与 volume 挂载一致，否则会沿用 application.yml 的 Windows 路径导致上传/头像异常
       RUOYI_PROFILE: /app/uploadPath
       JWT_SECRET: ${JWT_SECRET:-change_me_jwt_secret}
       DB_HOST: mysql
@@ -163,13 +164,14 @@ services:
     networks:
       - qichuyun-network
     healthcheck:
-      # 鏈紩鍏?spring-boot-actuator 鏃?/actuator/health 涓嶅彲鐢紱涓?SecurityConfig 鍖垮悕鏀捐涓€鑷?      test: ["CMD", "curl", "-f", "-s", "-o", "/dev/null", "http://127.0.0.1:8080/captchaImage"]
+      # 未引入 spring-boot-actuator 时 /actuator/health 不可用；与 SecurityConfig 匿名放行一致
+      test: ["CMD", "curl", "-f", "-s", "-o", "/dev/null", "http://127.0.0.1:8080/captchaImage"]
       interval: 30s
       timeout: 10s
       retries: 5
       start_period: 60s
 
-  # Nginx 鍓嶇鏈嶅姟
+  # Nginx 前端服务
   nginx:
     image: nginx:alpine
     container_name: qichuyun-nginx
@@ -200,7 +202,8 @@ services:
       timeout: 10s
       retries: 3
 
-# 鏁版嵁鍗?volumes:
+# 数据卷
+volumes:
   mysql-data:
     driver: local
   redis-data:
@@ -208,8 +211,7 @@ services:
   minio-data:
     driver: local
 
-# 缃戠粶
+# 网络
 networks:
   qichuyun-network:
     driver: bridge
-

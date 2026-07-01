@@ -1,0 +1,22 @@
+-- 客户字段兼容解析改为只保留解析值后，清理历史原文/区间辅助字段。
+UPDATE customer_info
+SET output_value_raw = NULL,
+    output_value_min = NULL,
+    output_value_max = NULL,
+    tax_revenue_raw = NULL,
+    tax_revenue_min = NULL,
+    tax_revenue_max = NULL,
+    rent_raw = NULL,
+    rent_min = NULL,
+    rent_max = NULL,
+    rent_unit_type = NULL,
+    rent_period = NULL,
+    rent_note = NULL,
+    area_raw = NULL,
+    area_min = NULL,
+    area_max = NULL,
+    required_area_raw = NULL,
+    required_area_min = NULL,
+    required_area_max = NULL,
+    dormitory_count_raw = NULL,
+    visit_time_raw = NULL;

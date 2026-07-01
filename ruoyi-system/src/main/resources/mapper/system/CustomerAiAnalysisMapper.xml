@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.CustomerAiAnalysisMapper">
+
+    <resultMap type="CustomerAiAnalysis" id="CustomerAiAnalysisResult">
+        <result property="id"              column="id"               />
+        <result property="customerId"      column="customer_id"      />
+        <result property="aiScore"         column="ai_score"         />
+        <result property="aiLevel"         column="ai_level"         />
+        <result property="currentLevelDays" column="current_level_days" />
+        <result property="levelReason"     column="level_reason"     />
+        <result property="riskLevel"       column="risk_level"       />
+        <result property="riskReason"      column="risk_reason"      />
+        <result property="tags"            column="tags"             />
+        <result property="suggestion"      column="suggestion"       />
+        <result property="followAnalyses"  column="follow_analyses"  />
+        <result property="industryChain"   column="industry_chain"   />
+        <result property="levelFactors"    column="level_factors"    />
+        <result property="fromLlm"         column="from_llm"         />
+        <result property="analyzedAt"      column="analyzed_at"      />
+        <result property="createTime"      column="create_time"      />
+        <result property="updateTime"      column="update_time"      />
+    </resultMap>
+
+    <select id="selectByCustomerId" parameterType="Long" resultMap="CustomerAiAnalysisResult">
+        select id, customer_id, ai_score, ai_level, current_level_days, level_reason, risk_level, risk_reason,
+               tags, suggestion, follow_analyses, industry_chain, level_factors, from_llm, analyzed_at,
+               create_time, update_time
+        from customer_ai_analysis
+        where customer_id = #{customerId}
+    </select>
+
+    <insert id="insertAnalysis" parameterType="CustomerAiAnalysis" useGeneratedKeys="true" keyProperty="id">
+        insert into customer_ai_analysis (
+            customer_id, ai_score, ai_level, current_level_days, level_reason, risk_level, risk_reason,
+            tags, suggestion, follow_analyses, industry_chain, level_factors, from_llm, analyzed_at
+        ) values (
+            #{customerId}, #{aiScore}, #{aiLevel}, #{currentLevelDays}, #{levelReason}, #{riskLevel}, #{riskReason},
+            #{tags}, #{suggestion}, #{followAnalyses}, #{industryChain}, #{levelFactors}, #{fromLlm}, #{analyzedAt}
+        )
+    </insert>
+
+    <update id="updateByCustomerId" parameterType="CustomerAiAnalysis">
+        update customer_ai_analysis
+        set ai_score         = #{aiScore},
+            ai_level         = #{aiLevel},
+            current_level_days = #{currentLevelDays},
+            level_reason     = #{levelReason},
+            risk_level       = #{riskLevel},
+            risk_reason      = #{riskReason},
+            tags             = #{tags},
+            suggestion       = #{suggestion},
+            follow_analyses  = #{followAnalyses},
+            industry_chain   = #{industryChain},
+            level_factors    = #{levelFactors},
+            from_llm         = #{fromLlm},
+            analyzed_at      = #{analyzedAt}
+        where customer_id = #{customerId}
+    </update>
+
+    <delete id="deleteByCustomerId" parameterType="Long">
+        delete from customer_ai_analysis where customer_id = #{customerId}
+    </delete>
+
+    <select id="selectAllCustomerIds" resultType="Long">
+        select distinct customer_id from customer_ai_analysis
+    </select>
+
+    <select id="selectScheduledRefreshCustomerIds" resultType="Long">
+        select ci.id
+        from customer_info ci
+        left join customer_ai_analysis ca on ca.customer_id = ci.id
+        where (ci.is_in_pool = 0 or ci.is_in_pool is null)
+          and (ci.customer_status is null or ci.customer_status != 4)
+          and (
+            ca.id is null
+            or ca.analyzed_at is null
+            or (ci.update_time is not null and ci.update_time &gt; ca.analyzed_at)
+            or exists (
+                select 1
+                from customer_follow_record fr
+                where fr.customer_id = ci.id
+                  and coalesce(fr.follow_time, fr.update_time, fr.create_time) &gt; ca.analyzed_at
+                limit 1
+            )
+            or exists (
+                select 1
+                from audio_analysis_record ar
+                where ar.customer_id = ci.id
+                  and ar.status = 'completed'
+                  and ar.ai_analysis is not null
+                  and ar.ai_analysis != ''
+                  and ar.create_time &gt; ca.analyzed_at
+                limit 1
+            )
+            or (
+                ca.ai_level in ('A', 'B')
+                and ca.analyzed_at &lt; date_sub(now(), interval #{highPriorityDays} day)
+            )
+            or (
+                coalesce(ci.last_follow_time, ci.update_time, ci.create_time) &gt;= date_sub(now(), interval 30 day)
+                and ca.analyzed_at &lt; date_sub(now(), interval #{activeDays} day)
+            )
+            or (
+                coalesce(ci.last_follow_time, ci.update_time, ci.create_time) &gt;= date_sub(now(), interval 90 day)
+                and ca.analyzed_at &lt; date_sub(now(), interval #{normalDays} day)
+            )
+            or (
+                coalesce(ci.last_follow_time, ci.update_time, ci.create_time) &lt; date_sub(now(), interval 90 day)
+                and ca.analyzed_at &lt; date_sub(now(), interval #{silentDays} day)
+            )
+          )
+        order by
+          case
+            when ca.id is null or ca.analyzed_at is null then 0
+            when (ci.update_time is not null and ci.update_time &gt; ca.analyzed_at) then 1
+            when exists (
+                select 1
+                from customer_follow_record fr
+                where fr.customer_id = ci.id
+                  and coalesce(fr.follow_time, fr.update_time, fr.create_time) &gt; ca.analyzed_at
+                limit 1
+            ) then 2
+            when ca.ai_level in ('A', 'B') then 3
+            when coalesce(ci.last_follow_time, ci.update_time, ci.create_time) &gt;= date_sub(now(), interval 30 day) then 4
+            else 5
+          end,
+          coalesce(ci.last_follow_time, ci.update_time, ci.create_time) desc,
+          ci.id asc
+        limit #{limit}
+    </select>
+
+</mapper>

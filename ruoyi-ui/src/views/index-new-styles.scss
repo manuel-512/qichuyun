@@ -1,0 +1,407 @@
+// React项目风格 - 完整样式
+.dashboard-container {
+  padding: 24px;
+  background-color: transparent;
+  min-height: 100%;
+}
+
+// 欢迎横幅
+.welcome-banner {
+  background: linear-gradient(135deg, #2563EB 0%, #3B82F6 50%, #06B6D4 100%);
+  border-radius: 24px;
+  padding: 28px 32px;
+  margin-bottom: 20px;
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.welcome-text {
+  position: relative;
+  z-index: 1;
+}
+
+.welcome-title {
+  font-size: 22px;
+  font-weight: 700;
+  color: #fff;
+  margin: 0 0 6px 0;
+}
+
+.welcome-desc {
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.75);
+  margin: 0;
+}
+
+.welcome-decoration {
+  width: 200px;
+  height: 120px;
+  flex-shrink: 0;
+  opacity: 0.6;
+
+  svg {
+    width: 100%;
+    height: 100%;
+  }
+}
+
+// 统计卡片 - React风格
+.stats-row {
+  margin-bottom: 16px;
+}
+
+.stats-card {
+  background: #ffffff;
+  border-radius: 24px;
+  padding: 16px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  border: 1px solid #F1F5F9;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.02);
+  cursor: pointer;
+  transition: all 0.2s ease;
+  margin-bottom: 12px;
+
+  &:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
+  }
+}
+
+.stats-icon-wrap {
+  display: none;
+}
+
+.stats-info {
+  width: 100%;
+}
+
+.stats-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: #64748B;
+  margin-bottom: 4px;
+}
+
+.stats-value {
+  font-size: 24px;
+  font-weight: 700;
+  color: #0F172A;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.stats-trend {
+  display: none;
+}
+
+// 内容区域
+.content-row {
+  margin-top: 4px;
+}
+
+// 通用卡片区块
+.section-card {
+  background: #ffffff;
+  border-radius: 24px;
+  padding: 24px;
+  border: 1px solid #F1F5F9;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.02);
+  height: 100%;
+}
+
+.section-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.section-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: #0F172A;
+  margin: 0;
+}
+
+.section-badge {
+  background: #EF4444;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 10px;
+  line-height: 1.4;
+}
+
+// 快捷功能 - React风格
+.quick-actions {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 14px;
+}
+
+.action-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  background: #F9FAFB;
+
+  &:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
+  }
+}
+
+.action-icon {
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+  border: 1px solid rgba(0, 0, 0, 0.05);
+
+  &.action-blue {
+    background: #F1F5F9;
+    color: #141414;
+  }
+
+  &.action-green {
+    background: #ECFDF5;
+    color: #059669;
+  }
+
+  &.action-amber {
+    background: #FFFBEB;
+    color: #D97706;
+  }
+
+  &.action-purple {
+    background: #F5F3FF;
+    color: #7C3AED;
+  }
+
+  &.action-red {
+    background: #FEF2F2;
+    color: #EF4444;
+  }
+}
+
+.action-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #0F172A;
+}
+
+// 待办事项 - React风格
+.todo-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.todo-item {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px;
+  border-radius: 24px;
+  background: #ffffff;
+  border: 1px solid #F1F5F9;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.02);
+  cursor: pointer;
+  transition: transform 0.2s;
+
+  &:active {
+    transform: scale(0.98);
+  }
+}
+
+.todo-dot {
+  width: 6px;
+  height: 40px;
+  border-radius: 3px;
+  background: #2563EB;
+  flex-shrink: 0;
+
+  &.dot-leave { background: #EF4444; }
+  &.dot-makeup { background: #F59E0B; }
+  &.dot-dayoff { background: #141414; }
+}
+
+.todo-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.todo-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: #0F172A;
+  margin-bottom: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.todo-detail {
+  font-size: 11px;
+  font-weight: 500;
+  color: #64748B;
+}
+
+.todo-time {
+  font-family: monospace;
+  font-size: 11px;
+  font-weight: 700;
+  color: #94A3B8;
+  background: #F8FAFC;
+  padding: 4px 8px;
+  border-radius: 6px;
+  flex-shrink: 0;
+}
+
+.todo-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 0;
+  color: #94A3B8;
+
+  p {
+    margin: 10px 0 0;
+    font-size: 13px;
+  }
+}
+
+// 响应式适配
+@media (max-width: 768px) {
+  .dashboard-container { padding: 16px; }
+
+  .welcome-banner {
+    padding: 20px 18px;
+    border-radius: 20px;
+    margin-bottom: 16px;
+  }
+
+  .welcome-title { font-size: 18px; }
+  .welcome-desc { font-size: 12px; }
+  .welcome-decoration { width: 100px; height: 60px; }
+
+  .stats-card {
+    padding: 14px;
+    border-radius: 20px;
+    gap: 10px;
+  }
+
+  .stats-value { font-size: 20px; }
+  .stats-label { font-size: 10px; }
+
+  .section-card {
+    padding: 18px;
+    border-radius: 20px;
+    margin-bottom: 12px;
+  }
+
+  .section-title { font-size: 13px; }
+  .quick-actions { gap: 10px; }
+
+  .action-item {
+    padding: 12px;
+    border-radius: 14px;
+    gap: 10px;
+  }
+
+  .action-icon { width: 42px; height: 42px; border-radius: 12px; }
+  .action-label { font-size: 12px; }
+
+  .todo-item {
+    padding: 12px 14px;
+    gap: 10px;
+    border-radius: 20px;
+  }
+
+  .todo-title { font-size: 12px; }
+  .todo-detail { font-size: 10px; }
+  .todo-time { font-size: 10px; padding: 3px 6px; }
+}
+
+@media (min-width: 769px) and (max-width: 1024px) {
+  .dashboard-container { padding: 20px; }
+
+  .welcome-banner {
+    padding: 24px 28px;
+    margin-bottom: 18px;
+  }
+
+  .welcome-title { font-size: 20px; }
+  .welcome-decoration { width: 150px; height: 90px; }
+
+  .stats-card { padding: 18px; }
+  .stats-value { font-size: 22px; }
+
+  .section-card { padding: 22px; }
+}
+
+// 暗色模式适配
+html.dark {
+  .stats-card {
+    background: var(--card-bg);
+    border-color: var(--card-border);
+  }
+
+  .stats-label {
+    color: var(--text-secondary);
+  }
+
+  .stats-value {
+    color: var(--text-primary);
+  }
+
+  .section-card {
+    background: var(--card-bg);
+    border-color: var(--card-border);
+  }
+
+  .section-title {
+    color: var(--text-primary);
+  }
+
+  .action-item {
+    background: var(--el-bg-color-overlay);
+  }
+
+  .action-label {
+    color: var(--text-primary);
+  }
+
+  .todo-item {
+    background: var(--card-bg);
+    border-color: var(--card-border);
+  }
+
+  .todo-title {
+    color: var(--text-primary);
+  }
+
+  .todo-detail {
+    color: var(--text-secondary);
+  }
+
+  .todo-time {
+    color: var(--text-secondary);
+    background: var(--el-bg-color-overlay);
+  }
+}

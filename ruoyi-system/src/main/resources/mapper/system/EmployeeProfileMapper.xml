@@ -1,0 +1,231 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.EmployeeProfileMapper">
+
+    <resultMap type="EmployeeProfile" id="EmployeeProfileResult">
+        <result property="id" column="id" />
+        <result property="employeeNo" column="employee_no" />
+        <result property="employeeName" column="employee_name" />
+        <result property="gender" column="gender" />
+        <result property="phone" column="phone" />
+        <result property="idCardNo" column="id_card_no" />
+        <result property="userId" column="user_id" />
+        <result property="deptId" column="dept_id" />
+        <result property="deptName" column="dept_name" />
+        <result property="postId" column="post_id" />
+        <result property="postName" column="post_name" />
+        <result property="hireDate" column="hire_date" />
+        <result property="probationEndDate" column="probation_end_date" />
+        <result property="employmentStatus" column="employment_status" />
+        <result property="leaveDate" column="leave_date" />
+        <result property="remark" column="remark" />
+        <result property="createBy" column="create_by" />
+        <result property="createTime" column="create_time" />
+        <result property="updateBy" column="update_by" />
+        <result property="updateTime" column="update_time" />
+        <result property="contractStatus" column="contract_status" />
+        <result property="latestContractSignDate" column="latest_contract_sign_date" />
+        <result property="latestContractStartDate" column="latest_contract_start_date" />
+        <result property="latestContractEndDate" column="latest_contract_end_date" />
+        <result property="contractDaysLeft" column="contract_days_left" />
+    </resultMap>
+
+    <sql id="selectEmployeeProfileVo">
+        select ep.id,
+               coalesce(nullif(ep.employee_no, ''), concat('YG', lpad(ep.user_id, 5, '0'))) as employee_no,
+               coalesce(nullif(su.real_name, ''), nullif(su.nick_name, ''), ep.employee_name) as employee_name,
+               case
+                   when convert(coalesce(nullif(su.sex, ''), ep.gender) using utf8mb4) collate utf8mb4_unicode_ci = '0' then '男'
+                   when convert(coalesce(nullif(su.sex, ''), ep.gender) using utf8mb4) collate utf8mb4_unicode_ci = '1' then '女'
+                   else convert(ep.gender using utf8mb4) collate utf8mb4_unicode_ci
+               end as gender,
+               coalesce(nullif(su.phonenumber, ''), ep.phone) as phone,
+               coalesce(nullif(su.id_card, ''), ep.id_card_no) as id_card_no,
+               ep.user_id,
+               coalesce(su.dept_id, ep.dept_id) as dept_id,
+               coalesce(sd.dept_name, ep.dept_name) as dept_name,
+               ep.post_id,
+               coalesce(sp.post_name, ep.post_name) as post_name,
+               ep.hire_date, ep.probation_end_date, ep.employment_status, ep.leave_date,
+               ep.remark, ep.create_by, ep.create_time, ep.update_by, ep.update_time,
+               ec.sign_date as latest_contract_sign_date,
+               ec.start_date as latest_contract_start_date,
+               ec.end_date as latest_contract_end_date,
+               case when ec.end_date is null then null else datediff(ec.end_date, curdate()) end as contract_days_left,
+               case
+                   when ec.id is null then 'no_contract'
+                   when ec.end_date is not null and ec.end_date &lt; curdate() then 'expired'
+                   when ec.end_date is not null and ec.end_date &lt;= date_add(curdate(), interval 30 day) then 'expiring'
+                   else 'valid'
+               end as contract_status
+        from employee_profile ep
+        left join sys_user su on ep.user_id = su.user_id and su.del_flag = '0'
+        left join sys_dept sd on su.dept_id = sd.dept_id
+        left join (
+            select up.user_id, min(up.post_id) as post_id
+            from sys_user_post up
+            group by up.user_id
+        ) sup on ep.user_id = sup.user_id
+        left join sys_post sp on sup.post_id = sp.post_id
+        left join employee_contract ec on ep.id = ec.employee_id and ec.current_flag = 1
+    </sql>
+
+    <insert id="syncEmployeeProfilesFromSysUser">
+        insert into employee_profile (
+            employee_no, employee_name, gender, phone, id_card_no, user_id, dept_id, dept_name,
+            post_id, post_name, employment_status, create_by, create_time
+        )
+        select concat('YG', lpad(su.user_id, 5, '0')),
+               coalesce(nullif(su.real_name, ''), nullif(su.nick_name, ''), su.user_name),
+               case
+                   when convert(su.sex using utf8mb4) collate utf8mb4_unicode_ci = '0' then '男'
+                   when convert(su.sex using utf8mb4) collate utf8mb4_unicode_ci = '1' then '女'
+                   else null
+               end,
+               su.phonenumber,
+               su.id_card,
+               su.user_id,
+               su.dept_id,
+               sd.dept_name,
+               sup.post_id,
+               sp.post_name,
+               1,
+               'system',
+               sysdate()
+        from sys_user su
+        left join sys_dept sd on su.dept_id = sd.dept_id
+        left join (
+            select up.user_id, min(up.post_id) as post_id
+            from sys_user_post up
+            group by up.user_id
+        ) sup on su.user_id = sup.user_id
+        left join sys_post sp on sup.post_id = sp.post_id
+        where su.del_flag = '0'
+          and not exists (
+              select 1
+              from sys_user_role eur
+              left join sys_role er on eur.role_id = er.role_id
+              where eur.user_id = su.user_id
+                and er.role_key in ('admin', 'general_manager')
+          )
+          and not exists (
+              select 1 from employee_profile ep where ep.user_id = su.user_id
+          )
+    </insert>
+
+    <select id="selectEmployeeProfileList" parameterType="EmployeeProfile" resultMap="EmployeeProfileResult">
+        <include refid="selectEmployeeProfileVo"/>
+        <where>
+            and (
+                ep.user_id is null
+                or not exists (
+                    select 1
+                    from sys_user_role eur
+                    left join sys_role er on eur.role_id = er.role_id
+                    where eur.user_id = ep.user_id
+                      and er.role_key in ('admin', 'general_manager')
+                )
+            )
+            <if test="employeeNo != null and employeeNo != ''">and coalesce(nullif(ep.employee_no, ''), concat('YG', lpad(ep.user_id, 5, '0'))) like concat('%', #{employeeNo}, '%')</if>
+            <if test="employeeName != null and employeeName != ''">and coalesce(nullif(su.real_name, ''), nullif(su.nick_name, ''), ep.employee_name) like concat('%', #{employeeName}, '%')</if>
+            <if test="phone != null and phone != ''">and coalesce(nullif(su.phonenumber, ''), ep.phone) like concat('%', #{phone}, '%')</if>
+            <if test="deptId != null">and coalesce(su.dept_id, ep.dept_id) = #{deptId}</if>
+            <if test="employmentStatus != null">and ep.employment_status = #{employmentStatus}</if>
+            <if test="contractStatus != null and contractStatus != ''">
+                and (
+                    (#{contractStatus} = 'no_contract' and ec.id is null)
+                    or (#{contractStatus} = 'expired' and ec.end_date is not null and ec.end_date &lt; curdate())
+                    or (#{contractStatus} = 'expiring' and ec.end_date is not null and ec.end_date &gt;= curdate() and ec.end_date &lt;= date_add(curdate(), interval 30 day))
+                    or (#{contractStatus} = 'valid' and ec.end_date is not null and ec.end_date &gt; date_add(curdate(), interval 30 day))
+                )
+            </if>
+            <if test="params != null and params.beginHireDate != null and params.beginHireDate != '' and params.endHireDate != null and params.endHireDate != ''">and ep.hire_date between #{params.beginHireDate} and #{params.endHireDate}</if>
+            <if test="params != null and params.beginContractEndDate != null and params.beginContractEndDate != '' and params.endContractEndDate != null and params.endContractEndDate != ''">and ec.end_date between #{params.beginContractEndDate} and #{params.endContractEndDate}</if>
+        </where>
+        order by ep.create_time desc, ep.id desc
+    </select>
+
+    <select id="selectEmployeeProfileById" parameterType="Long" resultMap="EmployeeProfileResult">
+        <include refid="selectEmployeeProfileVo"/>
+        where ep.id = #{id}
+    </select>
+
+    <insert id="insertEmployeeProfile" parameterType="EmployeeProfile" useGeneratedKeys="true" keyProperty="id">
+        insert into employee_profile
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="employeeNo != null and employeeNo != ''">employee_no,</if>
+            <if test="employeeName != null and employeeName != ''">employee_name,</if>
+            <if test="gender != null and gender != ''">gender,</if>
+            <if test="phone != null and phone != ''">phone,</if>
+            <if test="idCardNo != null and idCardNo != ''">id_card_no,</if>
+            <if test="userId != null">user_id,</if>
+            <if test="deptId != null">dept_id,</if>
+            <if test="deptName != null and deptName != ''">dept_name,</if>
+            <if test="postId != null">post_id,</if>
+            <if test="postName != null and postName != ''">post_name,</if>
+            <if test="hireDate != null">hire_date,</if>
+            <if test="probationEndDate != null">probation_end_date,</if>
+            <if test="employmentStatus != null">employment_status,</if>
+            <if test="leaveDate != null">leave_date,</if>
+            <if test="remark != null and remark != ''">remark,</if>
+            <if test="createBy != null">create_by,</if>
+            create_time,
+        </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="employeeNo != null and employeeNo != ''">#{employeeNo},</if>
+            <if test="employeeName != null and employeeName != ''">#{employeeName},</if>
+            <if test="gender != null and gender != ''">#{gender},</if>
+            <if test="phone != null and phone != ''">#{phone},</if>
+            <if test="idCardNo != null and idCardNo != ''">#{idCardNo},</if>
+            <if test="userId != null">#{userId},</if>
+            <if test="deptId != null">#{deptId},</if>
+            <if test="deptName != null and deptName != ''">#{deptName},</if>
+            <if test="postId != null">#{postId},</if>
+            <if test="postName != null and postName != ''">#{postName},</if>
+            <if test="hireDate != null">#{hireDate},</if>
+            <if test="probationEndDate != null">#{probationEndDate},</if>
+            <if test="employmentStatus != null">#{employmentStatus},</if>
+            <if test="leaveDate != null">#{leaveDate},</if>
+            <if test="remark != null and remark != ''">#{remark},</if>
+            <if test="createBy != null">#{createBy},</if>
+            sysdate(),
+        </trim>
+    </insert>
+
+    <update id="updateEmployeeProfile" parameterType="EmployeeProfile">
+        update employee_profile
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="employeeNo != null">employee_no = #{employeeNo},</if>
+            <if test="employeeName != null">employee_name = #{employeeName},</if>
+            <if test="gender != null">gender = #{gender},</if>
+            <if test="phone != null">phone = #{phone},</if>
+            <if test="idCardNo != null">id_card_no = #{idCardNo},</if>
+            <if test="userId != null">user_id = #{userId},</if>
+            <if test="deptId != null">dept_id = #{deptId},</if>
+            <if test="deptName != null">dept_name = #{deptName},</if>
+            <if test="postId != null">post_id = #{postId},</if>
+            <if test="postName != null">post_name = #{postName},</if>
+            <if test="hireDate != null">hire_date = #{hireDate},</if>
+            <if test="probationEndDate != null">probation_end_date = #{probationEndDate},</if>
+            <if test="employmentStatus != null">employment_status = #{employmentStatus},</if>
+            <if test="leaveDate != null">leave_date = #{leaveDate},</if>
+            <if test="remark != null">remark = #{remark},</if>
+            <if test="updateBy != null">update_by = #{updateBy},</if>
+            update_time = sysdate(),
+        </trim>
+        where id = #{id}
+    </update>
+
+    <delete id="deleteEmployeeProfileById" parameterType="Long">
+        delete from employee_profile where id = #{id}
+    </delete>
+
+    <delete id="deleteEmployeeProfileByIds" parameterType="String">
+        delete from employee_profile where id in
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+</mapper>

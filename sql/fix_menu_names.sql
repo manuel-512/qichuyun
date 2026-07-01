@@ -1,0 +1,10 @@
+USE ry-vue;
+UPDATE sys_menu SET menu_name = '账号授权' WHERE menu_id = 3101;
+UPDATE sys_menu SET menu_name = '数据分析' WHERE menu_id = 3102;
+UPDATE sys_menu SET menu_name = '转化率' WHERE menu_id = 3103;
+UPDATE sys_menu SET menu_name = '视频评论' WHERE menu_id = 3104;
+UPDATE sys_menu SET menu_name = '账号授权' WHERE menu_id = 3111;
+UPDATE sys_menu SET menu_name = '账号同步' WHERE menu_id = 3112;
+UPDATE sys_menu SET menu_name = '刷新Token' WHERE menu_id = 3113;
+UPDATE sys_menu SET menu_name = '数据同步' WHERE menu_id = 3114;
+UPDATE sys_menu SET menu_name = '同步评论' WHERE menu_id = 3115;

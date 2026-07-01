@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.PoolConfigMapper">
+
+    <resultMap type="PoolConfig" id="PoolConfigResult">
+        <result property="id" column="id" />
+        <result property="configKey" column="config_key" />
+        <result property="configValue" column="config_value" />
+        <result property="configName" column="config_name" />
+        <result property="createBy" column="create_by" />
+        <result property="createTime" column="create_time" />
+        <result property="updateBy" column="update_by" />
+        <result property="updateTime" column="update_time" />
+        <result property="remark" column="remark" />
+    </resultMap>
+
+    <select id="selectPoolConfigList" parameterType="PoolConfig" resultMap="PoolConfigResult">
+        select id, config_key, config_value, config_name, remark, create_time, update_time
+        from pool_config
+        <where>
+            <if test="configKey != null and configKey != ''">
+                AND config_key = #{configKey}
+            </if>
+            <if test="configName != null and configName != ''">
+                AND config_name like concat('%', #{configName}, '%')
+            </if>
+        </where>
+        order by id
+    </select>
+
+    <select id="selectPoolConfigByKey" parameterType="String" resultMap="PoolConfigResult">
+        select id, config_key, config_value, config_name, remark
+        from pool_config
+        where config_key = #{configKey}
+    </select>
+
+    <update id="updatePoolConfig" parameterType="PoolConfig">
+        update pool_config
+        <set>
+            <if test="configValue != null and configValue != ''">config_value = #{configValue},</if>
+            <if test="configName != null and configName != ''">config_name = #{configName},</if>
+            <if test="remark != null">remark = #{remark},</if>
+            <if test="updateBy != null and updateBy != ''">update_by = #{updateBy},</if>
+            update_time = now()
+        </set>
+        where config_key = #{configKey}
+    </update>
+
+    <insert id="insertPoolConfig" parameterType="PoolConfig" useGeneratedKeys="true" keyProperty="id">
+        insert into pool_config (config_key, config_value, config_name, remark, create_by, create_time)
+        values (#{configKey}, #{configValue}, #{configName}, #{remark}, #{createBy}, now())
+    </insert>
+
+</mapper>

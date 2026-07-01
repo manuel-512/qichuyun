@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.AgentRunMapper">
+
+    <insert id="insertAgentRun" parameterType="com.ruoyi.system.domain.agent.AgentRun" useGeneratedKeys="true" keyProperty="id">
+        insert into agent_run
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="runNo != null">run_no,</if>
+            <if test="agentType != null">agent_type,</if>
+            <if test="scenario != null">scenario,</if>
+            <if test="userId != null">user_id,</if>
+            <if test="userName != null">user_name,</if>
+            <if test="status != null">status,</if>
+            <if test="modelName != null">model_name,</if>
+            <if test="latencyMs != null">latency_ms,</if>
+            <if test="tokenCount != null">token_count,</if>
+            <if test="costAmount != null">cost_amount,</if>
+            <if test="errorCode != null">error_code,</if>
+            <if test="errorMessage != null">error_message,</if>
+            <if test="inputSnapshot != null">input_snapshot,</if>
+            <if test="outputSnapshot != null">output_snapshot,</if>
+            <if test="createBy != null">create_by,</if>
+            <if test="updateBy != null">update_by,</if>
+            <if test="remark != null">remark,</if>
+        </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="runNo != null">#{runNo},</if>
+            <if test="agentType != null">#{agentType},</if>
+            <if test="scenario != null">#{scenario},</if>
+            <if test="userId != null">#{userId},</if>
+            <if test="userName != null">#{userName},</if>
+            <if test="status != null">#{status},</if>
+            <if test="modelName != null">#{modelName},</if>
+            <if test="latencyMs != null">#{latencyMs},</if>
+            <if test="tokenCount != null">#{tokenCount},</if>
+            <if test="costAmount != null">#{costAmount},</if>
+            <if test="errorCode != null">#{errorCode},</if>
+            <if test="errorMessage != null">#{errorMessage},</if>
+            <if test="inputSnapshot != null">#{inputSnapshot},</if>
+            <if test="outputSnapshot != null">#{outputSnapshot},</if>
+            <if test="createBy != null">#{createBy},</if>
+            <if test="updateBy != null">#{updateBy},</if>
+            <if test="remark != null">#{remark},</if>
+        </trim>
+    </insert>
+
+    <update id="updateAgentRun" parameterType="com.ruoyi.system.domain.agent.AgentRun">
+        update agent_run
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="status != null">status = #{status},</if>
+            <if test="modelName != null">model_name = #{modelName},</if>
+            <if test="latencyMs != null">latency_ms = #{latencyMs},</if>
+            <if test="tokenCount != null">token_count = #{tokenCount},</if>
+            <if test="costAmount != null">cost_amount = #{costAmount},</if>
+            <if test="errorCode != null">error_code = #{errorCode},</if>
+            <if test="errorMessage != null">error_message = #{errorMessage},</if>
+            <if test="outputSnapshot != null">output_snapshot = #{outputSnapshot},</if>
+            <if test="updateBy != null">update_by = #{updateBy},</if>
+            <if test="remark != null">remark = #{remark},</if>
+            update_time = now()
+        </trim>
+        where id = #{id}
+    </update>
+
+    <select id="selectById" parameterType="Long" resultType="com.ruoyi.system.domain.agent.AgentRun">
+        select id,
+               run_no as runNo,
+               agent_type as agentType,
+               scenario,
+               user_id as userId,
+               user_name as userName,
+               status,
+               model_name as modelName,
+               latency_ms as latencyMs,
+               token_count as tokenCount,
+               cost_amount as costAmount,
+               error_code as errorCode,
+               error_message as errorMessage,
+               input_snapshot as inputSnapshot,
+               output_snapshot as outputSnapshot,
+               create_by as createBy,
+               create_time as createTime,
+               update_by as updateBy,
+               update_time as updateTime,
+               remark
+        from agent_run
+        where id = #{id}
+        limit 1
+    </select>
+
+    <select id="selectClosureMetricsByUser" resultType="java.util.HashMap">
+        select count(*) as agentRunCount,
+               sum(case when status = 'completed' then 1 else 0 end) as agentRunSuccessCount,
+               sum(case when status = 'failed' then 1 else 0 end) as agentRunFailedCount,
+               sum(case when status = 'disabled' then 1 else 0 end) as agentRunDisabledCount,
+               round(avg(case when latency_ms is not null and latency_ms &gt;= 0 then latency_ms else null end), 0) as averageLatencyMs
+        from agent_run
+        where user_id = #{userId}
+          and create_time &gt;= #{beginTime}
+    </select>
+</mapper>

@@ -1,0 +1,144 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.AttendanceExceptionAppealMapper">
+    
+    <resultMap type="AttendanceExceptionAppeal" id="AttendanceExceptionAppealResult">
+        <result property="id"    column="id"    />
+        <result property="employeeId"    column="employee_id"    />
+        <result property="employeeName"    column="employee_name"    />
+        <result property="deptId"    column="dept_id"    />
+        <result property="deptName"    column="dept_name"    />
+        <result property="attendanceRecordId"    column="attendance_record_id"    />
+        <result property="appealDate"    column="appeal_date"    />
+        <result property="exceptionType"    column="exception_type"    />
+        <result property="appealReason"    column="appeal_reason"    />
+        <result property="proofFile"    column="proof_file"    />
+        <result property="approverId"    column="approver_id"    />
+        <result property="approvalOpinion"    column="approval_opinion"    />
+        <result property="approvalTime"    column="approval_time"    />
+        <result property="approvalStatus"    column="approval_status"    />
+        <result property="isProcessed"    column="is_processed"    />
+        <result property="originalStatus"    column="original_status"    />
+        <result property="newStatus"    column="new_status"    />
+        <result property="remark"    column="remark"    />
+        <result property="createBy"    column="create_by"    />
+        <result property="createTime"    column="create_time"    />
+        <result property="updateBy"    column="update_by"    />
+        <result property="updateTime"    column="update_time"    />
+    </resultMap>
+
+    <sql id="selectAttendanceExceptionAppealVo">
+        select id, employee_id, employee_name, dept_id, dept_name, attendance_record_id, appeal_date, exception_type, appeal_reason, proof_file, approver_id, approval_opinion, approval_time, approval_status, is_processed, original_status, new_status, remark, create_by, create_time, update_by, update_time from attendance_exception_appeal
+    </sql>
+
+    <select id="selectAttendanceExceptionAppealList" parameterType="AttendanceExceptionAppeal" resultMap="AttendanceExceptionAppealResult">
+        <include refid="selectAttendanceExceptionAppealVo"/>
+        <where>  
+            <if test="employeeId != null "> and employee_id = #{employeeId}</if>
+            <if test="employeeName != null  and employeeName != ''"> and employee_name like concat('%', #{employeeName}, '%')</if>
+            <if test="deptId != null "> and dept_id = #{deptId}</if>
+            <if test="attendanceRecordId != null "> and attendance_record_id = #{attendanceRecordId}</if>
+            <if test="appealDate != null "> and appeal_date = #{appealDate}</if>
+            <if test="exceptionType != null "> and exception_type = #{exceptionType}</if>
+            <if test="approvalStatus != null "> and approval_status = #{approvalStatus}</if>
+            <if test="isProcessed != null "> and is_processed = #{isProcessed}</if>
+            <if test="params.beginCreateTime != null and params.beginCreateTime != '' and params.endCreateTime != null and params.endCreateTime != ''"> and create_time between #{params.beginCreateTime} and #{params.endCreateTime}</if>
+        </where>
+    </select>
+    
+    <select id="selectAttendanceExceptionAppealById" parameterType="Long" resultMap="AttendanceExceptionAppealResult">
+        <include refid="selectAttendanceExceptionAppealVo"/>
+        where id = #{id}
+    </select>
+
+    <insert id="insertAttendanceExceptionAppeal" parameterType="AttendanceExceptionAppeal" useGeneratedKeys="true" keyProperty="id">
+        insert into attendance_exception_appeal
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="employeeId != null">employee_id,</if>
+            <if test="employeeName != null and employeeName != ''">employee_name,</if>
+            <if test="deptId != null">dept_id,</if>
+            <if test="deptName != null">dept_name,</if>
+            <if test="attendanceRecordId != null">attendance_record_id,</if>
+            <if test="appealDate != null">appeal_date,</if>
+            <if test="exceptionType != null">exception_type,</if>
+            <if test="appealReason != null and appealReason != ''">appeal_reason,</if>
+            <if test="proofFile != null">proof_file,</if>
+            <if test="approverId != null">approver_id,</if>
+            <if test="approvalOpinion != null">approval_opinion,</if>
+            <if test="approvalTime != null">approval_time,</if>
+            <if test="approvalStatus != null">approval_status,</if>
+            <if test="isProcessed != null">is_processed,</if>
+            <if test="originalStatus != null">original_status,</if>
+            <if test="newStatus != null">new_status,</if>
+            <if test="remark != null">remark,</if>
+            <if test="createBy != null">create_by,</if>
+            <if test="createTime != null">create_time,</if>
+            <if test="updateBy != null">update_by,</if>
+            <if test="updateTime != null">update_time,</if>
+         </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="employeeId != null">#{employeeId},</if>
+            <if test="employeeName != null and employeeName != ''">#{employeeName},</if>
+            <if test="deptId != null">#{deptId},</if>
+            <if test="deptName != null">#{deptName},</if>
+            <if test="attendanceRecordId != null">#{attendanceRecordId},</if>
+            <if test="appealDate != null">#{appealDate},</if>
+            <if test="exceptionType != null">#{exceptionType},</if>
+            <if test="appealReason != null and appealReason != ''">#{appealReason},</if>
+            <if test="proofFile != null">#{proofFile},</if>
+            <if test="approverId != null">#{approverId},</if>
+            <if test="approvalOpinion != null">#{approvalOpinion},</if>
+            <if test="approvalTime != null">#{approvalTime},</if>
+            <if test="approvalStatus != null">#{approvalStatus},</if>
+            <if test="isProcessed != null">#{isProcessed},</if>
+            <if test="originalStatus != null">#{originalStatus},</if>
+            <if test="newStatus != null">#{newStatus},</if>
+            <if test="remark != null">#{remark},</if>
+            <if test="createBy != null">#{createBy},</if>
+            <if test="createTime != null">#{createTime},</if>
+            <if test="updateBy != null">#{updateBy},</if>
+            <if test="updateTime != null">#{updateTime},</if>
+         </trim>
+    </insert>
+
+    <update id="updateAttendanceExceptionAppeal" parameterType="AttendanceExceptionAppeal">
+        update attendance_exception_appeal
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="employeeId != null">employee_id = #{employeeId},</if>
+            <if test="employeeName != null and employeeName != ''">employee_name = #{employeeName},</if>
+            <if test="deptId != null">dept_id = #{deptId},</if>
+            <if test="deptName != null">dept_name = #{deptName},</if>
+            <if test="attendanceRecordId != null">attendance_record_id = #{attendanceRecordId},</if>
+            <if test="appealDate != null">appeal_date = #{appealDate},</if>
+            <if test="exceptionType != null">exception_type = #{exceptionType},</if>
+            <if test="appealReason != null and appealReason != ''">appeal_reason = #{appealReason},</if>
+            <if test="proofFile != null">proof_file = #{proofFile},</if>
+            <if test="approverId != null">approver_id = #{approverId},</if>
+            <if test="approvalOpinion != null">approval_opinion = #{approvalOpinion},</if>
+            <if test="approvalTime != null">approval_time = #{approvalTime},</if>
+            <if test="approvalStatus != null">approval_status = #{approvalStatus},</if>
+            <if test="isProcessed != null">is_processed = #{isProcessed},</if>
+            <if test="originalStatus != null">original_status = #{originalStatus},</if>
+            <if test="newStatus != null">new_status = #{newStatus},</if>
+            <if test="remark != null">remark = #{remark},</if>
+            <if test="createBy != null">create_by = #{createBy},</if>
+            <if test="createTime != null">create_time = #{createTime},</if>
+            <if test="updateBy != null">update_by = #{updateBy},</if>
+            <if test="updateTime != null">update_time = #{updateTime},</if>
+        </trim>
+        where id = #{id}
+    </update>
+
+    <delete id="deleteAttendanceExceptionAppealById" parameterType="Long">
+        delete from attendance_exception_appeal where id = #{id}
+    </delete>
+
+    <delete id="deleteAttendanceExceptionAppealByIds" parameterType="String">
+        delete from attendance_exception_appeal where id in 
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+</mapper>

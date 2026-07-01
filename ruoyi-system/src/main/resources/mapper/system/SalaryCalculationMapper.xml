@@ -1,0 +1,211 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.SalaryCalculationMapper">
+
+    <resultMap type="com.ruoyi.system.domain.salary.SalaryCalculation" id="SalaryCalculationResult">
+        <result property="id"                    column="id" />
+        <result property="employeeId"            column="employee_id" />
+        <result property="employeeName"          column="employee_name" />
+        <result property="deptName"              column="dept_name" />
+        <result property="month"                 column="month" />
+        <result property="baseSalary"            column="base_salary" />
+        <result property="requiredDays"          column="required_days" />
+        <result property="actualDays"            column="actual_days" />
+        <result property="dailySalary"           column="daily_salary" />
+        <result property="attendanceSalary"      column="attendance_salary" />
+        <result property="lateCount"             column="late_count" />
+        <result property="earlyLeaveCount"       column="early_leave_count" />
+        <result property="missedPunchCount"      column="missed_punch_count" />
+        <result property="absentDays"            column="absent_days" />
+        <result property="attendanceDeduction"   column="attendance_deduction" />
+        <result property="workdayOvertimeHours"  column="workday_overtime_hours" />
+        <result property="weekendOvertimeHours"  column="weekend_overtime_hours" />
+        <result property="holidayOvertimeHours"  column="holiday_overtime_hours" />
+        <result property="overtimePay"           column="overtime_pay" />
+        <result property="socialInsurance"       column="social_insurance" />
+        <result property="housingFund"           column="housing_fund" />
+        <result property="taxableIncome"         column="taxable_income" />
+        <result property="tax"                   column="tax" />
+        <result property="netSalary"             column="net_salary" />
+        <result property="status"                column="status" />
+        <result property="createBy"              column="create_by" />
+        <result property="createTime"            column="create_time" />
+        <result property="updateBy"              column="update_by" />
+        <result property="updateTime"            column="update_time" />
+        <result property="remark"                column="remark" />
+    </resultMap>
+
+    <sql id="selectVo">
+        select id, employee_id, employee_name, dept_name, month, base_salary, required_days, actual_days,
+               daily_salary, attendance_salary, late_count, early_leave_count, missed_punch_count, absent_days,
+               attendance_deduction, workday_overtime_hours, weekend_overtime_hours, holiday_overtime_hours,
+               overtime_pay, social_insurance, housing_fund, taxable_income, tax, net_salary,
+               status, create_by, create_time, update_by, update_time, remark
+        from salary_calculation
+    </sql>
+
+    <sql id="excludeManagementSalaryUsers">
+        and employee_id not in (
+            select ur.user_id
+            from sys_user_role ur
+            inner join sys_role r on r.role_id = ur.role_id
+            where r.role_key in ('admin', 'general_manager')
+        )
+    </sql>
+
+    <select id="selectSalaryCalculationById" parameterType="Long" resultMap="SalaryCalculationResult">
+        <include refid="selectVo"/>
+        where id = #{id}
+    </select>
+
+    <select id="selectSalaryCalculationList" parameterType="com.ruoyi.system.domain.salary.SalaryCalculation" resultMap="SalaryCalculationResult">
+        <include refid="selectVo"/>
+        <where>
+            <if test="employeeId != null"> and employee_id = #{employeeId}</if>
+            <if test="employeeName != null and employeeName != ''"> and employee_name like concat('%', #{employeeName}, '%')</if>
+            <if test="deptName != null and deptName != ''"> and dept_name like concat('%', #{deptName}, '%')</if>
+            <if test="month != null and month != ''"> and month = #{month}</if>
+            <if test="status != null and status != ''"> and status = #{status}</if>
+            <include refid="excludeManagementSalaryUsers"/>
+        </where>
+        order by create_time desc
+    </select>
+
+    <select id="selectByEmployeeAndMonth" parameterType="com.ruoyi.system.domain.salary.SalaryCalculation" resultMap="SalaryCalculationResult">
+        <include refid="selectVo"/>
+        where employee_id = #{employeeId} and month = #{month} limit 1
+    </select>
+
+    <insert id="insertSalaryCalculation" parameterType="com.ruoyi.system.domain.salary.SalaryCalculation" useGeneratedKeys="true" keyProperty="id">
+        insert into salary_calculation
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="employeeId != null">employee_id,</if>
+            <if test="employeeName != null">employee_name,</if>
+            <if test="deptName != null">dept_name,</if>
+            <if test="month != null">month,</if>
+            <if test="baseSalary != null">base_salary,</if>
+            required_days, actual_days,
+            <if test="dailySalary != null">daily_salary,</if>
+            <if test="attendanceSalary != null">attendance_salary,</if>
+            late_count, early_leave_count, missed_punch_count, absent_days,
+            <if test="attendanceDeduction != null">attendance_deduction,</if>
+            <if test="workdayOvertimeHours != null">workday_overtime_hours,</if>
+            <if test="weekendOvertimeHours != null">weekend_overtime_hours,</if>
+            <if test="holidayOvertimeHours != null">holiday_overtime_hours,</if>
+            <if test="overtimePay != null">overtime_pay,</if>
+            <if test="socialInsurance != null">social_insurance,</if>
+            <if test="housingFund != null">housing_fund,</if>
+            <if test="taxableIncome != null">taxable_income,</if>
+            <if test="tax != null">tax,</if>
+            <if test="netSalary != null">net_salary,</if>
+            <if test="status != null">status,</if>
+            <if test="createBy != null">create_by,</if>
+            create_time,
+            <if test="remark != null">remark,</if>
+        </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="employeeId != null">#{employeeId},</if>
+            <if test="employeeName != null">#{employeeName},</if>
+            <if test="deptName != null">#{deptName},</if>
+            <if test="month != null">#{month},</if>
+            <if test="baseSalary != null">#{baseSalary},</if>
+            #{requiredDays}, #{actualDays},
+            <if test="dailySalary != null">#{dailySalary},</if>
+            <if test="attendanceSalary != null">#{attendanceSalary},</if>
+            #{lateCount}, #{earlyLeaveCount}, #{missedPunchCount}, #{absentDays},
+            <if test="attendanceDeduction != null">#{attendanceDeduction},</if>
+            <if test="workdayOvertimeHours != null">#{workdayOvertimeHours},</if>
+            <if test="weekendOvertimeHours != null">#{weekendOvertimeHours},</if>
+            <if test="holidayOvertimeHours != null">#{holidayOvertimeHours},</if>
+            <if test="overtimePay != null">#{overtimePay},</if>
+            <if test="socialInsurance != null">#{socialInsurance},</if>
+            <if test="housingFund != null">#{housingFund},</if>
+            <if test="taxableIncome != null">#{taxableIncome},</if>
+            <if test="tax != null">#{tax},</if>
+            <if test="netSalary != null">#{netSalary},</if>
+            <if test="status != null">#{status},</if>
+            <if test="createBy != null">#{createBy},</if>
+            sysdate(),
+            <if test="remark != null">#{remark},</if>
+        </trim>
+    </insert>
+
+    <update id="updateSalaryCalculation" parameterType="com.ruoyi.system.domain.salary.SalaryCalculation">
+        update salary_calculation
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="baseSalary != null">base_salary = #{baseSalary},</if>
+            <if test="requiredDays != 0">required_days = #{requiredDays},</if>
+            <if test="actualDays != null">actual_days = #{actualDays},</if>
+            <if test="dailySalary != null">daily_salary = #{dailySalary},</if>
+            <if test="attendanceSalary != null">attendance_salary = #{attendanceSalary},</if>
+            late_count = #{lateCount},
+            early_leave_count = #{earlyLeaveCount},
+            missed_punch_count = #{missedPunchCount},
+            absent_days = #{absentDays},
+            <if test="attendanceDeduction != null">attendance_deduction = #{attendanceDeduction},</if>
+            <if test="workdayOvertimeHours != null">workday_overtime_hours = #{workdayOvertimeHours},</if>
+            <if test="weekendOvertimeHours != null">weekend_overtime_hours = #{weekendOvertimeHours},</if>
+            <if test="holidayOvertimeHours != null">holiday_overtime_hours = #{holidayOvertimeHours},</if>
+            <if test="overtimePay != null">overtime_pay = #{overtimePay},</if>
+            <if test="socialInsurance != null">social_insurance = #{socialInsurance},</if>
+            <if test="housingFund != null">housing_fund = #{housingFund},</if>
+            <if test="taxableIncome != null">taxable_income = #{taxableIncome},</if>
+            <if test="tax != null">tax = #{tax},</if>
+            <if test="netSalary != null">net_salary = #{netSalary},</if>
+            <if test="status != null">status = #{status},</if>
+            <if test="updateBy != null">update_by = #{updateBy},</if>
+            update_time = sysdate(),
+            <if test="remark != null">remark = #{remark},</if>
+        </trim>
+        where id = #{id}
+    </update>
+
+    <delete id="deleteSalaryCalculationByIds" parameterType="String">
+        delete from salary_calculation where id in
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+
+    <select id="selectCompanyStatistics" resultType="com.ruoyi.system.domain.salary.SalaryStatisticsVo">
+        select #{month} as month,
+               '全公司' as dimension,
+               count(*) as headCount,
+               IFNULL(sum(net_salary), 0) as totalSalary,
+               IFNULL(avg(net_salary), 0) as avgSalary,
+               IFNULL(max(net_salary), 0) as maxSalary,
+               IFNULL(min(net_salary), 0) as minSalary,
+               IFNULL(sum(attendance_deduction), 0) as totalDeduction,
+               IFNULL(sum(overtime_pay), 0) as totalOvertimePay,
+               IFNULL(sum(tax), 0) as totalTax
+        from salary_calculation
+        where month = #{month} and status = '0'
+        <include refid="excludeManagementSalaryUsers"/>
+    </select>
+
+    <select id="selectDeptStatistics" resultType="com.ruoyi.system.domain.salary.SalaryStatisticsVo">
+        select #{month} as month,
+               dept_name as dimension,
+               count(*) as headCount,
+               IFNULL(sum(net_salary), 0) as totalSalary,
+               IFNULL(avg(net_salary), 0) as avgSalary,
+               IFNULL(max(net_salary), 0) as maxSalary,
+               IFNULL(min(net_salary), 0) as minSalary,
+               IFNULL(sum(attendance_deduction), 0) as totalDeduction,
+               IFNULL(sum(overtime_pay), 0) as totalOvertimePay,
+               IFNULL(sum(tax), 0) as totalTax
+        from salary_calculation
+        where month = #{month} and status = '0'
+        <include refid="excludeManagementSalaryUsers"/>
+        group by dept_name
+        order by totalSalary desc
+    </select>
+
+    <select id="selectByEmployeeId" resultMap="SalaryCalculationResult">
+        <include refid="selectVo"/>
+        where employee_id = #{employeeId} and status = '0'
+        <include refid="excludeManagementSalaryUsers"/>
+        order by month desc
+    </select>
+
+</mapper>

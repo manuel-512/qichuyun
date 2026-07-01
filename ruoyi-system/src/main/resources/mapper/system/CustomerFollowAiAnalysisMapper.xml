@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.CustomerFollowAiAnalysisMapper">
+
+    <resultMap type="CustomerFollowAiAnalysis" id="CustomerFollowAiAnalysisResult">
+        <result property="id"          column="id"           />
+        <result property="followId"    column="follow_id"    />
+        <result property="score"       column="score"        />
+        <result property="stage"       column="stage"        />
+        <result property="emotion"     column="emotion"      />
+        <result property="keyInfo"     column="key_info"     />
+        <result property="nextAction"  column="next_action"  />
+        <result property="suggestion"  column="suggestion"   />
+        <result property="fromLlm"     column="from_llm"     />
+        <result property="analyzedAt"  column="analyzed_at"  />
+        <result property="createTime"  column="create_time"  />
+        <result property="updateTime"  column="update_time"  />
+    </resultMap>
+
+    <select id="selectByFollowId" parameterType="Long" resultMap="CustomerFollowAiAnalysisResult">
+        select id, follow_id, score, stage, emotion, key_info, next_action, suggestion, from_llm, analyzed_at, create_time, update_time
+        from customer_follow_ai_analysis
+        where follow_id = #{followId}
+    </select>
+
+    <select id="selectByFollowIds" resultMap="CustomerFollowAiAnalysisResult">
+        select id, follow_id, score, stage, emotion, key_info, next_action, suggestion, from_llm, analyzed_at, create_time, update_time
+        from customer_follow_ai_analysis
+        where follow_id in
+        <foreach collection="list" item="followId" open="(" separator="," close=")">
+            #{followId}
+        </foreach>
+    </select>
+
+    <insert id="insertAnalysis" parameterType="CustomerFollowAiAnalysis" useGeneratedKeys="true" keyProperty="id">
+        insert into customer_follow_ai_analysis (follow_id, score, stage, emotion, key_info, next_action, suggestion, from_llm, analyzed_at)
+        values (#{followId}, #{score}, #{stage}, #{emotion}, #{keyInfo}, #{nextAction}, #{suggestion}, #{fromLlm}, #{analyzedAt})
+    </insert>
+
+    <update id="updateByFollowId" parameterType="CustomerFollowAiAnalysis">
+        update customer_follow_ai_analysis
+        set score = #{score}, stage = #{stage}, emotion = #{emotion}, key_info = #{keyInfo},
+            next_action = #{nextAction}, suggestion = #{suggestion}, from_llm = #{fromLlm}, analyzed_at = #{analyzedAt}
+        where follow_id = #{followId}
+    </update>
+
+    <delete id="deleteByFollowId" parameterType="Long">
+        delete from customer_follow_ai_analysis where follow_id = #{followId}
+    </delete>
+
+</mapper>

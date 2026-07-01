@@ -1,0 +1,251 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.DashboardMapper">
+
+    <!-- 统计本月出勤天数：按打卡日期去重计数，上班+下班算0.5天各 -->
+    <select id="selectAttendanceDays" resultType="double">
+        SELECT IFNULL(COUNT(DISTINCT DATE(clock_time)) , 0)
+        FROM attendance_record
+        WHERE employee_id = #{employeeId}
+          AND DATE_FORMAT(clock_time, '%Y-%m') = #{month}
+          AND status = 0
+    </select>
+
+    <!-- 一年内客户总数 - 全部 -->
+    <select id="selectCustomerCountAll" resultType="int">
+        SELECT COUNT(*) FROM customer_info
+        WHERE create_time >= DATE_SUB(CURDATE(), INTERVAL 1 YEAR)
+    </select>
+
+    <!-- 一年内客户总数 - 按负责人 -->
+    <select id="selectCustomerCountByOwner" resultType="int">
+        SELECT COUNT(*) FROM customer_info
+        WHERE owner_id = #{ownerId}
+          AND create_time >= DATE_SUB(CURDATE(), INTERVAL 1 YEAR)
+    </select>
+
+    <!-- 一年内客户总数 - 按部门（负责人所在部门） -->
+    <select id="selectCustomerCountByDept" resultType="int">
+        SELECT COUNT(*) FROM customer_info ci
+        INNER JOIN sys_user su ON ci.owner_id = su.user_id
+        WHERE su.dept_id = #{deptId}
+          AND ci.create_time >= DATE_SUB(CURDATE(), INTERVAL 1 YEAR)
+    </select>
+
+    <!-- 本月应发工资 -->
+    <select id="selectSalary" resultType="java.lang.Double">
+        SELECT net_salary FROM salary_calculation
+        WHERE employee_id = #{employeeId} AND month = #{month}
+        ORDER BY create_time DESC LIMIT 1
+    </select>
+
+    <!-- 待审批数量 - 全部（排除自己） -->
+    <select id="selectPendingCountAll" resultType="int">
+        SELECT (
+            (SELECT COUNT(*) FROM leave_application
+             WHERE status = 0
+               AND employee_id != #{excludeUserId}
+               <if test="hideGeneralManagerApproval">
+               AND NOT (leave_days &gt;= 3 OR TIME(apply_time) &gt;= '17:30:00')
+               </if>
+            ) +
+            (SELECT COUNT(*) FROM makeup_clock_application WHERE status = 0 AND employee_id != #{excludeUserId}) +
+            (SELECT COUNT(*) FROM day_off_request
+             WHERE status = 0
+               AND employee_id != #{excludeUserId}
+               <if test="hideGeneralManagerApproval">
+               AND NOT (day_off_days &gt;= 3 OR TIME(create_time) &gt;= '17:30:00')
+               </if>
+            )
+        )
+    </select>
+
+    <!-- 待审批数量 - 按部门（排除自己） -->
+    <select id="selectPendingCountByDept" resultType="int">
+        SELECT (
+            (SELECT COUNT(*) FROM leave_application WHERE status = 0 AND dept_id = #{deptId} AND employee_id != #{excludeUserId}) +
+            (SELECT COUNT(*) FROM makeup_clock_application WHERE status = 0 AND dept_id = #{deptId} AND employee_id != #{excludeUserId}) +
+            (SELECT COUNT(*) FROM day_off_request WHERE status = 0 AND dept_id = #{deptId} AND employee_id != #{excludeUserId})
+        )
+    </select>
+
+    <!-- 个人审批结果通知数量（仅统计未读的） -->
+    <select id="selectMyNotifyCount" resultType="int">
+        SELECT (
+            (SELECT COUNT(*) FROM leave_application WHERE status IN (1,2) AND employee_id = #{employeeId} AND IFNULL(employee_read, 0) = 0) +
+            (SELECT COUNT(*) FROM makeup_clock_application WHERE status IN (1,2) AND employee_id = #{employeeId} AND IFNULL(employee_read, 0) = 0) +
+            (SELECT COUNT(*) FROM day_off_request WHERE status IN (1,2) AND employee_id = #{employeeId} AND IFNULL(employee_read, 0) = 0)
+        )
+    </select>
+
+    <!-- 待审批列表 - 全部（排除自己，最近20条） -->
+    <select id="selectPendingListAll" resultType="java.util.Map">
+        (SELECT id, 'leave' AS type, employee_name, dept_name,
+            CONCAT(CASE leave_type WHEN 1 THEN '事假' WHEN 2 THEN '病假' WHEN 3 THEN '年假' WHEN 4 THEN '婚假' WHEN 5 THEN '产假' WHEN 6 THEN '丧假' ELSE '其他' END,
+            ' | ', leave_days, '天') AS detail,
+            apply_time AS time
+        FROM leave_application
+        WHERE status = 0
+          AND employee_id != #{excludeUserId}
+          <if test="hideGeneralManagerApproval">
+          AND NOT (leave_days &gt;= 3 OR TIME(apply_time) &gt;= '17:30:00')
+          </if>
+        )
+        UNION ALL
+        (SELECT id, 'makeup' AS type, employee_name, dept_name,
+            CONCAT('补卡日期:', makeup_date, ' | ', CASE clock_type WHEN 1 THEN '上班卡' ELSE '下班卡' END) AS detail,
+            apply_time AS time
+        FROM makeup_clock_application WHERE status = 0 AND employee_id != #{excludeUserId})
+        UNION ALL
+        (SELECT id, 'dayoff' AS type, employee_name, dept_name,
+            CONCAT('调休日期:', day_off_date, ' | ', CASE day_off_type WHEN 1 THEN '全天' WHEN 2 THEN '上午' WHEN 3 THEN '下午' END) AS detail,
+            create_time AS time
+        FROM day_off_request
+        WHERE status = 0
+          AND employee_id != #{excludeUserId}
+          <if test="hideGeneralManagerApproval">
+          AND NOT (day_off_days &gt;= 3 OR TIME(create_time) &gt;= '17:30:00')
+          </if>
+        )
+        ORDER BY time DESC LIMIT 20
+    </select>
+
+    <!-- 待审批列表 - 按部门（排除自己） -->
+    <select id="selectPendingListByDept" resultType="java.util.Map">
+        (SELECT id, 'leave' AS type, employee_name, dept_name,
+            CONCAT(CASE leave_type WHEN 1 THEN '事假' WHEN 2 THEN '病假' WHEN 3 THEN '年假' WHEN 4 THEN '婚假' WHEN 5 THEN '产假' WHEN 6 THEN '丧假' ELSE '其他' END,
+            ' | ', leave_days, '天') AS detail,
+            apply_time AS time
+        FROM leave_application WHERE status = 0 AND dept_id = #{deptId} AND employee_id != #{excludeUserId})
+        UNION ALL
+        (SELECT id, 'makeup' AS type, employee_name, dept_name,
+            CONCAT('补卡日期:', makeup_date, ' | ', CASE clock_type WHEN 1 THEN '上班卡' ELSE '下班卡' END) AS detail,
+            apply_time AS time
+        FROM makeup_clock_application WHERE status = 0 AND dept_id = #{deptId} AND employee_id != #{excludeUserId})
+        UNION ALL
+        (SELECT id, 'dayoff' AS type, employee_name, dept_name,
+            CONCAT('调休日期:', day_off_date, ' | ', CASE day_off_type WHEN 1 THEN '全天' WHEN 2 THEN '上午' WHEN 3 THEN '下午' END) AS detail,
+            create_time AS time
+        FROM day_off_request WHERE status = 0 AND dept_id = #{deptId} AND employee_id != #{excludeUserId})
+        ORDER BY time DESC LIMIT 20
+    </select>
+
+    <!-- 个人审批结果通知列表 -->
+    <select id="selectMyNotifyList" resultType="java.util.Map">
+        (SELECT id, 'leave' AS type, status, IFNULL(employee_read, 0) AS isRead,
+            CONCAT(CASE leave_type WHEN 1 THEN '事假' WHEN 2 THEN '病假' WHEN 3 THEN '年假' WHEN 4 THEN '婚假' WHEN 5 THEN '产假' WHEN 6 THEN '丧假' ELSE '其他' END,
+            ' | ', leave_days, '天') AS detail,
+            COALESCE(update_time, approve_time, apply_time) AS time
+        FROM leave_application
+        WHERE status IN (1,2) AND employee_id = #{employeeId})
+        UNION ALL
+        (SELECT id, 'makeup' AS type, status, IFNULL(employee_read, 0) AS isRead,
+            CONCAT('补卡日期:', makeup_date, ' | ', CASE clock_type WHEN 1 THEN '上班卡' ELSE '下班卡' END) AS detail,
+            COALESCE(update_time, apply_time) AS time
+        FROM makeup_clock_application
+        WHERE status IN (1,2) AND employee_id = #{employeeId})
+        UNION ALL
+        (SELECT id, 'dayoff' AS type, status, IFNULL(employee_read, 0) AS isRead,
+            CONCAT('调休日期:', day_off_date, ' | ', CASE day_off_type WHEN 1 THEN '全天' WHEN 2 THEN '上午' WHEN 3 THEN '下午' END) AS detail,
+            COALESCE(update_time, create_time) AS time
+        FROM day_off_request
+        WHERE status IN (1,2) AND employee_id = #{employeeId})
+        ORDER BY time DESC LIMIT 50
+    </select>
+
+    <!-- 本月客户数 - 全部 -->
+    <select id="selectMonthlyCustomerCountAll" resultType="int">
+        SELECT COUNT(*) FROM customer_info
+        WHERE DATE_FORMAT(create_time, '%Y-%m') = #{month}
+    </select>
+
+    <!-- 本月客户数 - 按负责人 -->
+    <select id="selectMonthlyCustomerCountByOwner" resultType="int">
+        SELECT COUNT(*) FROM customer_info
+        WHERE owner_id = #{ownerId}
+        AND DATE_FORMAT(create_time, '%Y-%m') = #{month}
+    </select>
+
+    <!-- 本月客户数 - 按部门 -->
+    <select id="selectMonthlyCustomerCountByDept" resultType="int">
+        SELECT COUNT(*) FROM customer_info ci
+        INNER JOIN sys_user su ON ci.owner_id = su.user_id
+        WHERE su.dept_id = #{deptId}
+        AND DATE_FORMAT(ci.create_time, '%Y-%m') = #{month}
+    </select>
+
+    <!-- 成交客户数 - 按负责人 -->
+    <select id="selectDealCustomerCount" resultType="int">
+        SELECT COUNT(*) FROM customer_info
+        WHERE owner_id = #{ownerId}
+          AND (customer_status = 2 OR visit_status IN ('签约', '交付'))
+    </select>
+
+    <!-- 成交客户数 - 全部 -->
+    <select id="selectDealCustomerCountAll" resultType="int">
+        SELECT COUNT(*) FROM customer_info
+        WHERE customer_status = 2 OR visit_status IN ('签约', '交付')
+    </select>
+
+    <!-- 成交客户数 - 按部门 -->
+    <select id="selectDealCustomerCountByDept" resultType="int">
+        SELECT COUNT(*)
+        FROM customer_info ci
+        INNER JOIN sys_user su ON ci.owner_id = su.user_id
+        WHERE (ci.customer_status = 2 OR ci.visit_status IN ('签约', '交付'))
+          AND su.dept_id = #{deptId}
+    </select>
+
+    <!-- 成交客户总面积 - 按负责人 -->
+    <select id="selectDealCustomerArea" resultType="java.lang.Double">
+        SELECT IFNULL(SUM(area), 0) FROM customer_info
+        WHERE owner_id = #{ownerId}
+          AND (customer_status = 2 OR visit_status IN ('签约', '交付'))
+    </select>
+
+    <!-- 成交客户总面积 - 全部 -->
+    <select id="selectDealCustomerAreaAll" resultType="java.lang.Double">
+        SELECT IFNULL(SUM(area), 0) FROM customer_info
+        WHERE customer_status = 2 OR visit_status IN ('签约', '交付')
+    </select>
+
+    <!-- 成交客户总面积 - 按部门 -->
+    <select id="selectDealCustomerAreaByDept" resultType="java.lang.Double">
+        SELECT IFNULL(SUM(ci.area), 0)
+        FROM customer_info ci
+        INNER JOIN sys_user su ON ci.owner_id = su.user_id
+        WHERE (ci.customer_status = 2 OR ci.visit_status IN ('签约', '交付'))
+          AND su.dept_id = #{deptId}
+    </select>
+
+    <!-- 标记请假申请已读 -->
+    <update id="markLeaveRead">
+        UPDATE leave_application SET employee_read = 1 WHERE id = #{id} AND employee_id = #{employeeId}
+    </update>
+
+    <!-- 标记补卡申请已读 -->
+    <update id="markMakeupRead">
+        UPDATE makeup_clock_application SET employee_read = 1 WHERE id = #{id} AND employee_id = #{employeeId}
+    </update>
+
+    <!-- 标记调休申请已读 -->
+    <update id="markDayoffRead">
+        UPDATE day_off_request SET employee_read = 1 WHERE id = #{id} AND employee_id = #{employeeId}
+    </update>
+
+    <!-- 标记当前用户所有请假申请已读 -->
+    <update id="markAllLeaveRead">
+        UPDATE leave_application SET employee_read = 1 WHERE employee_id = #{employeeId} AND status IN (1,2) AND IFNULL(employee_read, 0) = 0
+    </update>
+
+    <!-- 标记当前用户所有补卡申请已读 -->
+    <update id="markAllMakeupRead">
+        UPDATE makeup_clock_application SET employee_read = 1 WHERE employee_id = #{employeeId} AND status IN (1,2) AND IFNULL(employee_read, 0) = 0
+    </update>
+
+    <!-- 标记当前用户所有调休申请已读 -->
+    <update id="markAllDayoffRead">
+        UPDATE day_off_request SET employee_read = 1 WHERE employee_id = #{employeeId} AND status IN (1,2) AND IFNULL(employee_read, 0) = 0
+    </update>
+
+</mapper>

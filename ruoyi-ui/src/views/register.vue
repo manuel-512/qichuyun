@@ -1,0 +1,372 @@
+<template>
+  <div class="register">
+    <div class="register-card">
+      <el-form ref="registerRef" :model="registerForm" :rules="registerRules" class="register-form">
+        <div class="form-header">
+          <h3 class="form-title">创建账号</h3>
+          <p class="form-desc">注册一个新的 {{ title }} 账号</p>
+        </div>
+
+        <el-form-item prop="username">
+          <el-input v-model="registerForm.username" type="text" size="large" autocomplete="off" placeholder="账号">
+            <template #prefix><svg-icon icon-class="user" class="el-input__icon input-icon" /></template>
+          </el-input>
+        </el-form-item>
+
+        <el-form-item prop="password">
+          <el-input v-model="registerForm.password" type="password" size="large" autocomplete="off" placeholder="密码" show-password>
+            <template #prefix><svg-icon icon-class="password" class="el-input__icon input-icon" /></template>
+          </el-input>
+        </el-form-item>
+
+        <el-form-item prop="confirmPassword">
+          <el-input v-model="registerForm.confirmPassword" type="password" size="large" autocomplete="off" placeholder="确认密码" show-password>
+            <template #prefix><svg-icon icon-class="password" class="el-input__icon input-icon" /></template>
+          </el-input>
+        </el-form-item>
+
+        <el-form-item prop="realName">
+          <el-input v-model="registerForm.realName" size="large" autocomplete="off" placeholder="真实姓名" maxlength="30" />
+        </el-form-item>
+
+        <el-form-item prop="idCard">
+          <el-input v-model="registerForm.idCard" size="large" autocomplete="off" placeholder="18位身份证号" maxlength="18" @blur="handleIdCardBlur" />
+          <div v-if="idCardInfo" class="id-card-hint">
+            <span>{{ idCardInfo.province }}</span>
+            <span>{{ idCardInfo.birthday }}</span>
+            <span>{{ idCardInfo.gender }}</span>
+            <span>{{ idCardInfo.age }}岁</span>
+          </div>
+        </el-form-item>
+
+        <el-form-item prop="deptId">
+          <el-tree-select
+            v-model="registerForm.deptId"
+            :data="deptTreeData"
+            :props="{ value: 'id', label: 'label', children: 'children' }"
+            value-key="id"
+            placeholder="请选择部门"
+            check-strictly
+            clearable
+            style="width: 100%"
+          />
+        </el-form-item>
+
+        <el-form-item prop="roleId">
+          <el-select v-model="registerForm.roleId" placeholder="请选择角色" style="width: 100%">
+            <el-option v-for="role in filteredRoleOptions" :key="role.roleId" :label="role.roleName" :value="role.roleId" />
+          </el-select>
+        </el-form-item>
+
+        <el-form-item prop="phonenumber">
+          <el-input v-model="registerForm.phonenumber" size="large" autocomplete="off" placeholder="手机号码" maxlength="11" />
+        </el-form-item>
+
+        <el-form-item prop="email">
+          <el-input v-model="registerForm.email" size="large" autocomplete="off" placeholder="邮箱（可选）" maxlength="50" />
+        </el-form-item>
+
+        <el-form-item prop="code">
+          <el-input v-model="registerForm.code" size="large" autocomplete="off" placeholder="短信验证码" maxlength="6" @keyup.enter="handleRegister">
+            <template #prefix><svg-icon icon-class="validCode" class="el-input__icon input-icon" /></template>
+            <template #append>
+              <el-button :disabled="smsCountdown > 0 || sendingSms" :loading="sendingSms" @click="handleSendSms">
+                {{ smsCountdown > 0 ? smsCountdown + 's' : '获取验证码' }}
+              </el-button>
+            </template>
+          </el-input>
+        </el-form-item>
+
+        <el-form-item>
+          <el-button :loading="loading" size="large" type="primary" class="register-btn" @click.prevent="handleRegister">
+            <span v-if="!loading">注册</span>
+            <span v-else>注册中...</span>
+          </el-button>
+          <div class="login-link">
+            <router-link class="link-type" to="/login">使用已有账号登录</router-link>
+          </div>
+        </el-form-item>
+      </el-form>
+    </div>
+    <div class="el-register-footer">
+      <span>{{ footerContent }}</span>
+    </div>
+  </div>
+</template>
+
+<script setup>
+import { computed, getCurrentInstance, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { register, registerDeptTree, registerRoleList, sendSmsRegisterCode } from '@/api/login'
+import { validateIdCard, parseIdCard } from '@/utils/idcard'
+import defaultSettings from '@/settings'
+
+const title = import.meta.env.VITE_APP_TITLE
+const footerContent = defaultSettings.footerContent
+const router = useRouter()
+const { proxy } = getCurrentInstance()
+
+const registerForm = ref({
+  username: '',
+  password: '',
+  confirmPassword: '',
+  realName: '',
+  idCard: '',
+  deptId: null,
+  roleId: null,
+  phonenumber: '',
+  email: '',
+  code: ''
+})
+
+const deptTreeData = ref([])
+const roleOptions = ref([])
+const idCardInfo = ref(null)
+const loading = ref(false)
+const sendingSms = ref(false)
+const smsCountdown = ref(0)
+let smsTimer = null
+
+const deptRoleKeyMap = {
+  100: 'general_manager',
+  101: 'admin_manager',
+  102: 'sales_manager',
+  103: 'finance_manager',
+  104: 'promo_manager'
+}
+
+function isEmployeeRole(role) {
+  const roleKey = (role?.roleKey || '').trim()
+  return roleKey === 'employee' || roleKey.endsWith('_staff')
+}
+
+function roleOptionsForDept(deptId) {
+  const roleKey = deptRoleKeyMap[Number(deptId)]
+  if (!roleKey) return roleOptions.value
+  return roleOptions.value.filter(role => role.roleKey === roleKey)
+}
+
+const filteredRoleOptions = computed(() => roleOptionsForDept(registerForm.value.deptId))
+
+function syncRoleForDept() {
+  const options = roleOptionsForDept(registerForm.value.deptId)
+  if (!options.some(role => role.roleId === registerForm.value.roleId)) {
+    registerForm.value.roleId = options.length === 1 ? options[0].roleId : null
+  }
+}
+
+const equalToPassword = (rule, value, callback) => {
+  if (registerForm.value.password !== value) {
+    callback(new Error('两次输入的密码不一致'))
+  } else {
+    callback()
+  }
+}
+
+const validateIdCardRule = (rule, value, callback) => {
+  if (!value) {
+    callback(new Error('请输入身份证号'))
+    return
+  }
+  const result = validateIdCard(value)
+  if (!result.valid) {
+    callback(new Error(result.message))
+    return
+  }
+  callback()
+}
+
+const registerRules = {
+  username: [
+    { required: true, trigger: 'blur', message: '请输入您的账号' },
+    { min: 2, max: 20, message: '用户账号长度必须介于 2 和 20 之间', trigger: 'blur' }
+  ],
+  password: [
+    { required: true, trigger: 'blur', message: '请输入您的密码' },
+    { min: 5, max: 20, message: '用户密码长度必须介于 5 和 20 之间', trigger: 'blur' },
+    { pattern: /^[^<>"'|\\]+$/, message: '不能包含非法字符：< > " \' \\ |', trigger: 'blur' }
+  ],
+  confirmPassword: [
+    { required: true, trigger: 'blur', message: '请再次输入您的密码' },
+    { validator: equalToPassword, trigger: 'blur' }
+  ],
+  realName: [
+    { required: true, message: '请输入真实姓名', trigger: 'blur' },
+    { min: 2, max: 30, message: '姓名长度为 2-30 个字符', trigger: 'blur' }
+  ],
+  idCard: [{ required: true, validator: validateIdCardRule, trigger: 'blur' }],
+  deptId: [{ required: true, message: '请选择部门', trigger: 'change' }],
+  roleId: [{ required: true, message: '请选择角色', trigger: 'change' }],
+  phonenumber: [
+    { required: true, message: '请输入手机号码', trigger: 'blur' },
+    { pattern: /^1[3-9]\d{9}$/, message: '请输入正确的手机号码', trigger: 'blur' }
+  ],
+  email: [{ type: 'email', message: '请输入正确的邮箱地址', trigger: 'blur' }],
+  code: [{ required: true, trigger: 'change', message: '请输入短信验证码' }]
+}
+
+function isValidPhone(phone) {
+  return /^1[3-9]\d{9}$/.test(phone)
+}
+
+function startSmsCountdown() {
+  smsCountdown.value = 60
+  if (smsTimer) clearInterval(smsTimer)
+  smsTimer = setInterval(() => {
+    smsCountdown.value -= 1
+    if (smsCountdown.value <= 0) {
+      clearInterval(smsTimer)
+      smsTimer = null
+    }
+  }, 1000)
+}
+
+async function handleSendSms() {
+  if (!isValidPhone(registerForm.value.phonenumber)) {
+    ElMessage.warning('请输入正确的手机号码')
+    return
+  }
+  sendingSms.value = true
+  try {
+    await sendSmsRegisterCode(registerForm.value.phonenumber)
+    ElMessage.success('短信验证码已发送')
+    startSmsCountdown()
+  } catch (e) {
+    ElMessage.error(e?.msg || e?.message || '短信验证码发送失败')
+  } finally {
+    sendingSms.value = false
+  }
+}
+
+function handleIdCardBlur() {
+  const result = validateIdCard(registerForm.value.idCard)
+  idCardInfo.value = result.valid ? parseIdCard(registerForm.value.idCard) : null
+}
+
+function handleRegister() {
+  proxy.$refs.registerRef.validate(valid => {
+    if (!valid) return
+    loading.value = true
+    const { confirmPassword, ...payload } = registerForm.value
+    payload.idCard = (payload.idCard || '').trim().toUpperCase()
+    payload.realName = (payload.realName || '').trim()
+    register(payload).then(() => {
+      loading.value = false
+      const username = registerForm.value.username
+      ElMessageBox.alert("<font color='red'>恭喜您，您的账号 " + username + ' 注册成功！</font>', '系统提示', {
+        dangerouslyUseHTMLString: true,
+        type: 'success'
+      }).then(() => {
+        router.push('/login')
+      }).catch(() => {})
+    }).catch(() => {
+      loading.value = false
+    })
+  })
+}
+
+async function loadRegisterMeta() {
+  try {
+    const [deptRes, roleRes] = await Promise.all([registerDeptTree(), registerRoleList()])
+    deptTreeData.value = deptRes.data || []
+    roleOptions.value = (roleRes.data || []).filter(role => !isEmployeeRole(role))
+    syncRoleForDept()
+  } catch (e) {
+    proxy.$modal.msgError('加载部门或角色失败，请刷新页面重试')
+  }
+}
+
+onMounted(loadRegisterMeta)
+
+watch(() => registerForm.value.deptId, syncRoleForDept)
+
+onBeforeUnmount(() => {
+  if (smsTimer) clearInterval(smsTimer)
+})
+</script>
+
+<style lang="scss" scoped>
+.register {
+  min-height: 100vh;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  position: relative;
+  background: #0f172a;
+  padding: 24px;
+}
+
+.register-card {
+  width: 420px;
+  max-width: 90vw;
+  max-height: 92vh;
+  overflow-y: auto;
+  background: #ffffff;
+  border-radius: 20px;
+  padding: 48px 40px;
+  box-shadow: 0 25px 60px rgba(0, 0, 0, 0.3);
+}
+
+.form-header {
+  margin-bottom: 28px;
+}
+
+.form-title {
+  font-family: 'Poppins', 'PingFang SC', sans-serif;
+  font-size: 24px;
+  font-weight: 700;
+  color: #0f172a;
+  margin: 0 0 6px;
+}
+
+.form-desc {
+  font-size: 14px;
+  color: #64748b;
+  margin: 0;
+}
+
+.register-form {
+  width: 100%;
+
+  .el-input {
+    height: 44px;
+  }
+
+  .input-icon {
+    height: 39px;
+    width: 14px;
+    margin-left: 0;
+  }
+}
+
+.id-card-hint {
+  margin-top: 6px;
+  font-size: 12px;
+  color: #10b981;
+
+  span {
+    margin-right: 8px;
+  }
+}
+
+.register-btn {
+  width: 100%;
+  height: 44px;
+  font-size: 16px;
+  font-weight: 600;
+  border-radius: 10px;
+}
+
+.login-link {
+  width: 100%;
+  margin-top: 12px;
+  text-align: right;
+}
+
+.el-register-footer {
+  position: fixed;
+  bottom: 18px;
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 12px;
+}
+</style>

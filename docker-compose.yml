@@ -1,0 +1,215 @@
+﻿# 涓庣幇鏈夊鍣?鍗峰榻愶細鏄惧紡椤圭洰鍚嶏紙涓?com.docker.compose.project=ruoyi-vue 涓€鑷达級
+name: ruoyi-vue
+
+services:
+  # MySQL 8.0 鏁版嵁搴?  mysql:
+    image: mysql:8.0
+    container_name: qichuyun-mysql
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:-change_me}
+      MYSQL_DATABASE: ry-vue
+      TZ: Asia/Shanghai
+    ports:
+      - "127.0.0.1:3307:3306"
+    deploy:
+      resources:
+        limits:
+          cpus: '2.0'
+          memory: 2G
+        reservations:
+          cpus: '1.0'
+          memory: 1G
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./sql:/docker-entrypoint-initdb.d
+      - ./mysql/my.cnf:/etc/mysql/conf.d/my.cnf:ro
+    command:
+      - --default-authentication-plugin=mysql_native_password
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --init-connect=SET NAMES utf8mb4
+      - --skip-character-set-client-handshake
+      - --max_connections=150
+    networks:
+      - qichuyun-network
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${DB_PASSWORD:-change_me}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Redis 7.0 缂撳瓨
+  redis:
+    image: redis:7.0-alpine
+    container_name: qichuyun-redis
+    restart: always
+    ports:
+      - "127.0.0.1:6379:6379"
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
+        reservations:
+          cpus: '0.25'
+          memory: 256M
+    volumes:
+      - redis-data:/data
+    command: redis-server --requirepass "${REDIS_PASSWORD:-}" --save 900 1 --save 300 10
+    networks:
+      - qichuyun-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # MinIO 瀵硅薄瀛樺偍
+  minio:
+    image: minio/minio:latest
+    container_name: qichuyun-minio
+    restart: always
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:-admin}
+      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:-change_me}
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
+        reservations:
+          cpus: '0.25'
+          memory: 256M
+    volumes:
+      - minio-data:/data
+    command: server /data --console-address ":9001"
+    networks:
+      - qichuyun-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+
+  # 鍚庣搴旂敤
+  ruoyi-admin:
+    build:
+      context: ./ruoyi-admin
+      dockerfile: Dockerfile
+    image: qichuyun-admin:latest
+    container_name: qichuyun-admin
+    restart: always
+    env_file:
+      - ./.env
+    environment:
+      # 瀹瑰櫒鍐呭繀椤讳笌 volume 鎸傝浇涓€鑷达紝鍚﹀垯浼氭部鐢?application.yml 鐨?Windows 璺緞瀵艰嚧涓婁紶/澶村儚寮傚父
+      RUOYI_PROFILE: /app/uploadPath
+      JWT_SECRET: ${JWT_SECRET:-change_me_jwt_secret}
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_NAME: ${DB_NAME:-ry-vue}
+      DB_USER: ${DB_USER:-root}
+      DB_PASSWORD: ${DB_PASSWORD:-change_me}
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/${DB_NAME:-ry-vue}?useUnicode=true&characterEncoding=utf8&zeroDateTimeBehavior=convertToNull&useSSL=true&serverTimezone=GMT%2B8
+      SPRING_DATASOURCE_USERNAME: ${DB_USER:-root}
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:-change_me}
+      AI_DEEPSEEK_API_KEY: ${AI_DEEPSEEK_API_KEY:-}
+      AMAP_KEY: ${AMAP_KEY:-}
+      AMAP_WEB_KEY: ${AMAP_WEB_KEY:-${AMAP_KEY:-}}
+      DOUYIN_REDIRECT_URI: ${DOUYIN_REDIRECT_URI:-}
+      DOUYIN_SCOPE: ${DOUYIN_SCOPE:-user_info,trial.whitelist}
+      DOUYIN_AI_ENABLED: ${DOUYIN_AI_ENABLED:-true}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-admin}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-change_me}
+      REFERER_ALLOWED_DOMAINS: ${REFERER_ALLOWED_DOMAINS:-qichucloud.cn,www.qichucloud.cn,43.137.38.223,localhost,127.0.0.1}
+      PUSH_APP_KEY: ${PUSH_APP_KEY:-}
+      PUSH_MASTER_SECRET: ${PUSH_MASTER_SECRET:-}
+      TZ: Asia/Shanghai
+      JAVA_OPTS: >-
+        -Xms1536m
+        -Xmx1536m
+        -XX:+UseG1GC
+        -XX:MaxGCPauseMillis=200
+        -XX:+HeapDumpOnOutOfMemoryError
+        -XX:HeapDumpPath=/app/logs/
+    ports:
+      - "8080:8080"
+    deploy:
+      resources:
+        limits:
+          cpus: '2.0'
+          memory: 2G
+        reservations:
+          cpus: '1.0'
+          memory: 1536M
+    volumes:
+      - ./logs:/app/logs
+      - ./uploadPath:/app/uploadPath
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_started
+    networks:
+      - qichuyun-network
+    healthcheck:
+      # 鏈紩鍏?spring-boot-actuator 鏃?/actuator/health 涓嶅彲鐢紱涓?SecurityConfig 鍖垮悕鏀捐涓€鑷?      test: ["CMD", "curl", "-f", "-s", "-o", "/dev/null", "http://127.0.0.1:8080/captchaImage"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+
+  # Nginx 鍓嶇鏈嶅姟
+  nginx:
+    image: nginx:alpine
+    container_name: qichuyun-nginx
+    restart: always
+    ports:
+      - "80:80"
+      - "443:443"
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 256M
+        reservations:
+          cpus: '0.25'
+          memory: 128M
+    volumes:
+      - ./ruoyi-ui/dist:/usr/share/nginx/html
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/conf.d:/etc/nginx/conf.d:ro
+      - ./nginx/ssl:/etc/nginx/ssl:ro
+    depends_on:
+      - ruoyi-admin
+    networks:
+      - qichuyun-network
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://127.0.0.1/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+# 鏁版嵁鍗?volumes:
+  mysql-data:
+    driver: local
+  redis-data:
+    driver: local
+  minio-data:
+    driver: local
+
+# 缃戠粶
+networks:
+  qichuyun-network:
+    driver: bridge
+

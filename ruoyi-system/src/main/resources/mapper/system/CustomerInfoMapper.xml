@@ -1,0 +1,1205 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.CustomerInfoMapper">
+
+    <!-- 受限用户：引入人本人 / 负责人 / 招商专员匹配 -->
+    <sql id="scopedCustomerConditionOnCi">
+        (
+            ci.create_by = #{params.scopeUsername}
+            or ci.owner_id = #{params.scopeUserId}
+            or (ci.follower is not null and ci.follower != '' and (ci.follower = #{params.scopeUsername} or ci.follower = #{params.scopeUserIdStr}))
+        )
+    </sql>
+    <sql id="customerDataScopeFilter">
+        <if test="params != null and params.customerScopeRestricted != null and params.customerScopeRestricted == true">
+            and
+            <include refid="scopedCustomerConditionOnCi"/>
+        </if>
+    </sql>
+    <sql id="customerAreaRangeFilter">
+        <if test="areaMin != null">
+            and coalesce(ci.area_max, ci.area) &gt;= #{areaMin}
+        </if>
+        <if test="areaMax != null">
+            and coalesce(ci.area_min, ci.area) &lt;= #{areaMax}
+        </if>
+        <if test="requiredAreaMin != null">
+            and coalesce(ci.required_area_max, ci.required_area) &gt;= #{requiredAreaMin}
+        </if>
+        <if test="requiredAreaMax != null">
+            and coalesce(ci.required_area_min, ci.required_area) &lt;= #{requiredAreaMax}
+        </if>
+    </sql>
+    <sql id="customerPortraitQueryFilter">
+        <if test="searchKeyword != null and searchKeyword != ''">
+            and (ci.customer_name like concat('%', #{searchKeyword}, '%')
+            or ci.contact_person like concat('%', #{searchKeyword}, '%')
+            or ci.contact_phone like concat('%', #{searchKeyword}, '%'))
+        </if>
+        <if test="customerName != null and customerName != ''">and ci.customer_name like concat('%', #{customerName}, '%')</if>
+        <if test="contactPerson != null and contactPerson != ''">and ci.contact_person like concat('%', #{contactPerson}, '%')</if>
+        <if test="contactPhone != null and contactPhone != ''">and ci.contact_phone like concat('%', #{contactPhone}, '%')</if>
+        <if test="region != null and region != ''">and ci.region = #{region}</if>
+        <if test="industryType != null and industryType != ''">and ci.industry_type like concat('%', #{industryType}, '%')</if>
+        <if test="mainProducts != null and mainProducts != ''">and ci.main_products like concat('%', #{mainProducts}, '%')</if>
+        <if test="customerStatus != null">and ci.customer_status = #{customerStatus}</if>
+        <if test="visitStatus != null and visitStatus != ''">and ci.visit_status = #{visitStatus}</if>
+        <if test="intention != null and intention != ''">and ci.intention = #{intention}</if>
+        <if test="customerCategory != null and customerCategory != ''">and ci.customer_category = #{customerCategory}</if>
+        <if test="visitChannel != null and visitChannel != ''">and ci.visit_channel like concat('%', #{visitChannel}, '%')</if>
+        <if test="ownerName != null and ownerName != ''">and ci.owner_name like concat('%', #{ownerName}, '%')</if>
+        <if test="follower != null and follower != ''">and ci.follower like concat('%', #{follower}, '%')</if>
+        <if test="createBy != null and createBy != ''">
+            and (ci.create_by = #{createBy}
+            or u.real_name like concat('%', #{createBy}, '%')
+            or u.nick_name like concat('%', #{createBy}, '%'))
+        </if>
+        <if test="deptName != null and deptName != ''">and d.dept_name like concat('%', #{deptName}, '%')</if>
+        <include refid="customerAreaRangeFilter"/>
+    </sql>
+
+    <resultMap type="CustomerInfo" id="CustomerInfoResult">
+        <result property="id" column="id" />
+        <result property="customerName" column="customer_name" />
+        <result property="contactPerson" column="contact_person" />
+        <result property="contactPhone" column="contact_phone" />
+        <result property="gender" column="gender" />
+        <result property="birthDate" column="birth_date" />
+        <result property="constellation" column="constellation" />
+        <result property="companyAddress" column="company_address" />
+        <result property="factoryImages" column="factory_images" />
+        <result property="region" column="region" />
+        <result property="landCategory" column="land_category" />
+        <result property="landSupplyPark" column="land_supply_park" />
+        <result property="industryType" column="industry_type" />
+        <result property="mainProducts" column="main_products" />
+        <result property="outputValue" column="output_value" />
+        <result property="outputValueRaw" column="output_value_raw" />
+        <result property="outputValueMin" column="output_value_min" />
+        <result property="outputValueMax" column="output_value_max" />
+        <result property="taxRevenue" column="tax_revenue" />
+        <result property="taxRevenueRaw" column="tax_revenue_raw" />
+        <result property="taxRevenueMin" column="tax_revenue_min" />
+        <result property="taxRevenueMax" column="tax_revenue_max" />
+        <result property="registeredCapital" column="registered_capital" />
+        <result property="siteNature" column="site_nature" />
+        <result property="rent" column="rent" />
+        <result property="rentRaw" column="rent_raw" />
+        <result property="rentMin" column="rent_min" />
+        <result property="rentMax" column="rent_max" />
+        <result property="rentUnitType" column="rent_unit_type" />
+        <result property="rentPeriod" column="rent_period" />
+        <result property="rentNote" column="rent_note" />
+        <result property="area" column="area" />
+        <result property="areaRaw" column="area_raw" />
+        <result property="areaMin" column="area_min" />
+        <result property="areaMax" column="area_max" />
+        <result property="painPoints" column="pain_points" />
+        <result property="dealResistance" column="deal_resistance" />
+        <result property="customerSituation" column="customer_situation" />
+        <result property="requiredArea" column="required_area" />
+        <result property="requiredAreaRaw" column="required_area_raw" />
+        <result property="requiredAreaMin" column="required_area_min" />
+        <result property="requiredAreaMax" column="required_area_max" />
+        <result property="requiredFloor" column="required_floor" />
+        <result property="requiredSpaceNote" column="required_space_note" />
+        <result property="requiredLayout" column="required_layout" />
+        <result property="dormitoryCount" column="dormitory_count" />
+        <result property="dormitoryCountRaw" column="dormitory_count_raw" />
+        <result property="parkingSpaces" column="parking_spaces" />
+        <result property="visitDate" column="visit_date" />
+        <result property="visitTimeRaw" column="visit_time_raw" />
+        <result property="visitChannel" column="visit_channel" />
+        <result property="visitCount" column="visit_count" />
+        <result property="intention" column="intention" />
+        <result property="customerCategory" column="customer_category" />
+        <result property="customerStatus" column="customer_status" />
+        <result property="visitStatus" column="visit_status" />
+        <result property="dealDate" column="deal_date" />
+        <result property="ownerId" column="owner_id" />
+        <result property="ownerName" column="owner_name" />
+        <result property="follower" column="follower" />
+        <result property="lastFollowTime" column="last_follow_time" />
+        <result property="nextFollowTime" column="next_follow_time" />
+        <result property="isInPool" column="is_in_pool" />
+        <result property="poolTime" column="pool_time" />
+        <result property="createBy" column="create_by" />
+        <result property="createByRealName" column="create_by_real_name" />
+        <result property="createTime" column="create_time" />
+        <result property="deptName" column="dept_name" />
+        <result property="remark" column="remark" />
+    </resultMap>
+
+    <sql id="selectCustomerInfoVo">
+        select ci.id, ci.customer_name, ci.contact_person, ci.contact_phone, ci.gender, ci.birth_date, ci.constellation,
+        ci.company_address, ci.factory_images, ci.region, ci.land_category, ci.land_supply_park, ci.industry_type, ci.main_products,
+        ci.output_value, ci.output_value_raw, ci.output_value_min, ci.output_value_max,
+        ci.tax_revenue, ci.tax_revenue_raw, ci.tax_revenue_min, ci.tax_revenue_max, ci.registered_capital,
+        ci.site_nature, ci.rent, ci.rent_raw, ci.rent_min, ci.rent_max, ci.rent_unit_type, ci.rent_period, ci.rent_note,
+        ci.area, ci.area_raw, ci.area_min, ci.area_max, ci.pain_points, ci.deal_resistance,
+        ci.customer_situation, ci.required_area, ci.required_area_raw, ci.required_area_min, ci.required_area_max,
+        ci.required_floor, ci.required_space_note, ci.required_layout, ci.dormitory_count, ci.dormitory_count_raw, ci.parking_spaces,
+        ci.visit_date, ci.visit_time_raw, ci.visit_channel, ci.visit_count, ci.intention, ci.customer_category, ci.customer_status, ci.visit_status, ci.deal_date,
+        ci.owner_id, ci.owner_name, ci.follower, ci.last_follow_time, ci.next_follow_time, ci.is_in_pool, ci.pool_time,
+        ci.create_by,
+        coalesce(nullif(trim(u.real_name), ''), nullif(trim(u.nick_name), ''), ci.create_by) as create_by_real_name,
+        ci.create_time, ci.remark, d.dept_name
+        from customer_info ci
+        left join sys_user u on ci.create_by = u.user_name COLLATE utf8mb4_unicode_ci
+        left join sys_dept d on u.dept_id = d.dept_id
+    </sql>
+
+    <select id="selectCustomerInfoList" parameterType="CustomerInfo" resultMap="CustomerInfoResult">
+        <include refid="selectCustomerInfoVo"/>
+        <where>
+            <if test="searchKeyword != null and searchKeyword != ''">
+                and (ci.customer_name like concat('%', #{searchKeyword}, '%')
+                or ci.contact_person like concat('%', #{searchKeyword}, '%')
+                or ci.contact_phone like concat('%', #{searchKeyword}, '%'))
+            </if>
+            <if test="customerName != null and customerName != ''">and ci.customer_name like concat('%', #{customerName}, '%')</if>
+            <if test="contactPerson != null and contactPerson != ''">and ci.contact_person like concat('%', #{contactPerson}, '%')</if>
+            <if test="contactPhone != null and contactPhone != ''">and ci.contact_phone like concat('%', #{contactPhone}, '%')</if>
+            <if test="region != null and region != ''">and ci.region = #{region}</if>
+            <if test="industryType != null and industryType != ''">and ci.industry_type like concat('%', #{industryType}, '%')</if>
+            <if test="mainProducts != null and mainProducts != ''">and ci.main_products like concat('%', #{mainProducts}, '%')</if>
+            <if test="customerStatus != null">and ci.customer_status = #{customerStatus}</if>
+            <if test="visitStatus != null and visitStatus != ''">and ci.visit_status = #{visitStatus}</if>
+            <if test="ownerId != null">and ci.owner_id = #{ownerId}</if>
+            <if test="isInPool != null">and ci.is_in_pool = #{isInPool}</if>
+            <if test="intention != null and intention != ''">and ci.intention = #{intention}</if>
+            <if test="customerCategory != null and customerCategory != ''">and ci.customer_category = #{customerCategory}</if>
+            <if test="visitChannel != null and visitChannel != ''">and ci.visit_channel like concat('%', #{visitChannel}, '%')</if>
+            <if test="createBy != null and createBy != ''">and ci.create_by = #{createBy}</if>
+            <include refid="customerAreaRangeFilter"/>
+            <include refid="customerDataScopeFilter"/>
+        </where>
+        <choose>
+            <when test="followTimeSort == 'asc'">
+                order by ci.last_follow_time is null asc, ci.last_follow_time asc, ci.id desc
+            </when>
+            <when test="followTimeSort == 'desc'">
+                order by ci.last_follow_time is null asc, ci.last_follow_time desc, ci.id desc
+            </when>
+        </choose>
+    </select>
+
+    <select id="selectCustomerInfoById" parameterType="Long" resultMap="CustomerInfoResult">
+        <include refid="selectCustomerInfoVo"/>
+        where ci.id = #{id}
+    </select>
+
+    <select id="selectLedgerImportCandidates" resultMap="CustomerInfoResult">
+        <include refid="selectCustomerInfoVo"/>
+        <where>
+            <trim prefix="(" suffix=")" prefixOverrides="or">
+                <if test="customerNameKey != null and customerNameKey != ''">
+                    or trim(replace(replace(ci.customer_name, ' ', ''), '　', '')) = #{customerNameKey}
+                </if>
+                <if test="phones != null and phones.size > 0">
+                    or
+                    <foreach collection="phones" item="phone" open="(" separator=" or " close=")">
+                        replace(replace(replace(replace(ifnull(ci.contact_phone, ''), '-', ''), ' ', ''), CHAR(10), ''), CHAR(13), '')
+                        like concat('%', #{phone}, '%')
+                    </foreach>
+                </if>
+            </trim>
+        </where>
+        limit 50
+    </select>
+
+    <insert id="insertCustomerInfo" parameterType="CustomerInfo" useGeneratedKeys="true" keyProperty="id">
+        insert into customer_info
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="customerName != null and customerName != ''">customer_name,</if>
+            <if test="contactPerson != null">contact_person,</if>
+            <if test="contactPhone != null">contact_phone,</if>
+            <if test="gender != null">gender,</if>
+            <if test="birthDate != null">birth_date,</if>
+            <if test="constellation != null">constellation,</if>
+            <if test="companyAddress != null">company_address,</if>
+            <if test="factoryImages != null">factory_images,</if>
+            <if test="region != null">region,</if>
+            <if test="landCategory != null">land_category,</if>
+            <if test="landSupplyPark != null">land_supply_park,</if>
+            <if test="industryType != null">industry_type,</if>
+            <if test="mainProducts != null">main_products,</if>
+            <if test="outputValue != null">output_value,</if>
+            <if test="outputValueRaw != null">output_value_raw,</if>
+            <if test="outputValueMin != null">output_value_min,</if>
+            <if test="outputValueMax != null">output_value_max,</if>
+            <if test="taxRevenue != null">tax_revenue,</if>
+            <if test="taxRevenueRaw != null">tax_revenue_raw,</if>
+            <if test="taxRevenueMin != null">tax_revenue_min,</if>
+            <if test="taxRevenueMax != null">tax_revenue_max,</if>
+            <if test="registeredCapital != null">registered_capital,</if>
+            <if test="siteNature != null">site_nature,</if>
+            <if test="rent != null">rent,</if>
+            <if test="rentRaw != null">rent_raw,</if>
+            <if test="rentMin != null">rent_min,</if>
+            <if test="rentMax != null">rent_max,</if>
+            <if test="rentUnitType != null">rent_unit_type,</if>
+            <if test="rentPeriod != null">rent_period,</if>
+            <if test="rentNote != null">rent_note,</if>
+            <if test="area != null">area,</if>
+            <if test="areaRaw != null">area_raw,</if>
+            <if test="areaMin != null">area_min,</if>
+            <if test="areaMax != null">area_max,</if>
+            <if test="painPoints != null">pain_points,</if>
+            <if test="dealResistance != null">deal_resistance,</if>
+            <if test="customerSituation != null">customer_situation,</if>
+            <if test="requiredArea != null">required_area,</if>
+            <if test="requiredAreaRaw != null">required_area_raw,</if>
+            <if test="requiredAreaMin != null">required_area_min,</if>
+            <if test="requiredAreaMax != null">required_area_max,</if>
+            <if test="requiredFloor != null">required_floor,</if>
+            <if test="requiredSpaceNote != null">required_space_note,</if>
+            <if test="requiredLayout != null">required_layout,</if>
+            <if test="dormitoryCount != null">dormitory_count,</if>
+            <if test="dormitoryCountRaw != null">dormitory_count_raw,</if>
+            <if test="parkingSpaces != null">parking_spaces,</if>
+            <if test="visitDate != null">visit_date,</if>
+            <if test="visitTimeRaw != null">visit_time_raw,</if>
+            <if test="visitChannel != null">visit_channel,</if>
+            <if test="visitCount != null">visit_count,</if>
+            <if test="intention != null">intention,</if>
+            <if test="customerCategory != null">customer_category,</if>
+            <if test="customerStatus != null">customer_status,</if>
+            <if test="visitStatus != null">visit_status,</if>
+            <if test="dealDate != null">deal_date,</if>
+            <if test="ownerId != null">owner_id,</if>
+            <if test="ownerName != null">owner_name,</if>
+            <if test="follower != null">follower,</if>
+            <if test="lastFollowTime != null">last_follow_time,</if>
+            <if test="nextFollowTime != null">next_follow_time,</if>
+            <if test="isInPool != null">is_in_pool,</if>
+            <if test="poolTime != null">pool_time,</if>
+            <if test="createBy != null">create_by,</if>
+            <if test="createTime != null">create_time,</if>
+            <if test="remark != null">remark,</if>
+        </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="customerName != null and customerName != ''">#{customerName},</if>
+            <if test="contactPerson != null">#{contactPerson},</if>
+            <if test="contactPhone != null">#{contactPhone},</if>
+            <if test="gender != null">#{gender},</if>
+            <if test="birthDate != null">#{birthDate},</if>
+            <if test="constellation != null">#{constellation},</if>
+            <if test="companyAddress != null">#{companyAddress},</if>
+            <if test="factoryImages != null">#{factoryImages},</if>
+            <if test="region != null">#{region},</if>
+            <if test="landCategory != null">#{landCategory},</if>
+            <if test="landSupplyPark != null">#{landSupplyPark},</if>
+            <if test="industryType != null">#{industryType},</if>
+            <if test="mainProducts != null">#{mainProducts},</if>
+            <if test="outputValue != null">#{outputValue},</if>
+            <if test="outputValueRaw != null">#{outputValueRaw},</if>
+            <if test="outputValueMin != null">#{outputValueMin},</if>
+            <if test="outputValueMax != null">#{outputValueMax},</if>
+            <if test="taxRevenue != null">#{taxRevenue},</if>
+            <if test="taxRevenueRaw != null">#{taxRevenueRaw},</if>
+            <if test="taxRevenueMin != null">#{taxRevenueMin},</if>
+            <if test="taxRevenueMax != null">#{taxRevenueMax},</if>
+            <if test="registeredCapital != null">#{registeredCapital},</if>
+            <if test="siteNature != null">#{siteNature},</if>
+            <if test="rent != null">#{rent},</if>
+            <if test="rentRaw != null">#{rentRaw},</if>
+            <if test="rentMin != null">#{rentMin},</if>
+            <if test="rentMax != null">#{rentMax},</if>
+            <if test="rentUnitType != null">#{rentUnitType},</if>
+            <if test="rentPeriod != null">#{rentPeriod},</if>
+            <if test="rentNote != null">#{rentNote},</if>
+            <if test="area != null">#{area},</if>
+            <if test="areaRaw != null">#{areaRaw},</if>
+            <if test="areaMin != null">#{areaMin},</if>
+            <if test="areaMax != null">#{areaMax},</if>
+            <if test="painPoints != null">#{painPoints},</if>
+            <if test="dealResistance != null">#{dealResistance},</if>
+            <if test="customerSituation != null">#{customerSituation},</if>
+            <if test="requiredArea != null">#{requiredArea},</if>
+            <if test="requiredAreaRaw != null">#{requiredAreaRaw},</if>
+            <if test="requiredAreaMin != null">#{requiredAreaMin},</if>
+            <if test="requiredAreaMax != null">#{requiredAreaMax},</if>
+            <if test="requiredFloor != null">#{requiredFloor},</if>
+            <if test="requiredSpaceNote != null">#{requiredSpaceNote},</if>
+            <if test="requiredLayout != null">#{requiredLayout},</if>
+            <if test="dormitoryCount != null">#{dormitoryCount},</if>
+            <if test="dormitoryCountRaw != null">#{dormitoryCountRaw},</if>
+            <if test="parkingSpaces != null">#{parkingSpaces},</if>
+            <if test="visitDate != null">#{visitDate},</if>
+            <if test="visitTimeRaw != null">#{visitTimeRaw},</if>
+            <if test="visitChannel != null">#{visitChannel},</if>
+            <if test="visitCount != null">#{visitCount},</if>
+            <if test="intention != null">#{intention},</if>
+            <if test="customerCategory != null">#{customerCategory},</if>
+            <if test="customerStatus != null">#{customerStatus},</if>
+            <if test="visitStatus != null">#{visitStatus},</if>
+            <if test="dealDate != null">#{dealDate},</if>
+            <if test="ownerId != null">#{ownerId},</if>
+            <if test="ownerName != null">#{ownerName},</if>
+            <if test="follower != null">#{follower},</if>
+            <if test="lastFollowTime != null">#{lastFollowTime},</if>
+            <if test="nextFollowTime != null">#{nextFollowTime},</if>
+            <if test="isInPool != null">#{isInPool},</if>
+            <if test="poolTime != null">#{poolTime},</if>
+            <if test="createBy != null">#{createBy},</if>
+            <if test="createTime != null">#{createTime},</if>
+            <if test="remark != null">#{remark},</if>
+        </trim>
+    </insert>
+
+    <update id="updateCustomerInfo" parameterType="CustomerInfo">
+        update customer_info
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="customerName != null and customerName != ''">customer_name = #{customerName},</if>
+            <if test="contactPerson != null">contact_person = #{contactPerson},</if>
+            <if test="contactPhone != null">contact_phone = #{contactPhone},</if>
+            <if test="gender != null">gender = #{gender},</if>
+            <if test="birthDate != null">birth_date = #{birthDate},</if>
+            <if test="constellation != null">constellation = #{constellation},</if>
+            <if test="companyAddress != null">company_address = #{companyAddress},</if>
+            <if test="factoryImages != null">factory_images = #{factoryImages},</if>
+            <if test="region != null">region = #{region},</if>
+            <if test="landCategory != null">land_category = #{landCategory},</if>
+            <if test="landSupplyPark != null">land_supply_park = #{landSupplyPark},</if>
+            <if test="industryType != null">industry_type = #{industryType},</if>
+            <if test="mainProducts != null">main_products = #{mainProducts},</if>
+            <if test="outputValue != null">output_value = #{outputValue},</if>
+            output_value_raw = null,
+            output_value_min = null,
+            output_value_max = null,
+            <if test="taxRevenue != null">tax_revenue = #{taxRevenue},</if>
+            tax_revenue_raw = null,
+            tax_revenue_min = null,
+            tax_revenue_max = null,
+            <if test="registeredCapital != null">registered_capital = #{registeredCapital},</if>
+            <if test="siteNature != null">site_nature = #{siteNature},</if>
+            <if test="rent != null">rent = #{rent},</if>
+            rent_raw = null,
+            rent_min = null,
+            rent_max = null,
+            rent_unit_type = null,
+            rent_period = null,
+            rent_note = null,
+            <if test="area != null">area = #{area},</if>
+            area_raw = null,
+            area_min = null,
+            area_max = null,
+            <if test="painPoints != null">pain_points = #{painPoints},</if>
+            <if test="dealResistance != null">deal_resistance = #{dealResistance},</if>
+            <if test="customerSituation != null">customer_situation = #{customerSituation},</if>
+            <if test="requiredArea != null">required_area = #{requiredArea},</if>
+            required_area_raw = null,
+            required_area_min = null,
+            required_area_max = null,
+            <if test="requiredFloor != null">required_floor = #{requiredFloor},</if>
+            <if test="requiredSpaceNote != null">required_space_note = #{requiredSpaceNote},</if>
+            <if test="requiredLayout != null">required_layout = #{requiredLayout},</if>
+            <if test="dormitoryCount != null">dormitory_count = #{dormitoryCount},</if>
+            dormitory_count_raw = null,
+            <if test="parkingSpaces != null">parking_spaces = #{parkingSpaces},</if>
+            <if test="visitDate != null">visit_date = #{visitDate},</if>
+            visit_time_raw = null,
+            <if test="visitChannel != null">visit_channel = #{visitChannel},</if>
+            <if test="visitCount != null">visit_count = #{visitCount},</if>
+            <if test="intention != null">intention = #{intention},</if>
+            <if test="customerCategory != null">customer_category = #{customerCategory},</if>
+            <if test="customerStatus != null">customer_status = #{customerStatus},</if>
+            <if test="visitStatus != null">visit_status = #{visitStatus},</if>
+            <if test="dealDate != null">deal_date = #{dealDate},</if>
+            <if test="ownerId != null">owner_id = #{ownerId},</if>
+            <if test="ownerName != null">owner_name = #{ownerName},</if>
+            <if test="follower != null">follower = #{follower},</if>
+            <if test="lastFollowTime != null">last_follow_time = #{lastFollowTime},</if>
+            <if test="nextFollowTime != null">next_follow_time = #{nextFollowTime},</if>
+            <if test="isInPool != null">is_in_pool = #{isInPool},</if>
+            <if test="poolTime != null">pool_time = #{poolTime},</if>
+            <if test="createBy != null">create_by = #{createBy},</if>
+            <if test="remark != null">remark = #{remark},</if>
+        </trim>
+        where id = #{id}
+    </update>
+
+    <delete id="deleteCustomerInfoById" parameterType="Long">
+        delete from customer_info where id = #{id}
+    </delete>
+
+    <delete id="deleteCustomerInfoByIds" parameterType="String">
+        delete from customer_info where id in
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+
+    <select id="selectAllCustomerIds" resultType="Long">
+        select id
+        from customer_info
+    </select>
+
+    <select id="selectCustomerNamesByIds" parameterType="String" resultType="String">
+        select customer_name
+        from customer_info
+        where id in
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </select>
+
+    <delete id="deleteCustomerFollowAiAnalysisByCustomerIds" parameterType="String">
+        delete from customer_follow_ai_analysis
+        where follow_id in (
+            select id from customer_follow_record
+            where customer_id in
+            <foreach item="id" collection="array" open="(" separator="," close=")">
+                #{id}
+            </foreach>
+        )
+    </delete>
+
+    <delete id="deleteAudioAnalysisByCustomerIds" parameterType="String">
+        delete from audio_analysis_record
+        where customer_id in
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+        or synced_follow_id in (
+            select id from customer_follow_record
+            where customer_id in
+            <foreach item="id" collection="array" open="(" separator="," close=")">
+                #{id}
+            </foreach>
+        )
+    </delete>
+
+    <delete id="deleteCustomerCallRecordsByCustomerIds" parameterType="String">
+        delete from customer_call_record
+        where customer_id in
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+
+    <delete id="deleteCallRecordsByCustomerIds" parameterType="String">
+        delete from call_record
+        where customer_id in
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+
+    <delete id="deleteCustomerFollowRecordsByCustomerIds" parameterType="String">
+        delete from customer_follow_record
+        where customer_id in
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+
+    <delete id="deleteCustomerAiLevelHistoryByCustomerIds" parameterType="String">
+        delete from customer_ai_level_history
+        where customer_id in
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+
+    <delete id="deleteCustomerAiAnalysisByCustomerIds" parameterType="String">
+        delete from customer_ai_analysis
+        where customer_id in
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+
+    <delete id="deleteCustomerArchivesByCustomerIds" parameterType="String">
+        delete from customer_archive
+        where customer_id in
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+
+    <delete id="deleteCustomerIndustryChainsByCustomerIds" parameterType="String">
+        delete from customer_industry_chain
+        where customer_id in
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+
+    <delete id="deleteAgentMessagesByCustomerIds" parameterType="String">
+        delete from agent_message
+        where conversation_id in (
+            select id from agent_conversation
+            where customer_id in
+            <foreach item="id" collection="array" open="(" separator="," close=")">
+                #{id}
+            </foreach>
+        )
+    </delete>
+
+    <delete id="deleteAgentConversationsByCustomerIds" parameterType="String">
+        delete from agent_conversation
+        where customer_id in
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+
+    <delete id="deleteAgentActionLogsByCustomerIds" parameterType="String">
+        delete from agent_action_log
+        where action_target_type = 'customer'
+        and action_target_id in
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+
+    <delete id="deleteAgentApprovalsByCustomerIds" parameterType="String">
+        delete from agent_approval
+        where target_type = 'customer'
+        and target_id in
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+
+    <delete id="deleteTodoTasksByCustomerIds" parameterType="String">
+        delete from todo_task
+        where business_type in (
+            'customer_next_follow',
+            'customer_overdue_follow',
+            'customer_pool_warning',
+            'customer_pool_entered',
+            'customer_assigned',
+            'agent_follow_todo'
+        )
+        and business_id in
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+
+    <delete id="deleteSysNoticesByCustomerIds" parameterType="String">
+        delete from sys_notice
+        where business_type in (
+            'customer_next_follow',
+            'customer_overdue_follow',
+            'customer_pool_warning',
+            'customer_pool_entered',
+            'customer_assigned',
+            'agent_follow_todo'
+        )
+        and business_id in
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+
+    <delete id="deleteParkEntryRemindsByCustomerIds" parameterType="String">
+        delete from park_entry_remind
+        where order_id in (
+            select id from park_entry_order
+            where customer_id in
+            <foreach item="id" collection="array" open="(" separator="," close=")">
+                #{id}
+            </foreach>
+        )
+    </delete>
+
+    <delete id="deleteParkEntryLogsByCustomerIds" parameterType="String">
+        delete from park_entry_log
+        where order_id in (
+            select id from park_entry_order
+            where customer_id in
+            <foreach item="id" collection="array" open="(" separator="," close=")">
+                #{id}
+            </foreach>
+        )
+    </delete>
+
+    <delete id="deleteParkEntryMaterialsByCustomerIds" parameterType="String">
+        delete from park_entry_material
+        where order_id in (
+            select id from park_entry_order
+            where customer_id in
+            <foreach item="id" collection="array" open="(" separator="," close=")">
+                #{id}
+            </foreach>
+        )
+    </delete>
+
+    <delete id="deleteParkEntryStepsByCustomerIds" parameterType="String">
+        delete from park_entry_step
+        where order_id in (
+            select id from park_entry_order
+            where customer_id in
+            <foreach item="id" collection="array" open="(" separator="," close=")">
+                #{id}
+            </foreach>
+        )
+    </delete>
+
+    <delete id="deleteParkEntryOrdersByCustomerIds" parameterType="String">
+        delete from park_entry_order
+        where customer_id in
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+
+    <delete id="deleteCustomerFilesByCustomerNames">
+        delete cf
+        from customer_file cf
+        inner join customer_folder folder on cf.folder_id = folder.id
+        where folder.customer_name in
+        <foreach item="customerName" collection="customerNames" open="(" separator="," close=")">
+            #{customerName}
+        </foreach>
+        and not exists (
+            select 1 from customer_info ci
+            where ci.customer_name = folder.customer_name
+            and ci.id not in
+            <foreach item="id" collection="ids" open="(" separator="," close=")">
+                #{id}
+            </foreach>
+        )
+    </delete>
+
+    <delete id="deleteCustomerFoldersByCustomerNames">
+        delete from customer_folder
+        where customer_name in
+        <foreach item="customerName" collection="customerNames" open="(" separator="," close=")">
+            #{customerName}
+        </foreach>
+        and not exists (
+            select 1 from customer_info ci
+            where ci.customer_name = customer_folder.customer_name
+            and ci.id not in
+            <foreach item="id" collection="ids" open="(" separator="," close=")">
+                #{id}
+            </foreach>
+        )
+    </delete>
+
+    <resultMap type="com.ruoyi.system.domain.dto.CustomerExportDTO" id="CustomerExportDTOResult">
+        <result property="visitStatus" column="visit_status" />
+        <result property="customerStatus" column="customer_status" />
+        <result property="visitCount" column="visit_count" />
+        <result property="customerName" column="customer_name" />
+        <result property="contactPerson" column="contact_person" />
+        <result property="gender" column="gender" />
+        <result property="contactPhone" column="contact_phone" />
+        <result property="intention" column="intention" />
+        <result property="region" column="region" />
+        <result property="companyAddress" column="company_address" />
+        <result property="industryType" column="industry_type" />
+        <result property="mainProducts" column="main_products" />
+        <result property="outputValue" column="output_value" />
+        <result property="taxRevenue" column="tax_revenue" />
+        <result property="siteNature" column="site_nature" />
+        <result property="rent" column="rent" />
+        <result property="area" column="area" />
+        <result property="painPoints" column="pain_points" />
+        <result property="dealResistance" column="deal_resistance" />
+        <result property="requiredArea" column="required_area" />
+        <result property="requiredLayout" column="required_layout" />
+        <result property="dormitoryCount" column="dormitory_count" />
+        <result property="parkingSpaces" column="parking_spaces" />
+        <result property="visitDate" column="visit_date" />
+        <result property="visitChannel" column="visit_channel" />
+        <result property="customerSituation" column="customer_situation" />
+        <result property="customerCategory" column="customer_category" />
+        <result property="ownerName" column="owner_name" />
+        <result property="followTime" column="follow_time" />
+        <result property="birthDate" column="birth_date" />
+        <result property="constellation" column="constellation" />
+        <result property="landCategory" column="land_category" />
+        <result property="landSupplyPark" column="land_supply_park" />
+        <result property="registeredCapital" column="registered_capital" />
+        <result property="requiredFloor" column="required_floor" />
+        <result property="requiredSpaceNote" column="required_space_note" />
+        <result property="follower" column="follower" />
+        <result property="remark" column="remark" />
+        <result property="factoryImages" column="factory_images" />
+    </resultMap>
+
+    <select id="selectCustomerExportList" parameterType="CustomerInfo" resultMap="CustomerExportDTOResult">
+        select ci.visit_status, ci.visit_count, ci.customer_name, ci.contact_person, ci.gender,
+               ci.contact_phone, ci.intention, ci.region, ci.company_address, ci.industry_type,
+               ci.main_products, ci.output_value, ci.tax_revenue, ci.site_nature, ci.rent,
+               ci.area, ci.pain_points, ci.deal_resistance, ci.required_area, ci.required_layout,
+               ci.dormitory_count, ci.parking_spaces, ci.visit_date, ci.visit_channel,
+               ci.customer_situation, ci.customer_category, ci.owner_name, ci.visit_date as follow_time,
+               ci.customer_status, ci.birth_date, ci.constellation, ci.land_category, ci.land_supply_park,
+               ci.registered_capital, ci.required_floor, ci.required_space_note, ci.follower,
+               ci.remark, ci.factory_images
+        from customer_info ci
+        <where>
+            <if test="searchKeyword != null and searchKeyword != ''">
+                and (ci.customer_name like concat('%', #{searchKeyword}, '%')
+                or ci.contact_person like concat('%', #{searchKeyword}, '%')
+                or ci.contact_phone like concat('%', #{searchKeyword}, '%'))
+            </if>
+            <if test="customerName != null and customerName != ''">and ci.customer_name like concat('%', #{customerName}, '%')</if>
+            <if test="contactPerson != null and contactPerson != ''">and ci.contact_person like concat('%', #{contactPerson}, '%')</if>
+            <if test="contactPhone != null and contactPhone != ''">and ci.contact_phone like concat('%', #{contactPhone}, '%')</if>
+            <if test="region != null and region != ''">and ci.region = #{region}</if>
+            <if test="industryType != null and industryType != ''">and ci.industry_type like concat('%', #{industryType}, '%')</if>
+            <if test="customerStatus != null">and ci.customer_status = #{customerStatus}</if>
+            <if test="ownerId != null">and ci.owner_id = #{ownerId}</if>
+            <include refid="customerDataScopeFilter"/>
+        </where>
+    </select>
+
+    <select id="selectCustomerStatistics" parameterType="CustomerInfo" resultType="map">
+        select
+            count(*) as totalCount,
+            sum(case when ci.customer_status = 0 then 1 else 0 end) as potentialCount,
+            sum(case when ci.customer_status = 1 then 1 else 0 end) as intentionCount,
+            sum(case when ci.customer_status = 2 then 1 else 0 end) as dealCount,
+            sum(case when ci.is_in_pool = 1 then 1 else 0 end) as poolCount
+        from customer_info ci
+        left join sys_user u on ci.create_by = u.user_name COLLATE utf8mb4_unicode_ci
+        left join sys_dept d on u.dept_id = d.dept_id
+        <where>
+            <include refid="customerPortraitQueryFilter"/>
+            <include refid="customerDataScopeFilter"/>
+        </where>
+    </select>
+
+    <select id="selectCustomerPortraitSummary" parameterType="CustomerInfo" resultType="map">
+        select
+            count(*) as totalCount,
+            sum(case when ci.customer_status = 0 then 1 else 0 end) as potentialCount,
+            sum(case when ci.customer_status = 1 then 1 else 0 end) as intentionCount,
+            sum(case when ci.customer_status = 2 then 1 else 0 end) as dealCount,
+            sum(case when upper(trim(replace(replace(ifnull(ci.customer_category, ''), '类客户', ''), '类', ''))) in ('A', 'B') then 1 else 0 end) as importantCount,
+            sum(case when ci.intention = '高' then 1 else 0 end) as highIntentionCount,
+            sum(case when ci.visit_status = '到访' then 1 else 0 end) as visitedCount,
+            sum(case when ci.visit_status = '非到访' then 1 else 0 end) as notVisitedCount,
+            sum(case when ci.visit_status = '交付' then 1 else 0 end) as deliveredCount,
+            sum(case when ci.visit_status = '签约' then 1 else 0 end) as signedCount,
+            sum(case when ci.is_in_pool = 1 then 1 else 0 end) as poolCount,
+            IFNULL(sum(ci.required_area), 0) as requiredAreaTotal,
+            IFNULL(avg(ci.required_area), 0) as requiredAreaAvg,
+            IFNULL(sum(ci.output_value), 0) as outputValueTotal,
+            IFNULL(sum(ci.tax_revenue), 0) as taxRevenueTotal,
+            IFNULL(sum(ci.visit_count), 0) as visitCountTotal
+        from customer_info ci
+        left join sys_user u on ci.create_by = u.user_name COLLATE utf8mb4_unicode_ci
+        left join sys_dept d on u.dept_id = d.dept_id
+        <where>
+            <include refid="customerPortraitQueryFilter"/>
+            <include refid="customerDataScopeFilter"/>
+        </where>
+    </select>
+
+    <select id="selectCustomerStatusDistribution" parameterType="CustomerInfo" resultType="map">
+        select
+            case
+                when ci.visit_status in ('到访', '非到访', '交付', '签约') then ci.visit_status
+                else '未设置'
+            end as name,
+            count(*) as value
+        from customer_info ci
+        left join sys_user u on ci.create_by = u.user_name COLLATE utf8mb4_unicode_ci
+        left join sys_dept d on u.dept_id = d.dept_id
+        <where>
+            <include refid="customerPortraitQueryFilter"/>
+            <include refid="customerDataScopeFilter"/>
+        </where>
+        group by name
+        order by case name
+            when '到访' then 1
+            when '非到访' then 2
+            when '交付' then 3
+            when '签约' then 4
+            else 5
+        end
+    </select>
+
+    <select id="selectVisitChannelDistribution" parameterType="CustomerInfo" resultType="map">
+        select IFNULL(NULLIF(ci.visit_channel, ''), '未填写') as name, count(*) as value
+        from customer_info ci
+        left join sys_user u on ci.create_by = u.user_name COLLATE utf8mb4_unicode_ci
+        left join sys_dept d on u.dept_id = d.dept_id
+        <where>
+            <include refid="customerPortraitQueryFilter"/>
+            <include refid="customerDataScopeFilter"/>
+        </where>
+        group by name
+        order by value desc
+    </select>
+
+    <select id="selectIndustryDistribution" parameterType="CustomerInfo" resultType="map">
+        select IFNULL(NULLIF(ci.industry_type, ''), '未填写') as name, count(*) as value
+        from customer_info ci
+        left join sys_user u on ci.create_by = u.user_name COLLATE utf8mb4_unicode_ci
+        left join sys_dept d on u.dept_id = d.dept_id
+        <where>
+            <include refid="customerPortraitQueryFilter"/>
+            <include refid="customerDataScopeFilter"/>
+        </where>
+        group by name
+        order by value desc
+    </select>
+
+    <select id="selectMainProductDistribution" parameterType="CustomerInfo" resultType="map">
+        select IFNULL(NULLIF(ci.main_products, ''), '未填写') as name, count(*) as value
+        from customer_info ci
+        left join sys_user u on ci.create_by = u.user_name COLLATE utf8mb4_unicode_ci
+        left join sys_dept d on u.dept_id = d.dept_id
+        <where>
+            <include refid="customerPortraitQueryFilter"/>
+            <include refid="customerDataScopeFilter"/>
+        </where>
+        group by name
+        order by value desc
+    </select>
+
+    <select id="selectSalesAgentOptions" parameterType="CustomerInfo" resultType="map">
+        select
+            ci.create_by as value,
+            coalesce(nullif(trim(u.real_name), ''), nullif(trim(u.nick_name), ''), nullif(trim(ci.owner_name), ''), ci.create_by) as label,
+            count(*) as count
+        from customer_info ci
+        left join sys_user u on ci.create_by = u.user_name COLLATE utf8mb4_unicode_ci
+        <where>
+            ci.create_by is not null
+            and trim(ci.create_by) != ''
+            <include refid="customerDataScopeFilter"/>
+        </where>
+        group by ci.create_by, label
+        order by count desc, label asc
+    </select>
+
+    <select id="selectCustomerMonthlyTrend" parameterType="CustomerInfo" resultType="map">
+        select d.month,
+               IFNULL(t.total_count, 0) as totalCount,
+               IFNULL(t.deal_count, 0) as dealCount,
+               IFNULL(t.important_count, 0) as importantCount
+        from (
+            SELECT DATE_FORMAT(DATE_SUB(CURDATE(), INTERVAL n MONTH), '%Y-%m') as month
+            FROM (
+                SELECT 0 AS n UNION SELECT 1 UNION SELECT 2 UNION SELECT 3 UNION SELECT 4
+                UNION SELECT 5 UNION SELECT 6 UNION SELECT 7 UNION SELECT 8 UNION SELECT 9
+                UNION SELECT 10 UNION SELECT 11
+            ) nums WHERE n &lt; #{params.months}
+        ) d
+        left join (
+            select DATE_FORMAT(ci.create_time, '%Y-%m') as month,
+                   count(*) as total_count,
+                   sum(case when ci.visit_status = '签约' then 1 else 0 end) as deal_count,
+                   sum(case when upper(trim(replace(replace(ifnull(ci.customer_category, ''), '类客户', ''), '类', ''))) in ('A', 'B') then 1 else 0 end) as important_count
+            from customer_info ci
+            left join sys_user u on ci.create_by = u.user_name COLLATE utf8mb4_unicode_ci
+            left join sys_dept d on u.dept_id = d.dept_id
+            <where>
+                ci.create_time is not null
+                <include refid="customerPortraitQueryFilter"/>
+                <include refid="customerDataScopeFilter"/>
+            </where>
+            group by month
+        ) t on d.month = t.month
+        order by d.month
+    </select>
+
+    <select id="selectVisitChannelMonthlyTrend" parameterType="CustomerInfo" resultType="map">
+        select DATE_FORMAT(ci.create_time, '%Y-%m') as month,
+               IFNULL(NULLIF(ci.visit_channel, ''), '未填写') as channel,
+               count(*) as value
+        from customer_info ci
+        left join sys_user u on ci.create_by = u.user_name COLLATE utf8mb4_unicode_ci
+        left join sys_dept d on u.dept_id = d.dept_id
+        <where>
+            ci.create_time is not null
+            and ci.create_time &gt;= DATE_FORMAT(DATE_SUB(CURDATE(), INTERVAL 11 MONTH), '%Y-%m-01')
+            <include refid="customerPortraitQueryFilter"/>
+            <include refid="customerDataScopeFilter"/>
+        </where>
+        group by month, channel
+        order by month, value desc
+    </select>
+
+    <update id="claimCustomer">
+        update customer_info
+        set owner_id = #{userId},
+            owner_name = #{userName},
+            is_in_pool = 0,
+            pool_time = null,
+            claim_time = now()
+        where id = #{customerId}
+    </update>
+
+    <select id="countMonthlyClaimedCustomers" resultType="int">
+        select count(*)
+        from customer_info
+        where owner_id = #{userId}
+          and claim_time >= DATE_FORMAT(NOW(), '%Y-%m-01 00:00:00')
+          and claim_time &lt; DATE_ADD(DATE_FORMAT(NOW(), '%Y-%m-01 00:00:00'), INTERVAL 1 MONTH)
+    </select>
+
+    <update id="releaseCustomerToPool">
+        update customer_info
+        set is_in_pool = 1,
+            pool_time = now()
+        where id = #{customerId}
+    </update>
+
+    <update id="transferCustomer">
+        update customer_info
+        set owner_id = #{targetUserId},
+            owner_name = #{targetUserName}
+        where id = #{customerId}
+    </update>
+
+    <update id="adminAssignCustomer">
+        update customer_info
+        set owner_id = #{targetUserId},
+            owner_name = #{targetUserName},
+            is_in_pool = 0,
+            pool_time = null
+        where id = #{customerId}
+    </update>
+
+    <select id="selectOverdueCustomers" parameterType="int" resultMap="CustomerInfoResult">
+        <include refid="selectCustomerInfoVo"/>
+        where (is_in_pool = 0 or is_in_pool is null)
+          and owner_id is not null
+          and (last_follow_time is null or last_follow_time &lt; DATE_SUB(NOW(), INTERVAL #{days} DAY))
+    </select>
+
+    <select id="selectDueNextFollowCustomers" resultMap="CustomerInfoResult">
+        <include refid="selectCustomerInfoVo"/>
+        where (is_in_pool = 0 or is_in_pool is null)
+          and owner_id is not null
+          and next_follow_time is not null
+          and next_follow_time &lt;= NOW()
+    </select>
+
+    <select id="selectRegionDistribution" parameterType="CustomerInfo" resultType="map">
+        select
+            IFNULL(NULLIF(ci.region, ''), '未填写') as name,
+            count(*) as value
+        from customer_info ci
+        left join sys_user u on ci.create_by = u.user_name COLLATE utf8mb4_unicode_ci
+        left join sys_dept d on u.dept_id = d.dept_id
+        <where>
+            <include refid="customerPortraitQueryFilter"/>
+            <include refid="customerDataScopeFilter"/>
+        </where>
+        group by name
+        order by value desc
+    </select>
+
+    <select id="selectAreaDistribution" parameterType="CustomerInfo" resultType="map">
+        select
+            CASE
+                WHEN ci.required_area IS NULL
+                    AND (
+                        NULLIF(trim(ifnull(ci.required_area_raw, '')), '') IS NOT NULL
+                        OR NULLIF(trim(ifnull(ci.required_space_note, '')), '') IS NOT NULL
+                    )
+                    THEN '未解析/待确认'
+                WHEN ci.required_area IS NULL THEN '未填写'
+                WHEN ci.required_area &lt; 500 THEN '500㎡以下'
+                WHEN ci.required_area &lt; 1000 THEN '500-1000㎡'
+                WHEN ci.required_area &lt; 2000 THEN '1000-2000㎡'
+                WHEN ci.required_area &lt; 5000 THEN '2000-5000㎡'
+                ELSE '5000㎡以上'
+            END as name,
+            count(*) as value
+        from customer_info ci
+        left join sys_user u on ci.create_by = u.user_name COLLATE utf8mb4_unicode_ci
+        left join sys_dept d on u.dept_id = d.dept_id
+        <where>
+            <include refid="customerPortraitQueryFilter"/>
+            <include refid="customerDataScopeFilter"/>
+        </where>
+        group by name
+        order by case name
+            when '500㎡以下' then 1
+            when '500-1000㎡' then 2
+            when '1000-2000㎡' then 3
+            when '2000-5000㎡' then 4
+            when '5000㎡以上' then 5
+            when '未解析/待确认' then 6
+            else 7
+        end
+    </select>
+    <select id="selectIntentionDistribution" parameterType="CustomerInfo" resultType="map">
+        select IFNULL(NULLIF(ci.intention, ''), '未设置') as name, count(*) as value
+        from customer_info ci
+        left join sys_user u on ci.create_by = u.user_name COLLATE utf8mb4_unicode_ci
+        left join sys_dept d on u.dept_id = d.dept_id
+        <where>
+            <include refid="customerPortraitQueryFilter"/>
+            <include refid="customerDataScopeFilter"/>
+        </where>
+        group by name
+        order by case name
+            when '高' then 1
+            when '一般' then 2
+            when '无' then 3
+            when '非本案客户' then 4
+            when '未设置' then 5
+            else 6
+        end, value desc
+    </select>
+
+    <select id="selectCustomerCategoryDistribution" parameterType="CustomerInfo" resultType="map">
+        select
+            case
+                when upper(trim(replace(replace(ifnull(ci.customer_category, ''), '类客户', ''), '类', ''))) in ('A', 'B', 'C', 'D')
+                    then concat(upper(trim(replace(replace(ifnull(ci.customer_category, ''), '类客户', ''), '类', ''))), '类客户')
+                when ci.customer_category is null or trim(ci.customer_category) = '' then '未设置'
+                else ci.customer_category
+            end as name,
+            count(*) as value
+        from customer_info ci
+        left join sys_user u on ci.create_by = u.user_name COLLATE utf8mb4_unicode_ci
+        left join sys_dept d on u.dept_id = d.dept_id
+        <where>
+            <include refid="customerPortraitQueryFilter"/>
+            <include refid="customerDataScopeFilter"/>
+        </where>
+        group by name
+        order by case name
+            when 'A类客户' then 1
+            when 'B类客户' then 2
+            when 'C类客户' then 3
+            when 'D类客户' then 4
+            when '未设置' then 5
+            else 6
+        end, value desc
+    </select>
+
+    <select id="selectMonthlyConversionRate" parameterType="CustomerInfo" resultType="map">
+        select d.month,
+               IFNULL(ab.ab_count, 0) as abCount,
+               IFNULL(t.total, 0) as totalCount
+        from (
+            SELECT DATE_FORMAT(DATE_SUB(CURDATE(), INTERVAL n MONTH), '%Y-%m') as month
+            FROM (
+                SELECT 0 AS n UNION SELECT 1 UNION SELECT 2 UNION SELECT 3 UNION SELECT 4
+                UNION SELECT 5 UNION SELECT 6 UNION SELECT 7 UNION SELECT 8 UNION SELECT 9
+                UNION SELECT 10 UNION SELECT 11
+            ) nums WHERE n &lt; #{params.months}
+        ) d
+        left join (
+            select DATE_FORMAT(ci.create_time, '%Y-%m') as m, count(*) as total
+            from customer_info ci
+            <where>
+                <include refid="customerDataScopeFilter"/>
+            </where>
+            group by m
+        ) t on d.month = t.m
+        left join (
+            select DATE_FORMAT(ci.create_time, '%Y-%m') as m,
+                   count(*) as ab_count
+            from customer_info ci
+            <where>
+                upper(trim(replace(replace(ifnull(ci.customer_category, ''), '类客户', ''), '类', ''))) in ('A', 'B')
+                <include refid="customerDataScopeFilter"/>
+            </where>
+            group by m
+        ) ab on d.month = ab.m
+        order by d.month
+    </select>
+
+    <select id="selectDailyNewCustomerCount" parameterType="CustomerInfo" resultType="map">
+        select DATE_FORMAT(ci.create_time, '%Y-%m-%d') as date, count(*) as count
+        from customer_info ci
+        <where>
+            ci.create_time &gt;= DATE_SUB(CURDATE(), INTERVAL #{params.days} DAY)
+            <include refid="customerDataScopeFilter"/>
+        </where>
+        group by date
+        order by date
+    </select>
+
+        <select id="selectTopOwnerIdByRegion" resultType="Long">
+                select owner_id
+                from customer_info
+                where owner_id is not null
+                    and region = #{region}
+                group by owner_id
+                order by count(*) desc, owner_id asc
+                limit 1
+        </select>
+
+        <select id="selectTopOwnerIdByIndustry" resultType="Long">
+                select owner_id
+                from customer_info
+                where owner_id is not null
+                    and industry_type = #{industryType}
+                group by owner_id
+                order by count(*) desc, owner_id asc
+                limit 1
+        </select>
+
+        <select id="selectLeastLoadedOwnerId" resultType="Long">
+                select owner_id
+                from customer_info
+                where owner_id is not null
+                group by owner_id
+                order by count(*) asc, owner_id asc
+                limit 1
+        </select>
+
+        <select id="selectOwnerNameByOwnerId" resultType="String">
+                select owner_name
+                from customer_info
+                where owner_id = #{ownerId}
+                    and owner_name is not null
+                    and owner_name != ''
+                order by update_time desc
+                limit 1
+        </select>
+
+        <select id="sumQuarterlyDealArea" resultType="java.math.BigDecimal">
+                select IFNULL(SUM(ci.area), 0)
+                from customer_info ci
+                where ci.owner_id = #{userId}
+                    and (ci.customer_status = 2 or ci.visit_status in ('签约', '交付'))
+                    and YEAR(COALESCE(ci.deal_date, DATE(ci.update_time), DATE(ci.create_time))) = #{year}
+                    and QUARTER(COALESCE(ci.deal_date, DATE(ci.update_time), DATE(ci.create_time))) = #{quarter}
+        </select>
+
+        <select id="sumAnnualDealArea" resultType="java.math.BigDecimal">
+                select IFNULL(SUM(ci.area), 0)
+                from customer_info ci
+                where ci.owner_id = #{userId}
+                    and (ci.customer_status = 2 or ci.visit_status in ('签约', '交付'))
+                    and YEAR(COALESCE(ci.deal_date, DATE(ci.update_time), DATE(ci.create_time))) = #{year}
+        </select>
+
+        <select id="sumClosedCustomerMetricByOwnerYearQuarter" resultType="java.math.BigDecimal">
+                select IFNULL(SUM(
+                    <choose>
+                        <when test="metric == 'area'">IFNULL(ci.area, 0)</when>
+                        <otherwise>IFNULL(ci.output_value, 0)</otherwise>
+                    </choose>
+                ), 0)
+                from customer_info ci
+                inner join customer_follow_record fr on fr.id = (
+                    select fr2.id
+                    from customer_follow_record fr2
+                    where fr2.customer_id = ci.id
+                        and YEAR(fr2.follow_time) = #{year}
+                        and QUARTER(fr2.follow_time) = #{quarter}
+                    order by fr2.follow_time desc, fr2.id desc
+                    limit 1
+                )
+                where ci.owner_id = #{ownerId}
+                    and (ci.customer_status = 2 or ci.visit_status in ('签约', '交付'))
+        </select>
+
+        <select id="countOwnedCustomers" resultType="int">
+                select COUNT(*)
+                from customer_info
+                where owner_id = #{userId}
+        </select>
+
+</mapper>

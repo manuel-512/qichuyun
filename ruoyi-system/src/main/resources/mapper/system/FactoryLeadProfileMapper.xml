@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.FactoryLeadProfileMapper">
+
+    <resultMap type="FactoryLeadProfile" id="FactoryLeadProfileResult">
+        <id property="id" column="id" />
+        <result property="leadId" column="lead_id" />
+        <result property="companyName" column="company_name" />
+        <result property="unifiedCreditCode" column="unified_credit_code" />
+        <result property="legalPerson" column="legal_person" />
+        <result property="registeredCapital" column="registered_capital" />
+        <result property="establishedDate" column="established_date" />
+        <result property="businessStatus" column="business_status" />
+        <result property="registeredAddress" column="registered_address" />
+        <result property="businessScope" column="business_scope" />
+        <result property="confirmedIndustry" column="confirmed_industry" />
+        <result property="companyType" column="company_type" />
+        <result property="contactPerson" column="contact_person" />
+        <result property="contactPhone" column="contact_phone" />
+        <result property="website" column="website" />
+        <result property="email" column="email" />
+        <result property="sourceUrl" column="source_url" />
+        <result property="rawText" column="raw_text" />
+        <result property="aiParseResult" column="ai_parse_result" />
+        <result property="confirmed" column="confirmed" />
+        <result property="createTime" column="create_time" />
+        <result property="updateTime" column="update_time" />
+    </resultMap>
+
+    <select id="selectFactoryLeadProfileByLeadId" parameterType="Long" resultMap="FactoryLeadProfileResult">
+        select id, lead_id, company_name, unified_credit_code, legal_person, registered_capital,
+               established_date, business_status, registered_address, business_scope, confirmed_industry,
+               company_type, contact_person, contact_phone, website, email, source_url, raw_text,
+               ai_parse_result, confirmed, create_time, update_time
+        from factory_lead_profile
+        where lead_id = #{leadId}
+    </select>
+
+    <insert id="upsertFactoryLeadProfile" parameterType="FactoryLeadProfile" useGeneratedKeys="true" keyProperty="id">
+        insert into factory_lead_profile
+            (lead_id, company_name, unified_credit_code, legal_person, registered_capital,
+             established_date, business_status, registered_address, business_scope, confirmed_industry,
+             company_type, contact_person, contact_phone, website, email, source_url, raw_text,
+             ai_parse_result, confirmed, create_time)
+        values
+            (#{leadId}, #{companyName}, #{unifiedCreditCode}, #{legalPerson}, #{registeredCapital},
+             #{establishedDate}, #{businessStatus}, #{registeredAddress}, #{businessScope}, #{confirmedIndustry},
+             #{companyType}, #{contactPerson}, #{contactPhone}, #{website}, #{email}, #{sourceUrl}, #{rawText},
+             #{aiParseResult}, #{confirmed}, now())
+        on duplicate key update
+            company_name = values(company_name),
+            unified_credit_code = values(unified_credit_code),
+            legal_person = values(legal_person),
+            registered_capital = values(registered_capital),
+            established_date = values(established_date),
+            business_status = values(business_status),
+            registered_address = values(registered_address),
+            business_scope = values(business_scope),
+            confirmed_industry = values(confirmed_industry),
+            company_type = values(company_type),
+            contact_person = values(contact_person),
+            contact_phone = values(contact_phone),
+            website = values(website),
+            email = values(email),
+            source_url = values(source_url),
+            raw_text = values(raw_text),
+            ai_parse_result = values(ai_parse_result),
+            confirmed = values(confirmed),
+            update_time = now()
+    </insert>
+</mapper>

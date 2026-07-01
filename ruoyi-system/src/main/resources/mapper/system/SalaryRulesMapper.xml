@@ -1,0 +1,144 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.SalaryRulesMapper">
+
+    <resultMap type="com.ruoyi.system.domain.salary.SalaryRules" id="SalaryRulesResult">
+        <id     property="id"                     column="id"                      />
+        <result property="ruleName"               column="rule_name"               />
+        <result property="baseSalary"             column="base_salary"             />
+        <result property="requiredDays"           column="required_days"           />
+        <result property="hoursPerDay"            column="hours_per_day"           />
+        <result property="lateDeduction"          column="late_deduction"          />
+        <result property="earlyLeaveDeduction"    column="early_leave_deduction"   />
+        <result property="missedPunchDeduction"   column="missed_punch_deduction"  />
+        <result property="workdayOvertimeRate"    column="workday_overtime_rate"   />
+        <result property="weekendOvertimeRate"    column="weekend_overtime_rate"   />
+        <result property="holidayOvertimeRate"    column="holiday_overtime_rate"   />
+        <result property="socialInsurance"        column="social_insurance"        />
+        <result property="housingFund"            column="housing_fund"            />
+        <result property="taxThreshold"           column="tax_threshold"           />
+        <result property="status"                 column="status"                  />
+        <result property="isDefault"              column="is_default"              />
+        <result property="remark"                 column="remark"                  />
+        <result property="createBy"               column="create_by"              />
+        <result property="createTime"             column="create_time"            />
+        <result property="updateBy"               column="update_by"              />
+        <result property="updateTime"             column="update_time"            />
+    </resultMap>
+
+    <sql id="selectSalaryRulesVo">
+        select id, rule_name, base_salary, required_days, hours_per_day,
+               late_deduction, early_leave_deduction, missed_punch_deduction,
+               workday_overtime_rate, weekend_overtime_rate, holiday_overtime_rate,
+               social_insurance, housing_fund, tax_threshold,
+               status, is_default, remark, create_by, create_time, update_by, update_time
+        from salary_rules
+    </sql>
+
+    <select id="selectSalaryRulesById" parameterType="Long" resultMap="SalaryRulesResult">
+        <include refid="selectSalaryRulesVo"/>
+        where id = #{id}
+    </select>
+
+    <select id="selectSalaryRulesList" parameterType="com.ruoyi.system.domain.salary.SalaryRules" resultMap="SalaryRulesResult">
+        <include refid="selectSalaryRulesVo"/>
+        <where>
+            <if test="ruleName != null and ruleName != ''">
+                AND rule_name like concat('%', #{ruleName}, '%')
+            </if>
+            <if test="status != null and status != ''">
+                AND status = #{status}
+            </if>
+        </where>
+        order by is_default desc, create_time desc
+    </select>
+
+    <select id="selectDefaultRules" resultMap="SalaryRulesResult">
+        <include refid="selectSalaryRulesVo"/>
+        where is_default = '1' and status = '0' limit 1
+    </select>
+
+    <insert id="insertSalaryRules" parameterType="com.ruoyi.system.domain.salary.SalaryRules" useGeneratedKeys="true" keyProperty="id">
+        insert into salary_rules
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="ruleName != null and ruleName != ''">rule_name,</if>
+            <if test="baseSalary != null">base_salary,</if>
+            <if test="requiredDays != null">required_days,</if>
+            <if test="hoursPerDay != null">hours_per_day,</if>
+            <if test="lateDeduction != null">late_deduction,</if>
+            <if test="earlyLeaveDeduction != null">early_leave_deduction,</if>
+            <if test="missedPunchDeduction != null">missed_punch_deduction,</if>
+            <if test="workdayOvertimeRate != null">workday_overtime_rate,</if>
+            <if test="weekendOvertimeRate != null">weekend_overtime_rate,</if>
+            <if test="holidayOvertimeRate != null">holiday_overtime_rate,</if>
+            <if test="socialInsurance != null">social_insurance,</if>
+            <if test="housingFund != null">housing_fund,</if>
+            <if test="taxThreshold != null">tax_threshold,</if>
+            <if test="status != null and status != ''">status,</if>
+            <if test="isDefault != null and isDefault != ''">is_default,</if>
+            <if test="remark != null">remark,</if>
+            <if test="createBy != null">create_by,</if>
+            create_time
+        </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="ruleName != null and ruleName != ''">#{ruleName},</if>
+            <if test="baseSalary != null">#{baseSalary},</if>
+            <if test="requiredDays != null">#{requiredDays},</if>
+            <if test="hoursPerDay != null">#{hoursPerDay},</if>
+            <if test="lateDeduction != null">#{lateDeduction},</if>
+            <if test="earlyLeaveDeduction != null">#{earlyLeaveDeduction},</if>
+            <if test="missedPunchDeduction != null">#{missedPunchDeduction},</if>
+            <if test="workdayOvertimeRate != null">#{workdayOvertimeRate},</if>
+            <if test="weekendOvertimeRate != null">#{weekendOvertimeRate},</if>
+            <if test="holidayOvertimeRate != null">#{holidayOvertimeRate},</if>
+            <if test="socialInsurance != null">#{socialInsurance},</if>
+            <if test="housingFund != null">#{housingFund},</if>
+            <if test="taxThreshold != null">#{taxThreshold},</if>
+            <if test="status != null and status != ''">#{status},</if>
+            <if test="isDefault != null and isDefault != ''">#{isDefault},</if>
+            <if test="remark != null">#{remark},</if>
+            <if test="createBy != null">#{createBy},</if>
+            sysdate()
+        </trim>
+    </insert>
+
+    <update id="updateSalaryRules" parameterType="com.ruoyi.system.domain.salary.SalaryRules">
+        update salary_rules
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="ruleName != null and ruleName != ''">rule_name = #{ruleName},</if>
+            <if test="baseSalary != null">base_salary = #{baseSalary},</if>
+            <if test="requiredDays != null">required_days = #{requiredDays},</if>
+            <if test="hoursPerDay != null">hours_per_day = #{hoursPerDay},</if>
+            <if test="lateDeduction != null">late_deduction = #{lateDeduction},</if>
+            <if test="earlyLeaveDeduction != null">early_leave_deduction = #{earlyLeaveDeduction},</if>
+            <if test="missedPunchDeduction != null">missed_punch_deduction = #{missedPunchDeduction},</if>
+            <if test="workdayOvertimeRate != null">workday_overtime_rate = #{workdayOvertimeRate},</if>
+            <if test="weekendOvertimeRate != null">weekend_overtime_rate = #{weekendOvertimeRate},</if>
+            <if test="holidayOvertimeRate != null">holiday_overtime_rate = #{holidayOvertimeRate},</if>
+            <if test="socialInsurance != null">social_insurance = #{socialInsurance},</if>
+            <if test="housingFund != null">housing_fund = #{housingFund},</if>
+            <if test="taxThreshold != null">tax_threshold = #{taxThreshold},</if>
+            <if test="status != null and status != ''">status = #{status},</if>
+            <if test="isDefault != null and isDefault != ''">is_default = #{isDefault},</if>
+            <if test="remark != null">remark = #{remark},</if>
+            <if test="updateBy != null">update_by = #{updateBy},</if>
+            update_time = sysdate()
+        </trim>
+        where id = #{id}
+    </update>
+
+    <delete id="deleteSalaryRulesById" parameterType="Long">
+        delete from salary_rules where id = #{id}
+    </delete>
+
+    <delete id="deleteSalaryRulesByIds" parameterType="String">
+        delete from salary_rules where id in
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+
+    <update id="resetDefault">
+        update salary_rules set is_default = '0' where is_default = '1'
+    </update>
+</mapper>

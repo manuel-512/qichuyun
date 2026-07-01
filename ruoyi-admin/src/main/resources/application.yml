@@ -1,0 +1,308 @@
+# 项目相关配置
+ruoyi:
+  # 名称
+  name: RuoYi
+  # 版本
+  version: 3.9.1
+  # 版权年份
+  copyrightYear: 2026
+  # 文件路径 示例（ Windows配置D:/ruoyi/uploadPath，Linux配置 /home/ruoyi/uploadPath）
+  profile: app/uploadPath
+  # 获取ip地址开关
+  addressEnabled: false
+  # 验证码类型 math 数字计算 char 字符验证
+  captchaType: math
+
+# MinIO配置
+minio:
+  enabled: true
+  endpoint: ${MINIO_ENDPOINT:http://localhost:9000}
+  accessKey: ${MINIO_ACCESS_KEY:admin}
+  secretKey: ${MINIO_SECRET_KEY:}
+  bucketName: ruoyi
+
+# 推送配置（个推/unipush）
+push:
+  appKey: ${PUSH_APP_KEY:}
+  masterSecret: ${PUSH_MASTER_SECRET:}
+  enabled: ${PUSH_ENABLED:true}
+
+# AI厂房获客配置
+factory-leads:
+  # 后端调用高德Web服务的Key，建议使用Web服务类型Key，不要使用前端JS Key。
+  amap-key: ${AMAP_WEB_KEY:${AMAP_KEY:}}
+
+# 开发环境配置
+server:
+  # 服务器的HTTP端口，默认为8080
+  port: 8080
+  # 公网访问地址（用于内网穿透）
+  public-url: http://5966a97a.r28.cpolar.top
+  servlet:
+    # 应用的访问路径
+    context-path: /
+  tomcat:
+    # tomcat的URI编码
+    uri-encoding: UTF-8
+    # 连接数满后的排队数，默认为100
+    accept-count: 200
+    threads:
+      # tomcat最大线程数，默认为200（中小企业20-50人，100线程足够）
+      max: 100
+      # Tomcat启动初始化的线程数，默认值10
+      min-spare: 10
+
+# 日志配置
+logging:
+  level:
+    com.ruoyi: info
+    org.springframework: warn
+    com.alibaba.druid: error
+
+# 用户配置
+user:
+  password:
+    # 密码最大错误次数
+    maxRetryCount: 5
+    # 密码锁定时间（默认10分钟）
+    lockTime: 30
+
+# Spring配置
+spring:
+  config:
+    import:
+      - optional:file:.env[.properties]
+      - optional:file:../.env[.properties]
+  output:
+    ansi:
+      enabled: always
+  # 资源信息
+  messages:
+    # 国际化资源文件路径
+    basename: i18n/messages
+  profiles:
+    active: druid
+    include: wechat
+  # 文件上传
+  servlet:
+    multipart:
+      # 单个文件大小
+      max-file-size: 10MB
+      # 设置总上传的文件大小
+      max-request-size: 20MB
+  # 服务模块
+  devtools:
+    restart:
+      # 热部署开关
+      enabled: false
+  data:
+    # redis 配置
+    redis:
+      # 地址
+      host: ${REDIS_HOST:localhost}
+      # 端口，默认为6379
+      port: ${REDIS_PORT:6379}
+      # 数据库索引
+      database: 0
+      # 密码
+      password: ${REDIS_PASSWORD:}
+      # 连接超时时间
+      timeout: 10s
+      lettuce:
+        pool:
+          # 连接池中的最小空闲连接
+          min-idle: 0
+          # 连接池中的最大空闲连接
+          max-idle: 8
+          # 连接池的最大数据库连接数
+          max-active: 8
+          # #连接池最大阻塞等待时间（使用负值表示没有限制）
+          max-wait: -1ms
+
+# token配置
+token:
+  # 令牌自定义标识
+  header: Authorization
+  # 令牌密钥
+  secret: ${JWT_SECRET:}
+  # 访问令牌有效期（7天）
+  expireTime: 10080
+  # 普通刷新令牌有效期（7天）
+  refreshExpireTime: 10080
+  # 记住我刷新令牌有效期（30天）
+  rememberMeRefreshExpireTime: 43200
+
+# MyBatis配置
+mybatis:
+  # 搜索指定包别名
+  typeAliasesPackage: com.ruoyi.**.domain
+  # 配置mapper的扫描，找到所有的mapper.xml映射文件
+  mapperLocations: classpath*:mapper/**/*Mapper.xml
+  # 加载全局的配置文件
+  configLocation: classpath:mybatis/mybatis-config.xml
+
+# PageHelper分页插件
+pagehelper:
+  helperDialect: mysql
+  supportMethodsArguments: true
+  params: count=countSql
+
+# Springdoc配置
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    enabled: true
+    path: /swagger-ui.html
+    tags-sorter: alpha
+  group-configs:
+    - group: 'default'
+      display-name: '测试模块'
+      paths-to-match: '/**'
+      packages-to-scan: com.ruoyi.web.controller.tool
+
+# 防盗链配置
+referer:
+  # 防盗链开关（公网部署可在运行环境设为 false 或收紧 allowed-domains）
+  enabled: ${REFERER_ENABLED:true}
+  # 允许的域名列表（逗号分隔，匹配 Referer 子串）。默认可覆盖局域网与 Docker 宿主机常见形态，与本地开发一致。
+  # 注意：RefererFilter 作用在 /profile/*（头像/上传文件）。APP 无 Referer 时直接放行。
+  allowed-domains: ${REFERER_ALLOWED_DOMAINS:localhost,127.0.0.1,qichucloud.cn,www.qichucloud.cn,43.137.38.223,ruoyi.vip,www.ruoyi.vip,192.168.,10.,vicp.fun}
+
+# 防止XSS攻击
+xss:
+  # 过滤开关
+  enabled: true
+  # 排除链接（多个用逗号分隔）
+  excludes: /system/notice
+  # 匹配链接
+  urlPatterns: /system/*,/monitor/*,/tool/*
+
+# ==================== 客户AI大模型配置 ====================
+
+# AI 大模型配置（支持通义千问/DeepSeek/OpenAI等兼容接口）
+ai:
+  llm:
+    # 是否启用大模型分析（false时回退到关键词规则引擎）
+    enabled: true
+    # 模型提供商: tongyi / deepseek / openai
+    provider: deepseek
+    # API地址（OpenAI兼容格式）
+    api-url: https://api.deepseek.com/v1/chat/completions
+    # API密钥（请替换为真实密钥）
+    api-key: ${AI_DEEPSEEK_API_KEY:}
+    # 模型名称
+    model: deepseek-v4-flash
+    # 请求超时（秒）
+    timeout: 30
+    # 最大重试次数
+    max-retries: 2
+    # 最大token数
+    max-tokens: 1024
+    # 温度参数（0-1，越低越确定性）
+    temperature: 0.2
+    # DeepSeek V4 Thinking 策略：disabled / enabled / auto / low / medium / high / max
+    thinking:
+      enabled: true
+      default-mode: auto
+      default-effort: medium
+      level-analysis: auto
+      follow-analysis: auto
+      call-summary: disabled
+      call-analysis: auto
+      sales-agent: auto
+      follow-draft: auto
+
+# 腾讯云呼叫中心配置
+tencent:
+  ccc:
+    # SDK AppID
+    sdk-app-id: ${TENCENT_SDK_APP_ID:1600129383}
+    # SecretId
+    secret-id: ${TENCENT_SECRET_ID:}
+    # SecretKey
+    secret-key: ${TENCENT_SECRET_KEY:}
+    # 回调地址（后续部署到服务器后在腾讯云控制台配置）
+    callback-url: /api/tencent/ccc/callback
+    # 音频文件存储路径
+    audio-path: D:/ruoyi/audio
+    # 外呼号码（购买后填写）
+    caller-number:
+  # COS对象存储配置
+  cos:
+    secretId: ${TENCENT_COS_SECRET_ID:}
+    secretKey: ${TENCENT_COS_SECRET_KEY:}
+    region: ap-guangzhou
+    bucketName: qichuyun-audio1-1325642252
+  # ASR语音识别配置
+  asr:
+    secret-id: ${TENCENT_COS_SECRET_ID:}
+    secret-key: ${TENCENT_COS_SECRET_KEY:}
+    region: ap-guangzhou
+    endpoint: asr.tencentcloudapi.com
+    # 默认沿用原普通话中文通用模型，保证历史上传逻辑不变
+    engine-model-type: 16k_zh
+    # 上传时可通过 asrLanguage 选择：mandarin/dialect/cantonese/english，或直接传腾讯云 EngineModelType
+    models:
+      mandarin: 16k_zh
+      dialect: 16k_zh_dialect
+      cantonese: 16k_ca
+      english: 16k_en
+    channel-num: 1
+    res-text-format: 0
+    source-type: 0
+    speaker-diarization: true
+    speaker-number: 2
+    polling-interval-ms: 2000
+    max-polling-count: 60
+
+# 阿里云智能语音配置
+aliyun:
+  # OSS配置
+  oss:
+    endpoint: oss-cn-hangzhou.aliyuncs.com
+    accessKeyId: ${ALIYUN_ACCESS_KEY_ID:}
+    accessKeySecret: ${ALIYUN_ACCESS_KEY_SECRET:}
+    bucketName: qichuyun-audio-new
+  # 语音识别配置
+  asr:
+    # AccessKey ID
+    access-key-id: ${ALIYUN_ACCESS_KEY_ID:}
+    # AccessKey Secret
+    access-key-secret: ${ALIYUN_ACCESS_KEY_SECRET:}
+    # AppKey
+    app-key: ${ALIYUN_ASR_APP_KEY:}
+    # 是否启用双通道识别（代码中配置）
+    enable-dual-channel: true
+    # 采样率
+    sample-rate: 16000
+    # 音频格式
+    format: wav
+  # 通义千问AI配置
+  ai:
+    apiKey: ${AI_TONGYI_API_KEY:}
+    model: qwen-turbo
+  # 短信服务配置
+  sms:
+    enabled: ${ALIYUN_SMS_ENABLED:true}
+    access-key-id: ${ALIYUN_SMS_ACCESS_KEY_ID:}
+    access-key-secret: ${ALIYUN_SMS_ACCESS_KEY_SECRET:}
+    sign-name: ${ALIYUN_SMS_SIGN_NAME:}
+    templates:
+      login: ${ALIYUN_SMS_TEMPLATE_LOGIN:}
+      register: ${ALIYUN_SMS_TEMPLATE_REGISTER:}
+
+# 企业信息查询配置（天眼查/爱企查）
+enterprise:
+  # 提供商: tianyancha / aiqicha
+  provider: tianyancha
+  # 演示模式（true=使用Mock数据，false=调用真实API）
+  demo-mode: true
+  tianyancha:
+    enabled: false
+    api-url: https://open.api.tianyancha.com
+    api-key: ${TIANYANCHA_API_KEY:your-tianyancha-api-key}
+  aiqicha:
+    enabled: false
+    api-url: https://openapi.baidu.com/rest/2.0/aiqicha
+    api-key: ${AIQICHA_API_KEY:your-aiqicha-api-key}

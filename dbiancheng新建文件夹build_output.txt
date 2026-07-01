@@ -1,0 +1,98 @@
+[INFO] Scanning for projects...
+[INFO] 
+[INFO] -----------------------< com.ruoyi:ruoyi-admin >------------------------
+[INFO] Building ruoyi-admin 3.9.1
+[INFO]   from pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] 
+[INFO] --- resources:3.3.1:resources (default-resources) @ ruoyi-admin ---
+[INFO] Copying 7 resources from src\main\resources to target\classes
+[INFO] 
+[INFO] --- compiler:3.13.0:compile (default-compile) @ ruoyi-admin ---
+[INFO] Recompiling the module because of changed source code.
+[INFO] Compiling 41 source files with javac [debug parameters target 17] to target\classes
+[INFO] -------------------------------------------------------------
+[WARNING] COMPILATION WARNING : 
+[INFO] -------------------------------------------------------------
+[WARNING] 未与 -source 17 一起设置系统模块路径
+[INFO] 1 warning
+[INFO] -------------------------------------------------------------
+[INFO] -------------------------------------------------------------
+[ERROR] COMPILATION ERROR : 
+[INFO] -------------------------------------------------------------
+[ERROR] /D:/biancheng/新建文件夹/RuoYi-Vue/ruoyi-admin/src/main/java/com/ruoyi/web/controller/system/CustomerArchiveController.java:[21,35] 找不到符号
+  符号:   类 CustomerArchiveTreeDTO
+  位置: 程序包 com.ruoyi.system.domain.dto
+[ERROR] /D:/biancheng/新建文件夹/RuoYi-Vue/ruoyi-admin/src/main/java/com/ruoyi/web/controller/system/CustomerFollowRecordController.java:[20,35] 找不到符号
+  符号:   类 FollowRecordListDTO
+  位置: 程序包 com.ruoyi.system.domain.dto
+[ERROR] /D:/biancheng/新建文件夹/RuoYi-Vue/ruoyi-admin/src/main/java/com/ruoyi/web/controller/system/CustomerArchiveController.java:[103,14] 找不到符号
+  符号:   类 CustomerArchiveTreeDTO
+  位置: 类 com.ruoyi.web.controller.system.CustomerArchiveController
+[ERROR] /D:/biancheng/新建文件夹/RuoYi-Vue/ruoyi-admin/src/main/java/com/ruoyi/web/controller/system/CustomerArchiveController.java:[103,67] 找不到符号
+  符号:   方法 selectCustomerArchiveTree()
+  位置: 类型为com.ruoyi.system.service.ICustomerArchiveService的变量 customerArchiveService
+[ERROR] /D:/biancheng/新建文件夹/RuoYi-Vue/ruoyi-admin/src/main/java/com/ruoyi/web/controller/system/CustomerFollowRecordController.java:[132,14] 找不到符号
+  符号:   类 FollowRecordListDTO
+  位置: 类 com.ruoyi.web.controller.system.CustomerFollowRecordController
+[ERROR] /D:/biancheng/新建文件夹/RuoYi-Vue/ruoyi-admin/src/main/java/com/ruoyi/web/controller/system/CustomerFollowRecordController.java:[132,69] 找不到符号
+  符号:   方法 selectLatestFollowRecordList(com.ruoyi.system.domain.CustomerFollowRecord)
+  位置: 类型为com.ruoyi.system.service.ICustomerFollowRecordService的变量 customerFollowRecordService
+[ERROR] /D:/biancheng/新建文件夹/RuoYi-Vue/ruoyi-admin/src/main/java/com/ruoyi/web/controller/system/CustomerFollowRecordController.java:[144,14] 找不到符号
+  符号:   类 FollowRecordListDTO
+  位置: 类 com.ruoyi.web.controller.system.CustomerFollowRecordController
+[ERROR] /D:/biancheng/新建文件夹/RuoYi-Vue/ruoyi-admin/src/main/java/com/ruoyi/web/controller/system/CustomerFollowRecordController.java:[144,69] 找不到符号
+  符号:   方法 selectFollowRecordListByCustomerId(java.lang.Long)
+  位置: 类型为com.ruoyi.system.service.ICustomerFollowRecordService的变量 customerFollowRecordService
+[ERROR] /D:/biancheng/新建文件夹/RuoYi-Vue/ruoyi-admin/src/main/java/com/ruoyi/web/controller/system/CustomerInfoController.java:[63,42] 找不到符号
+  符号:   方法 transferCustomer(java.lang.Long,java.lang.Long,java.lang.String)
+  位置: 类型为com.ruoyi.system.service.ICustomerInfoService的变量 customerInfoService
+[ERROR] /D:/biancheng/新建文件夹/RuoYi-Vue/ruoyi-admin/src/main/java/com/ruoyi/web/controller/system/CustomerInfoController.java:[70,42] 找不到符号
+  符号:   方法 adminAssignCustomer(java.lang.Long,java.lang.Long,java.lang.String)
+  位置: 类型为com.ruoyi.system.service.ICustomerInfoService的变量 customerInfoService
+[INFO] 10 errors 
+[INFO] -------------------------------------------------------------
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD FAILURE
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  3.567 s
+[INFO] Finished at: 2026-02-25T11:31:37+08:00
+[INFO] ------------------------------------------------------------------------
+[ERROR] Failed to execute goal org.apache.maven.plugins:maven-compiler-plugin:3.13.0:compile (default-compile) on project ruoyi-admin: Compilation failure: Compilation failure: 
+[ERROR] /D:/biancheng/新建文件夹/RuoYi-Vue/ruoyi-admin/src/main/java/com/ruoyi/web/controller/system/CustomerArchiveController.java:[21,35] 找不到符号
+[ERROR]   符号:   类 CustomerArchiveTreeDTO
+[ERROR]   位置: 程序包 com.ruoyi.system.domain.dto
+[ERROR] /D:/biancheng/新建文件夹/RuoYi-Vue/ruoyi-admin/src/main/java/com/ruoyi/web/controller/system/CustomerFollowRecordController.java:[20,35] 找不到符号
+[ERROR]   符号:   类 FollowRecordListDTO
+[ERROR]   位置: 程序包 com.ruoyi.system.domain.dto
+[ERROR] /D:/biancheng/新建文件夹/RuoYi-Vue/ruoyi-admin/src/main/java/com/ruoyi/web/controller/system/CustomerArchiveController.java:[103,14] 找不到符号
+[ERROR]   符号:   类 CustomerArchiveTreeDTO
+[ERROR]   位置: 类 com.ruoyi.web.controller.system.CustomerArchiveController
+[ERROR] /D:/biancheng/新建文件夹/RuoYi-Vue/ruoyi-admin/src/main/java/com/ruoyi/web/controller/system/CustomerArchiveController.java:[103,67] 找不到符号
+[ERROR]   符号:   方法 selectCustomerArchiveTree()
+[ERROR]   位置: 类型为com.ruoyi.system.service.ICustomerArchiveService的变量 customerArchiveService
+[ERROR] /D:/biancheng/新建文件夹/RuoYi-Vue/ruoyi-admin/src/main/java/com/ruoyi/web/controller/system/CustomerFollowRecordController.java:[132,14] 找不到符号
+[ERROR]   符号:   类 FollowRecordListDTO
+[ERROR]   位置: 类 com.ruoyi.web.controller.system.CustomerFollowRecordController
+[ERROR] /D:/biancheng/新建文件夹/RuoYi-Vue/ruoyi-admin/src/main/java/com/ruoyi/web/controller/system/CustomerFollowRecordController.java:[132,69] 找不到符号
+[ERROR]   符号:   方法 selectLatestFollowRecordList(com.ruoyi.system.domain.CustomerFollowRecord)
+[ERROR]   位置: 类型为com.ruoyi.system.service.ICustomerFollowRecordService的变量 customerFollowRecordService
+[ERROR] /D:/biancheng/新建文件夹/RuoYi-Vue/ruoyi-admin/src/main/java/com/ruoyi/web/controller/system/CustomerFollowRecordController.java:[144,14] 找不到符号
+[ERROR]   符号:   类 FollowRecordListDTO
+[ERROR]   位置: 类 com.ruoyi.web.controller.system.CustomerFollowRecordController
+[ERROR] /D:/biancheng/新建文件夹/RuoYi-Vue/ruoyi-admin/src/main/java/com/ruoyi/web/controller/system/CustomerFollowRecordController.java:[144,69] 找不到符号
+[ERROR]   符号:   方法 selectFollowRecordListByCustomerId(java.lang.Long)
+[ERROR]   位置: 类型为com.ruoyi.system.service.ICustomerFollowRecordService的变量 customerFollowRecordService
+[ERROR] /D:/biancheng/新建文件夹/RuoYi-Vue/ruoyi-admin/src/main/java/com/ruoyi/web/controller/system/CustomerInfoController.java:[63,42] 找不到符号
+[ERROR]   符号:   方法 transferCustomer(java.lang.Long,java.lang.Long,java.lang.String)
+[ERROR]   位置: 类型为com.ruoyi.system.service.ICustomerInfoService的变量 customerInfoService
+[ERROR] /D:/biancheng/新建文件夹/RuoYi-Vue/ruoyi-admin/src/main/java/com/ruoyi/web/controller/system/CustomerInfoController.java:[70,42] 找不到符号
+[ERROR]   符号:   方法 adminAssignCustomer(java.lang.Long,java.lang.Long,java.lang.String)
+[ERROR]   位置: 类型为com.ruoyi.system.service.ICustomerInfoService的变量 customerInfoService
+[ERROR] -> [Help 1]
+[ERROR] 
+[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
+[ERROR] Re-run Maven using the -X switch to enable full debug logging.
+[ERROR] 
+[ERROR] For more information about the errors and possible solutions, please read the following articles:
+[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoFailureException

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.TrustedDeviceEventLogMapper">
+
+    <insert id="insertTrustedDeviceEventLog" parameterType="TrustedDeviceEventLog" useGeneratedKeys="true" keyProperty="id">
+        insert into user_device_event_log
+        (user_id, device_id, event_type, result, ip, user_agent, risk_score, remark, create_time)
+        values
+        (#{userId}, #{deviceId}, #{eventType}, #{result}, #{ip}, #{userAgent}, #{riskScore}, #{remark}, sysdate())
+    </insert>
+</mapper>

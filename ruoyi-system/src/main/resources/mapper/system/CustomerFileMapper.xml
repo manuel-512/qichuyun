@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.CustomerFileMapper">
+
+    <resultMap type="CustomerFile" id="CustomerFileResult">
+        <result property="id"    column="id"    />
+        <result property="folderId"    column="folder_id"    />
+        <result property="fileName"    column="file_name"    />
+        <result property="fileType"    column="file_type"    />
+        <result property="fileSize"    column="file_size"    />
+        <result property="fileUrl"    column="file_url"    />
+        <result property="version"    column="version"    />
+        <result property="uploadBy"    column="upload_by"    />
+        <result property="uploadTime"    column="upload_time"    />
+    </resultMap>
+
+    <sql id="selectCustomerFileVo">
+        select id, folder_id, file_name, file_type, file_size, file_url, version, upload_by, upload_time from customer_file
+    </sql>
+
+    <select id="selectCustomerFileList" parameterType="CustomerFile" resultMap="CustomerFileResult">
+        <include refid="selectCustomerFileVo"/>
+        <where>
+            <if test="folderId != null "> and folder_id = #{folderId}</if>
+            <if test="fileName != null  and fileName != ''"> and file_name like concat('%', #{fileName}, '%')</if>
+            <if test="fileType != null  and fileType != ''"> and file_type = #{fileType}</if>
+            <if test="uploadTime != null "> and upload_time = #{uploadTime}</if>
+        </where>
+    </select>
+
+    <select id="selectCustomerFileById" parameterType="Long" resultMap="CustomerFileResult">
+        <include refid="selectCustomerFileVo"/>
+        where id = #{id}
+    </select>
+
+    <insert id="insertCustomerFile" parameterType="CustomerFile" useGeneratedKeys="true" keyProperty="id">
+        insert into customer_file
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="folderId != null">folder_id,</if>
+            <if test="fileName != null and fileName != ''">file_name,</if>
+            <if test="fileType != null and fileType != ''">file_type,</if>
+            <if test="fileSize != null">file_size,</if>
+            <if test="fileUrl != null and fileUrl != ''">file_url,</if>
+            <if test="version != null">version,</if>
+            <if test="uploadBy != null">upload_by,</if>
+            <if test="uploadTime != null">upload_time,</if>
+         </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="folderId != null">#{folderId},</if>
+            <if test="fileName != null and fileName != ''">#{fileName},</if>
+            <if test="fileType != null and fileType != ''">#{fileType},</if>
+            <if test="fileSize != null">#{fileSize},</if>
+            <if test="fileUrl != null and fileUrl != ''">#{fileUrl},</if>
+            <if test="version != null">#{version},</if>
+            <if test="uploadBy != null">#{uploadBy},</if>
+            <if test="uploadTime != null">#{uploadTime},</if>
+         </trim>
+    </insert>
+
+    <update id="updateCustomerFile" parameterType="CustomerFile">
+        update customer_file
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="folderId != null">folder_id = #{folderId},</if>
+            <if test="fileName != null and fileName != ''">file_name = #{fileName},</if>
+            <if test="fileType != null and fileType != ''">file_type = #{fileType},</if>
+            <if test="fileSize != null">file_size = #{fileSize},</if>
+            <if test="fileUrl != null and fileUrl != ''">file_url = #{fileUrl},</if>
+            <if test="version != null">version = #{version},</if>
+            <if test="uploadBy != null">upload_by = #{uploadBy},</if>
+            <if test="uploadTime != null">upload_time = #{uploadTime},</if>
+        </trim>
+        where id = #{id}
+    </update>
+
+    <delete id="deleteCustomerFileById" parameterType="Long">
+        delete from customer_file where id = #{id}
+    </delete>
+
+    <delete id="deleteCustomerFileByIds" parameterType="String">
+        delete from customer_file where id in
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+</mapper>

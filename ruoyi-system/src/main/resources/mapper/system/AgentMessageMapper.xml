@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.AgentMessageMapper">
+
+    <resultMap id="AgentMessageResult" type="com.ruoyi.system.domain.agent.AgentMessage">
+        <id property="id" column="id" />
+        <result property="conversationId" column="conversation_id" />
+        <result property="role" column="role" />
+        <result property="content" column="content" />
+        <result property="contentJson" column="content_json" />
+        <result property="modelName" column="model_name" />
+        <result property="latencyMs" column="latency_ms" />
+        <result property="success" column="success" />
+        <result property="errorCode" column="error_code" />
+        <result property="errorMessage" column="error_message" />
+        <result property="createBy" column="create_by" />
+        <result property="createTime" column="create_time" />
+        <result property="updateBy" column="update_by" />
+        <result property="updateTime" column="update_time" />
+        <result property="remark" column="remark" />
+    </resultMap>
+
+    <select id="selectByConversationId" resultMap="AgentMessageResult">
+        select id, conversation_id, role, content, content_json, model_name, latency_ms, success, error_code, error_message,
+               create_by, create_time, update_by, update_time, remark
+        from agent_message
+        where conversation_id = #{conversationId}
+        order by create_time desc, id desc
+        limit #{limit}
+    </select>
+
+    <insert id="insertAgentMessage" parameterType="com.ruoyi.system.domain.agent.AgentMessage" useGeneratedKeys="true" keyProperty="id">
+        insert into agent_message
+        (conversation_id, role, content, content_json, model_name, latency_ms, success, error_code, error_message, create_by, remark)
+        values
+        (#{conversationId}, #{role}, #{content}, #{contentJson}, #{modelName}, #{latencyMs}, #{success}, #{errorCode}, #{errorMessage}, #{createBy}, #{remark})
+    </insert>
+</mapper>

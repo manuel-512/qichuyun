@@ -1,0 +1,48 @@
+name: 自动化测试
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  test-frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./ruoyi-ui
+
+    steps:
+    - uses: actions/checkout@v3
+
+    - name: 设置 Node.js
+      uses: actions/setup-node@v3
+      with:
+        node-version: '18'
+        cache: 'npm'
+        cache-dependency-path: ruoyi-ui/package-lock.json
+
+    - name: 安装依赖
+      run: npm ci
+
+    - name: 运行单元测试
+      run: npm run test
+
+    - name: 运行测试覆盖率
+      run: npm run test:coverage
+
+    - name: 安装 Playwright 浏览器
+      run: npx playwright install --with-deps chromium
+
+    - name: 运行 E2E 测试
+      run: npm run test:e2e
+
+    - name: 上传测试报告
+      if: always()
+      uses: actions/upload-artifact@v3
+      with:
+        name: test-results
+        path: |
+          ruoyi-ui/coverage/
+          ruoyi-ui/playwright-report/

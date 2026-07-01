@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.SalesTargetMapper">
+
+    <resultMap type="com.ruoyi.system.domain.SalesTarget" id="SalesTargetResult">
+        <id property="targetId" column="target_id"/>
+        <result property="userId" column="user_id"/>
+        <result property="userName" column="user_name"/>
+        <result property="year" column="year"/>
+        <result property="q1AreaTarget" column="q1_area_target"/>
+        <result property="q2AreaTarget" column="q2_area_target"/>
+        <result property="q3AreaTarget" column="q3_area_target"/>
+        <result property="q4AreaTarget" column="q4_area_target"/>
+        <result property="annualAreaTarget" column="annual_area_target"/>
+        <result property="q1AmountTarget" column="q1_amount_target"/>
+        <result property="q2AmountTarget" column="q2_amount_target"/>
+        <result property="q3AmountTarget" column="q3_amount_target"/>
+        <result property="q4AmountTarget" column="q4_amount_target"/>
+        <result property="annualAmountTarget" column="annual_amount_target"/>
+    </resultMap>
+
+    <select id="selectSalesTargetList" parameterType="com.ruoyi.system.domain.SalesTarget" resultMap="SalesTargetResult">
+        SELECT * FROM sales_target
+        <where>
+            <if test="userId != null">AND user_id = #{userId}</if>
+            <if test="year != null">AND year = #{year}</if>
+        </where>
+    </select>
+
+    <select id="selectSalesTargetById" parameterType="Long" resultMap="SalesTargetResult">
+        SELECT * FROM sales_target WHERE target_id = #{targetId}
+    </select>
+
+    <insert id="insertSalesTarget" parameterType="com.ruoyi.system.domain.SalesTarget">
+        INSERT INTO sales_target (user_id, user_name, year,
+            q1_area_target, q2_area_target, q3_area_target, q4_area_target, annual_area_target,
+            q1_amount_target, q2_amount_target, q3_amount_target, q4_amount_target, annual_amount_target)
+        VALUES (#{userId}, #{userName}, #{year},
+            #{q1AreaTarget}, #{q2AreaTarget}, #{q3AreaTarget}, #{q4AreaTarget}, #{annualAreaTarget},
+            #{q1AmountTarget}, #{q2AmountTarget}, #{q3AmountTarget}, #{q4AmountTarget}, #{annualAmountTarget})
+    </insert>
+
+    <update id="updateSalesTarget" parameterType="com.ruoyi.system.domain.SalesTarget">
+        UPDATE sales_target
+        <set>
+            <if test="userName != null">user_name = #{userName},</if>
+            <if test="q1AreaTarget != null">q1_area_target = #{q1AreaTarget},</if>
+            <if test="q2AreaTarget != null">q2_area_target = #{q2AreaTarget},</if>
+            <if test="q3AreaTarget != null">q3_area_target = #{q3AreaTarget},</if>
+            <if test="q4AreaTarget != null">q4_area_target = #{q4AreaTarget},</if>
+            <if test="annualAreaTarget != null">annual_area_target = #{annualAreaTarget},</if>
+            <if test="q1AmountTarget != null">q1_amount_target = #{q1AmountTarget},</if>
+            <if test="q2AmountTarget != null">q2_amount_target = #{q2AmountTarget},</if>
+            <if test="q3AmountTarget != null">q3_amount_target = #{q3AmountTarget},</if>
+            <if test="q4AmountTarget != null">q4_amount_target = #{q4AmountTarget},</if>
+            <if test="annualAmountTarget != null">annual_amount_target = #{annualAmountTarget},</if>
+        </set>
+        WHERE target_id = #{targetId}
+    </update>
+
+    <delete id="deleteSalesTargetById" parameterType="Long">
+        DELETE FROM sales_target WHERE target_id = #{targetId}
+    </delete>
+
+</mapper>

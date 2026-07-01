@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.UserLocationMapper">
+
+    <resultMap type="UserLocation" id="UserLocationResult">
+        <result property="id"    column="id"    />
+        <result property="userId"    column="user_id"    />
+        <result property="latitude"    column="latitude"    />
+        <result property="longitude"    column="longitude"    />
+        <result property="accuracy"    column="accuracy"    />
+        <result property="uploadTime"    column="upload_time"    />
+        <result property="createTime"    column="create_time"    />
+        <result property="updateTime"    column="update_time"    />
+    </resultMap>
+
+    <sql id="selectUserLocationVo">
+        select id, user_id, latitude, longitude, accuracy, upload_time, create_time, update_time from user_location
+    </sql>
+
+    <select id="selectUserLocationByUserId" parameterType="Long" resultMap="UserLocationResult">
+        <include refid="selectUserLocationVo"/>
+        where user_id = #{userId}
+    </select>
+
+    <insert id="insertUserLocation" parameterType="UserLocation" useGeneratedKeys="true" keyProperty="id">
+        insert into user_location
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="userId != null">user_id,</if>
+            <if test="latitude != null">latitude,</if>
+            <if test="longitude != null">longitude,</if>
+            <if test="accuracy != null">accuracy,</if>
+            <if test="uploadTime != null">upload_time,</if>
+            <if test="createTime != null">create_time,</if>
+        </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="userId != null">#{userId},</if>
+            <if test="latitude != null">#{latitude},</if>
+            <if test="longitude != null">#{longitude},</if>
+            <if test="accuracy != null">#{accuracy},</if>
+            <if test="uploadTime != null">#{uploadTime},</if>
+            <if test="createTime != null">#{createTime},</if>
+        </trim>
+    </insert>
+
+    <update id="updateUserLocation" parameterType="UserLocation">
+        update user_location
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="latitude != null">latitude = #{latitude},</if>
+            <if test="longitude != null">longitude = #{longitude},</if>
+            <if test="accuracy != null">accuracy = #{accuracy},</if>
+            <if test="uploadTime != null">upload_time = #{uploadTime},</if>
+            <if test="updateTime != null">update_time = #{updateTime},</if>
+        </trim>
+        where user_id = #{userId}
+    </update>
+
+</mapper>

@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.web.mapper.CallRecordMapper">
+
+    <resultMap type="com.ruoyi.web.domain.CallRecord" id="CallRecordResult">
+        <id property="id" column="id"/>
+        <result property="customerId" column="customer_id"/>
+        <result property="callType" column="call_type"/>
+        <result property="callTime" column="call_time"/>
+        <result property="callDuration" column="call_duration"/>
+        <result property="callContent" column="call_content"/>
+        <result property="audioUrl" column="audio_url"/>
+        <result property="dialogueJson" column="dialogue_json"/>
+        <result property="asrStatus" column="asr_status"/>
+        <result property="aiAnalysis" column="ai_analysis"/>
+        <result property="createTime" column="create_time"/>
+        <result property="remark" column="remark"/>
+    </resultMap>
+
+    <select id="selectCallRecordList" parameterType="com.ruoyi.web.domain.CallRecord" resultMap="CallRecordResult">
+        SELECT * FROM call_record
+        <where>
+            <if test="customerId != null">AND customer_id = #{customerId}</if>
+        </where>
+        ORDER BY call_time DESC
+    </select>
+
+    <select id="selectCallRecordById" parameterType="Long" resultMap="CallRecordResult">
+        SELECT * FROM call_record WHERE id = #{id}
+    </select>
+
+    <insert id="insertCallRecord" parameterType="com.ruoyi.web.domain.CallRecord" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO call_record (customer_id, call_type, call_time, call_duration, call_content, audio_url, dialogue_json, asr_status, ai_analysis, remark)
+        VALUES (#{customerId}, #{callType}, #{callTime}, #{callDuration}, #{callContent}, #{audioUrl}, #{dialogueJson}, #{asrStatus}, #{aiAnalysis}, #{remark})
+    </insert>
+
+    <update id="updateCallRecord" parameterType="com.ruoyi.web.domain.CallRecord">
+        UPDATE call_record
+        <set>
+            <if test="callContent != null">call_content = #{callContent},</if>
+            <if test="audioUrl != null">audio_url = #{audioUrl},</if>
+            <if test="dialogueJson != null">dialogue_json = #{dialogueJson},</if>
+            <if test="asrStatus != null">asr_status = #{asrStatus},</if>
+            <if test="aiAnalysis != null">ai_analysis = #{aiAnalysis},</if>
+        </set>
+        WHERE id = #{id}
+    </update>
+
+    <delete id="deleteCallRecordById" parameterType="Long">
+        DELETE FROM call_record WHERE id = #{id}
+    </delete>
+
+</mapper>

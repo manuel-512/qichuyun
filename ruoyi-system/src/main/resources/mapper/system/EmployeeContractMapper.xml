@@ -1,0 +1,229 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.EmployeeContractMapper">
+
+    <resultMap type="EmployeeContract" id="EmployeeContractResult">
+        <result property="id" column="id" />
+        <result property="employeeId" column="employee_id" />
+        <result property="employeeName" column="employee_name" />
+        <result property="employeeNo" column="employee_no" />
+        <result property="contractNo" column="contract_no" />
+        <result property="contractType" column="contract_type" />
+        <result property="partyA" column="party_a" />
+        <result property="partyB" column="party_b" />
+        <result property="signDate" column="sign_date" />
+        <result property="startDate" column="start_date" />
+        <result property="endDate" column="end_date" />
+        <result property="termText" column="term_text" />
+        <result property="jobPosition" column="job_position" />
+        <result property="workLocation" column="work_location" />
+        <result property="salaryText" column="salary_text" />
+        <result property="probationText" column="probation_text" />
+        <result property="fileName" column="file_name" />
+        <result property="fileType" column="file_type" />
+        <result property="fileSize" column="file_size" />
+        <result property="fileUrl" column="file_url" />
+        <result property="currentFlag" column="current_flag" />
+        <result property="contractStatus" column="contract_status" />
+        <result property="extractStatus" column="extract_status" />
+        <result property="extractJson" column="extract_json" />
+        <result property="extractText" column="extract_text" />
+        <result property="extractError" column="extract_error" />
+        <result property="extractConfidence" column="extract_confidence" />
+        <result property="confirmedFlag" column="confirmed_flag" />
+        <result property="reminderUserId" column="reminder_user_id" />
+        <result property="reminderUserName" column="reminder_user_name" />
+        <result property="reminderDays" column="reminder_days" />
+        <result property="lastReminderTime" column="last_reminder_time" />
+        <result property="remark" column="remark" />
+        <result property="createBy" column="create_by" />
+        <result property="createTime" column="create_time" />
+        <result property="updateBy" column="update_by" />
+        <result property="updateTime" column="update_time" />
+        <result property="daysLeft" column="days_left" />
+    </resultMap>
+
+    <sql id="selectEmployeeContractVo">
+        select ec.id, ec.employee_id, ep.employee_name, ep.employee_no, ec.contract_no, ec.contract_type,
+               ec.party_a, ec.party_b, ec.sign_date, ec.start_date, ec.end_date, ec.term_text,
+               ec.job_position, ec.work_location, ec.salary_text, ec.probation_text,
+               ec.file_name, ec.file_type, ec.file_size, ec.file_url, ec.current_flag,
+               ec.contract_status, ec.extract_status, ec.extract_json, ec.extract_text,
+               ec.extract_error, ec.extract_confidence, ec.confirmed_flag, ec.reminder_user_id,
+               ec.reminder_user_name, ec.reminder_days, ec.last_reminder_time,
+               ec.remark, ec.create_by, ec.create_time, ec.update_by, ec.update_time,
+               case when ec.end_date is null then null else datediff(ec.end_date, curdate()) end as days_left
+        from employee_contract ec
+        left join employee_profile ep on ec.employee_id = ep.id
+    </sql>
+
+    <select id="selectEmployeeContractList" parameterType="EmployeeContract" resultMap="EmployeeContractResult">
+        <include refid="selectEmployeeContractVo"/>
+        <where>
+            <if test="employeeId != null">and ec.employee_id = #{employeeId}</if>
+            <if test="employeeName != null and employeeName != ''">and ep.employee_name like concat('%', #{employeeName}, '%')</if>
+            <if test="contractNo != null and contractNo != ''">and ec.contract_no like concat('%', #{contractNo}, '%')</if>
+            <if test="currentFlag != null">and ec.current_flag = #{currentFlag}</if>
+            <if test="contractStatus != null">and ec.contract_status = #{contractStatus}</if>
+            <if test="extractStatus != null">and ec.extract_status = #{extractStatus}</if>
+            <if test="params != null and params.beginEndDate != null and params.beginEndDate != '' and params.endEndDate != null and params.endEndDate != ''">and ec.end_date between #{params.beginEndDate} and #{params.endEndDate}</if>
+        </where>
+        order by ec.current_flag desc, ec.end_date desc, ec.create_time desc
+    </select>
+
+    <select id="selectEmployeeContractListByEmployeeId" parameterType="Long" resultMap="EmployeeContractResult">
+        <include refid="selectEmployeeContractVo"/>
+        where ec.employee_id = #{employeeId}
+        order by ec.current_flag desc, ec.end_date desc, ec.create_time desc
+    </select>
+
+    <select id="selectEmployeeContractById" parameterType="Long" resultMap="EmployeeContractResult">
+        <include refid="selectEmployeeContractVo"/>
+        where ec.id = #{id}
+    </select>
+
+    <select id="selectExpiringContracts" parameterType="int" resultMap="EmployeeContractResult">
+        <include refid="selectEmployeeContractVo"/>
+        where ec.current_flag = 1
+          and ec.contract_status = 0
+          and ep.employment_status != 2
+          and ec.end_date is not null
+          and ec.end_date &gt;= curdate()
+          and ec.end_date &lt;= date_add(curdate(), interval #{days} day)
+          and ec.reminder_user_id is not null
+          and (ec.last_reminder_time is null or date(ec.last_reminder_time) &lt; curdate())
+        order by ec.end_date asc
+    </select>
+
+    <insert id="insertEmployeeContract" parameterType="EmployeeContract" useGeneratedKeys="true" keyProperty="id">
+        insert into employee_contract
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="employeeId != null">employee_id,</if>
+            <if test="contractNo != null">contract_no,</if>
+            <if test="contractType != null">contract_type,</if>
+            <if test="partyA != null">party_a,</if>
+            <if test="partyB != null">party_b,</if>
+            <if test="signDate != null">sign_date,</if>
+            <if test="startDate != null">start_date,</if>
+            <if test="endDate != null">end_date,</if>
+            <if test="termText != null">term_text,</if>
+            <if test="jobPosition != null">job_position,</if>
+            <if test="workLocation != null">work_location,</if>
+            <if test="salaryText != null">salary_text,</if>
+            <if test="probationText != null">probation_text,</if>
+            <if test="fileName != null">file_name,</if>
+            <if test="fileType != null">file_type,</if>
+            <if test="fileSize != null">file_size,</if>
+            <if test="fileUrl != null">file_url,</if>
+            <if test="currentFlag != null">current_flag,</if>
+            <if test="contractStatus != null">contract_status,</if>
+            <if test="extractStatus != null">extract_status,</if>
+            <if test="extractJson != null">extract_json,</if>
+            <if test="extractText != null">extract_text,</if>
+            <if test="extractError != null">extract_error,</if>
+            <if test="extractConfidence != null">extract_confidence,</if>
+            <if test="confirmedFlag != null">confirmed_flag,</if>
+            <if test="reminderUserId != null">reminder_user_id,</if>
+            <if test="reminderUserName != null">reminder_user_name,</if>
+            <if test="reminderDays != null">reminder_days,</if>
+            <if test="lastReminderTime != null">last_reminder_time,</if>
+            <if test="remark != null">remark,</if>
+            <if test="createBy != null">create_by,</if>
+            create_time,
+        </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="employeeId != null">#{employeeId},</if>
+            <if test="contractNo != null">#{contractNo},</if>
+            <if test="contractType != null">#{contractType},</if>
+            <if test="partyA != null">#{partyA},</if>
+            <if test="partyB != null">#{partyB},</if>
+            <if test="signDate != null">#{signDate},</if>
+            <if test="startDate != null">#{startDate},</if>
+            <if test="endDate != null">#{endDate},</if>
+            <if test="termText != null">#{termText},</if>
+            <if test="jobPosition != null">#{jobPosition},</if>
+            <if test="workLocation != null">#{workLocation},</if>
+            <if test="salaryText != null">#{salaryText},</if>
+            <if test="probationText != null">#{probationText},</if>
+            <if test="fileName != null">#{fileName},</if>
+            <if test="fileType != null">#{fileType},</if>
+            <if test="fileSize != null">#{fileSize},</if>
+            <if test="fileUrl != null">#{fileUrl},</if>
+            <if test="currentFlag != null">#{currentFlag},</if>
+            <if test="contractStatus != null">#{contractStatus},</if>
+            <if test="extractStatus != null">#{extractStatus},</if>
+            <if test="extractJson != null">#{extractJson},</if>
+            <if test="extractText != null">#{extractText},</if>
+            <if test="extractError != null">#{extractError},</if>
+            <if test="extractConfidence != null">#{extractConfidence},</if>
+            <if test="confirmedFlag != null">#{confirmedFlag},</if>
+            <if test="reminderUserId != null">#{reminderUserId},</if>
+            <if test="reminderUserName != null">#{reminderUserName},</if>
+            <if test="reminderDays != null">#{reminderDays},</if>
+            <if test="lastReminderTime != null">#{lastReminderTime},</if>
+            <if test="remark != null">#{remark},</if>
+            <if test="createBy != null">#{createBy},</if>
+            sysdate(),
+        </trim>
+    </insert>
+
+    <update id="updateEmployeeContract" parameterType="EmployeeContract">
+        update employee_contract
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="employeeId != null">employee_id = #{employeeId},</if>
+            <if test="contractNo != null">contract_no = #{contractNo},</if>
+            <if test="contractType != null">contract_type = #{contractType},</if>
+            <if test="partyA != null">party_a = #{partyA},</if>
+            <if test="partyB != null">party_b = #{partyB},</if>
+            <if test="signDate != null">sign_date = #{signDate},</if>
+            <if test="startDate != null">start_date = #{startDate},</if>
+            <if test="endDate != null">end_date = #{endDate},</if>
+            <if test="termText != null">term_text = #{termText},</if>
+            <if test="jobPosition != null">job_position = #{jobPosition},</if>
+            <if test="workLocation != null">work_location = #{workLocation},</if>
+            <if test="salaryText != null">salary_text = #{salaryText},</if>
+            <if test="probationText != null">probation_text = #{probationText},</if>
+            <if test="fileName != null">file_name = #{fileName},</if>
+            <if test="fileType != null">file_type = #{fileType},</if>
+            <if test="fileSize != null">file_size = #{fileSize},</if>
+            <if test="fileUrl != null">file_url = #{fileUrl},</if>
+            <if test="currentFlag != null">current_flag = #{currentFlag},</if>
+            <if test="contractStatus != null">contract_status = #{contractStatus},</if>
+            <if test="extractStatus != null">extract_status = #{extractStatus},</if>
+            <if test="extractJson != null">extract_json = #{extractJson},</if>
+            <if test="extractText != null">extract_text = #{extractText},</if>
+            <if test="extractError != null">extract_error = #{extractError},</if>
+            <if test="extractConfidence != null">extract_confidence = #{extractConfidence},</if>
+            <if test="confirmedFlag != null">confirmed_flag = #{confirmedFlag},</if>
+            <if test="reminderUserId != null">reminder_user_id = #{reminderUserId},</if>
+            <if test="reminderUserName != null">reminder_user_name = #{reminderUserName},</if>
+            <if test="reminderDays != null">reminder_days = #{reminderDays},</if>
+            <if test="lastReminderTime != null">last_reminder_time = #{lastReminderTime},</if>
+            <if test="remark != null">remark = #{remark},</if>
+            <if test="updateBy != null">update_by = #{updateBy},</if>
+            update_time = sysdate(),
+        </trim>
+        where id = #{id}
+    </update>
+
+    <update id="clearCurrentFlagByEmployeeId" parameterType="Long">
+        update employee_contract set current_flag = 0 where employee_id = #{employeeId}
+    </update>
+
+    <update id="updateLastReminderTime" parameterType="EmployeeContract">
+        update employee_contract set last_reminder_time = #{lastReminderTime}, update_time = sysdate() where id = #{id}
+    </update>
+
+    <delete id="deleteEmployeeContractById" parameterType="Long">
+        delete from employee_contract where id = #{id}
+    </delete>
+
+    <delete id="deleteEmployeeContractByIds" parameterType="String">
+        delete from employee_contract where id in
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+</mapper>

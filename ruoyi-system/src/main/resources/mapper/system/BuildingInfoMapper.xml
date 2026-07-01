@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.BuildingInfoMapper">
+
+    <resultMap type="BuildingInfo" id="BuildingInfoResult">
+        <result property="buildingId"    column="building_id"    />
+        <result property="buildingName"  column="building_name"  />
+        <result property="buildingType"  column="building_type"  />
+        <result property="totalArea"     column="total_area"     />
+        <result property="floors"        column="floors"         />
+        <result property="hasBasement"   column="has_basement"   />
+        <result property="hasPowerRoom"  column="has_power_room" />
+        <result property="splittable"    column="splittable"     />
+        <result property="remark"        column="remark"         />
+        <result property="createTime"    column="create_time"    />
+        <result property="updateTime"    column="update_time"    />
+    </resultMap>
+
+    <resultMap type="BuildingUnit" id="BuildingUnitResult">
+        <result property="unitId"        column="unit_id"        />
+        <result property="buildingId"    column="building_id"    />
+        <result property="floor"         column="floor"          />
+        <result property="unitName"      column="unit_name"      />
+        <result property="area"          column="area"           />
+        <result property="status"        column="status"         />
+        <result property="statusDetail"  column="status_detail"  />
+        <result property="buyerName"     column="buyer_name"     />
+        <result property="createTime"    column="create_time"    />
+        <result property="updateTime"    column="update_time"    />
+    </resultMap>
+
+    <select id="selectBuildingInfoList" parameterType="BuildingInfo" resultMap="BuildingInfoResult">
+        select building_id, building_name, building_type, total_area, floors,
+               has_basement, has_power_room, splittable, remark, create_time, update_time
+        from building_info
+        <where>
+            <if test="buildingName != null and buildingName != ''"> and building_name like concat('%', #{buildingName}, '%')</if>
+            <if test="buildingType != null"> and building_type = #{buildingType}</if>
+        </where>
+        order by building_id
+    </select>
+
+    <select id="selectBuildingInfoById" parameterType="Long" resultMap="BuildingInfoResult">
+        select building_id, building_name, building_type, total_area, floors,
+               has_basement, has_power_room, splittable, remark, create_time, update_time
+        from building_info
+        where building_id = #{buildingId}
+    </select>
+
+    <select id="selectUnitsByBuildingId" parameterType="Long" resultMap="BuildingUnitResult">
+        select unit_id, building_id, floor, unit_name, area, status, status_detail, buyer_name, create_time, update_time
+        from building_unit
+        where building_id = #{buildingId}
+        order by floor, unit_name
+    </select>
+
+    <update id="updateBuildingUnit" parameterType="BuildingUnit">
+        update building_unit
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="status != null">status = #{status},</if>
+            <if test="statusDetail != null">status_detail = #{statusDetail},</if>
+            <if test="buyerName != null">buyer_name = #{buyerName},</if>
+            <if test="area != null">area = #{area},</if>
+            update_time = NOW(),
+        </trim>
+        where unit_id = #{unitId}
+    </update>
+
+    <update id="updateBuildingInfo" parameterType="BuildingInfo">
+        update building_info
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="hasBasement != null">has_basement = #{hasBasement},</if>
+            <if test="hasPowerRoom != null">has_power_room = #{hasPowerRoom},</if>
+            <if test="splittable != null">splittable = #{splittable},</if>
+            update_time = NOW(),
+        </trim>
+        where building_id = #{buildingId}
+    </update>
+
+</mapper>

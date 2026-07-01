@@ -1,0 +1,38 @@
+# 微信开放平台登录配置
+# Secret 必须通过服务器环境变量注入，不能写入代码仓库。
+
+wechat:
+  login:
+    enabled: ${WECHAT_LOGIN_ENABLED:true}
+  qrcode:
+    expire: ${WECHAT_QRCODE_EXPIRE:300}
+  open:
+    web:
+      # 微信开放平台 - 网站应用
+      app-id: ${WECHAT_WEB_APPID:}
+      app-secret: ${WECHAT_WEB_APPSECRET:}
+      # 必须与微信开放平台「授权回调域」匹配，生产环境建议使用 HTTPS。
+      redirect-uri: ${WECHAT_WEB_REDIRECT_URI:https://qichucloud.cn/prod-api/wechat/web/callback}
+      frontend-callback-uri: ${WECHAT_WEB_FRONTEND_CALLBACK_URI:https://qichucloud.cn/wechat/callback}
+    app:
+      # 微信开放平台 - 移动应用
+      app-id: ${WECHAT_APP_APPID:}
+      app-secret: ${WECHAT_APP_APPSECRET:}
+
+apple:
+  login:
+    enabled: ${APPLE_LOGIN_ENABLED:true}
+  bundle-id: ${APPLE_BUNDLE_ID:com.qichuyun.app}
+
+---
+
+spring:
+  config:
+    activate:
+      on-profile: dev
+
+wechat:
+  open:
+    web:
+      redirect-uri: ${WECHAT_WEB_REDIRECT_URI:http://localhost:8080/wechat/web/callback}
+      frontend-callback-uri: ${WECHAT_WEB_FRONTEND_CALLBACK_URI:http://localhost:80/wechat/callback}

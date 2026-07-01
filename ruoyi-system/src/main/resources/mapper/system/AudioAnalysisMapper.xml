@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.AudioAnalysisMapper">
+
+    <resultMap type="AudioAnalysisRecord" id="AudioAnalysisRecordResult">
+        <result property="id" column="id"/>
+        <result property="customerId" column="customer_id"/>
+        <result property="userId" column="user_id"/>
+        <result property="userName" column="user_name"/>
+        <result property="fileUrl" column="file_url"/>
+        <result property="transcriptText" column="transcript_text"/>
+        <result property="summary" column="summary"/>
+        <result property="aiAnalysis" column="ai_analysis"/>
+        <result property="duration" column="duration"/>
+        <result property="createTime" column="create_time"/>
+        <result property="status" column="status"/>
+        <result property="progress" column="progress"/>
+        <result property="errorMessage" column="error_message"/>
+        <result property="syncedToFollow" column="synced_to_follow"/>
+        <result property="syncedFollowId" column="synced_follow_id"/>
+    </resultMap>
+
+    <sql id="selectAudioAnalysisRecordVo">
+        select id, customer_id, user_id, user_name, file_url, transcript_text, summary, ai_analysis, duration, create_time, status, progress, error_message, synced_to_follow, synced_follow_id
+        from audio_analysis_record
+    </sql>
+
+    <select id="selectAudioAnalysisRecordList" parameterType="AudioAnalysisRecord" resultMap="AudioAnalysisRecordResult">
+        <include refid="selectAudioAnalysisRecordVo"/>
+        <where>
+            <if test="customerId != null">and customer_id = #{customerId}</if>
+            <if test="userId != null">and user_id = #{userId}</if>
+        </where>
+        order by create_time desc
+    </select>
+
+    <select id="selectAudioAnalysisRecordById" parameterType="Long" resultMap="AudioAnalysisRecordResult">
+        <include refid="selectAudioAnalysisRecordVo"/>
+        where id = #{id}
+    </select>
+
+    <select id="selectAudioAnalysisRecordByFollowId" parameterType="Long" resultMap="AudioAnalysisRecordResult">
+        <include refid="selectAudioAnalysisRecordVo"/>
+        where synced_follow_id = #{followId}
+        limit 1
+    </select>
+
+    <insert id="insertAudioAnalysisRecord" parameterType="AudioAnalysisRecord" useGeneratedKeys="true" keyProperty="id">
+        insert into audio_analysis_record
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="customerId != null">customer_id,</if>
+            <if test="userId != null">user_id,</if>
+            <if test="userName != null">user_name,</if>
+            <if test="fileUrl != null">file_url,</if>
+            <if test="transcriptText != null">transcript_text,</if>
+            <if test="aiAnalysis != null">ai_analysis,</if>
+            <if test="duration != null">duration,</if>
+            create_time
+        </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="customerId != null">#{customerId},</if>
+            <if test="userId != null">#{userId},</if>
+            <if test="userName != null">#{userName},</if>
+            <if test="fileUrl != null">#{fileUrl},</if>
+            <if test="transcriptText != null">#{transcriptText},</if>
+            <if test="aiAnalysis != null">#{aiAnalysis},</if>
+            <if test="duration != null">#{duration},</if>
+            sysdate()
+        </trim>
+    </insert>
+
+    <update id="updateAudioAnalysisRecord" parameterType="AudioAnalysisRecord">
+        update audio_analysis_record
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="transcriptText != null">transcript_text = #{transcriptText},</if>
+            <if test="summary != null">summary = #{summary},</if>
+            <if test="aiAnalysis != null">ai_analysis = #{aiAnalysis},</if>
+            <if test="status != null">status = #{status},</if>
+            <if test="progress != null">progress = #{progress},</if>
+            <if test="errorMessage != null">error_message = #{errorMessage},</if>
+            <if test="syncedToFollow != null">synced_to_follow = #{syncedToFollow},</if>
+            <if test="syncedFollowId != null">synced_follow_id = #{syncedFollowId},</if>
+        </trim>
+        where id = #{id}
+    </update>
+
+    <delete id="deleteAudioAnalysisRecordById" parameterType="Long">
+        delete from audio_analysis_record where id = #{id}
+    </delete>
+
+</mapper>

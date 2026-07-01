@@ -1,0 +1,174 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd" >
+<mapper namespace="com.ruoyi.system.mapper.TodoTaskMapper">
+
+    <resultMap type="com.ruoyi.system.domain.TodoTask" id="TodoTaskResult">
+        <result property="id" column="id" />
+        <result property="userId" column="user_id" />
+        <result property="userName" column="user_name" />
+        <result property="title" column="title" />
+        <result property="content" column="content" />
+        <result property="businessType" column="business_type" />
+        <result property="businessId" column="business_id" />
+        <result property="status" column="status" />
+        <result property="priority" column="priority" />
+        <result property="isRead" column="is_read" />
+        <result property="lastRemindTime" column="last_remind_time" />
+        <result property="createTime" column="create_time" />
+        <result property="updateTime" column="update_time" />
+    </resultMap>
+
+    <sql id="selectTodoTaskVo">
+        select id, user_id, user_name, title, content, business_type, business_id, status, priority, is_read, last_remind_time, create_time, update_time
+        from todo_task
+    </sql>
+
+    <sql id="excludeAdminManagerGeneralApprovalTodo">
+        and not (
+            exists (
+                select 1
+                from sys_user_role tur
+                inner join sys_role tr on tr.role_id = tur.role_id
+                where tur.user_id = todo_task.user_id
+                  and tr.role_key = 'admin_manager'
+            )
+            and not exists (
+                select 1
+                from sys_user_role tur
+                inner join sys_role tr on tr.role_id = tur.role_id
+                where tur.user_id = todo_task.user_id
+                  and tr.role_key in ('admin', 'general_manager')
+            )
+            and (
+                (
+                    todo_task.business_type = 'leave'
+                    and exists (
+                        select 1
+                        from leave_application la
+                        where la.id = todo_task.business_id
+                          and la.status = 0
+                          and (la.leave_days &gt;= 3 or time(la.apply_time) &gt;= '17:30:00')
+                    )
+                )
+                or (
+                    todo_task.business_type = 'dayoff'
+                    and exists (
+                        select 1
+                        from day_off_request dor
+                        where dor.id = todo_task.business_id
+                          and dor.status = 0
+                          and (dor.day_off_days &gt;= 3 or time(dor.create_time) &gt;= '17:30:00')
+                    )
+                )
+            )
+        )
+    </sql>
+
+    <select id="selectTodoTaskList" parameterType="com.ruoyi.system.domain.TodoTask" resultMap="TodoTaskResult">
+        <include refid="selectTodoTaskVo"/>
+        <where>
+            <if test="userId != null">and user_id = #{userId}</if>
+            <if test="status != null">and status = #{status}</if>
+            <if test="isRead != null">and is_read = #{isRead}</if>
+            <if test="businessType != null and businessType != ''">and business_type = #{businessType}</if>
+            <include refid="excludeAdminManagerGeneralApprovalTodo"/>
+        </where>
+        order by priority desc, create_time desc
+    </select>
+
+    <select id="selectTodoTaskById" parameterType="Long" resultMap="TodoTaskResult">
+        <include refid="selectTodoTaskVo"/>
+        where id = #{id}
+    </select>
+
+    <insert id="insertTodoTask" parameterType="com.ruoyi.system.domain.TodoTask" useGeneratedKeys="true" keyProperty="id">
+        insert into todo_task
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="userId != null">user_id,</if>
+            <if test="userName != null">user_name,</if>
+            <if test="title != null">title,</if>
+            <if test="content != null">content,</if>
+            <if test="businessType != null">business_type,</if>
+            <if test="businessId != null">business_id,</if>
+            <if test="status != null">status,</if>
+            <if test="priority != null">priority,</if>
+            <if test="isRead != null">is_read,</if>
+            <if test="lastRemindTime != null">last_remind_time,</if>
+        </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="userId != null">#{userId},</if>
+            <if test="userName != null">#{userName},</if>
+            <if test="title != null">#{title},</if>
+            <if test="content != null">#{content},</if>
+            <if test="businessType != null">#{businessType},</if>
+            <if test="businessId != null">#{businessId},</if>
+            <if test="status != null">#{status},</if>
+            <if test="priority != null">#{priority},</if>
+            <if test="isRead != null">#{isRead},</if>
+            <if test="lastRemindTime != null">#{lastRemindTime},</if>
+        </trim>
+    </insert>
+
+    <update id="updateTodoTask" parameterType="com.ruoyi.system.domain.TodoTask">
+        update todo_task
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="title != null">title = #{title},</if>
+            <if test="content != null">content = #{content},</if>
+            <if test="status != null">status = #{status},</if>
+            <if test="priority != null">priority = #{priority},</if>
+            <if test="isRead != null">is_read = #{isRead},</if>
+            <if test="lastRemindTime != null">last_remind_time = #{lastRemindTime},</if>
+        </trim>
+        where id = #{id}
+    </update>
+
+    <delete id="deleteTodoTaskById" parameterType="Long">
+        delete from todo_task where id = #{id}
+    </delete>
+
+    <delete id="deleteTodoTaskByBusinessId">
+        delete from todo_task where business_id = #{businessId} and business_type = #{businessType}
+    </delete>
+
+    <select id="countUnreadByUserId" parameterType="Long" resultType="int">
+        select count(*) from todo_task
+        where user_id = #{userId}
+          and is_read = 0
+        <include refid="excludeAdminManagerGeneralApprovalTodo"/>
+    </select>
+
+    <update id="markAsReadByUserIdAndBusiness">
+        update todo_task set is_read = 1 where user_id = #{userId} and business_type = #{businessType} and business_id = #{businessId}
+    </update>
+
+    <update id="markAllAsReadByUserIdAndBusinessType">
+        update todo_task set is_read = 1 where user_id = #{userId} and business_type = #{businessType}
+    </update>
+
+    <update id="completeByUserIdAndBusiness">
+        update todo_task
+        set status = 1,
+            is_read = 1,
+            update_time = sysdate()
+        where user_id = #{userId}
+          and business_type = #{businessType}
+          and business_id = #{businessId}
+          and status = 0
+    </update>
+
+    <select id="selectByUserIdAndBusiness" resultMap="TodoTaskResult">
+        <include refid="selectTodoTaskVo"/>
+        where user_id = #{userId} and business_type = #{businessType} and business_id = #{businessId}
+    </select>
+
+    <select id="selectClosureMetricsByUser" resultType="java.util.HashMap">
+        select count(*) as todoCreatedCount,
+               coalesce(sum(case when status = 1 then 1 else 0 end), 0) as todoCompletedCount,
+               coalesce(sum(case when status = 0 then 1 else 0 end), 0) as openTodoCount
+        from todo_task
+        where user_id = #{userId}
+          and business_type = #{businessType}
+          and create_time &gt;= #{beginTime}
+    </select>
+
+</mapper>

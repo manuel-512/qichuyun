@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.CustomerChangeLogMapper">
+
+    <resultMap type="com.ruoyi.system.domain.CustomerChangeLog" id="CustomerChangeLogResult">
+        <id property="logId" column="log_id"/>
+        <result property="customerId" column="customer_id"/>
+        <result property="customerName" column="customer_name"/>
+        <result property="changeType" column="change_type"/>
+        <result property="changeSource" column="change_source"/>
+        <result property="fieldName" column="field_name"/>
+        <result property="fieldLabel" column="field_label"/>
+        <result property="oldValue" column="old_value"/>
+        <result property="newValue" column="new_value"/>
+        <result property="operatorId" column="operator_id"/>
+        <result property="operatorName" column="operator_name"/>
+        <result property="batchId" column="batch_id"/>
+        <result property="sourceFileName" column="source_file_name"/>
+        <result property="sourceSheet" column="source_sheet"/>
+        <result property="sourceRow" column="source_row"/>
+        <result property="operateTime" column="operate_time"/>
+    </resultMap>
+
+    <insert id="insertCustomerChangeLog" parameterType="com.ruoyi.system.domain.CustomerChangeLog" useGeneratedKeys="true" keyProperty="logId">
+        insert into customer_change_log (
+            customer_id, customer_name, change_type, change_source, field_name, field_label,
+            old_value, new_value, operator_id, operator_name, batch_id, source_file_name,
+            source_sheet, source_row, operate_time
+        ) values (
+            #{customerId}, #{customerName}, #{changeType}, #{changeSource}, #{fieldName}, #{fieldLabel},
+            #{oldValue}, #{newValue}, #{operatorId}, #{operatorName}, #{batchId}, #{sourceFileName},
+            #{sourceSheet}, #{sourceRow}, #{operateTime}
+        )
+    </insert>
+
+    <select id="selectCustomerChangeLogList" parameterType="com.ruoyi.system.domain.CustomerChangeLog" resultMap="CustomerChangeLogResult">
+        select log_id, customer_id, customer_name, change_type, change_source, field_name, field_label,
+               old_value, new_value, operator_id, operator_name, batch_id, source_file_name,
+               source_sheet, source_row, operate_time
+        from customer_change_log
+        <where>
+            <if test="customerId != null">and customer_id = #{customerId}</if>
+            <if test="customerName != null and customerName != ''">and customer_name like concat('%', #{customerName}, '%')</if>
+            <if test="changeType != null and changeType != ''">and change_type = #{changeType}</if>
+            <if test="changeSource != null and changeSource != ''">and change_source = #{changeSource}</if>
+            <if test="fieldName != null and fieldName != ''">and field_name = #{fieldName}</if>
+            <if test="fieldLabel != null and fieldLabel != ''">and field_label like concat('%', #{fieldLabel}, '%')</if>
+            <if test="operatorName != null and operatorName != ''">and operator_name like concat('%', #{operatorName}, '%')</if>
+            <if test="batchId != null">and batch_id = #{batchId}</if>
+            <if test="params != null and params.beginTime != null and params.beginTime != ''">
+                and operate_time &gt;= #{params.beginTime}
+            </if>
+            <if test="params != null and params.endTime != null and params.endTime != ''">
+                and operate_time &lt;= #{params.endTime}
+            </if>
+        </where>
+        order by operate_time desc, log_id desc
+    </select>
+</mapper>

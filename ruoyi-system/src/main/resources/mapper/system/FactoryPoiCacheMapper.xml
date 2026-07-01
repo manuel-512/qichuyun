@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.FactoryPoiCacheMapper">
+
+    <resultMap type="FactoryPoiCache" id="FactoryPoiCacheResult">
+        <id property="id" column="id" />
+        <result property="poiId" column="poi_id" />
+        <result property="companyName" column="company_name" />
+        <result property="address" column="address" />
+        <result property="tel" column="tel" />
+        <result property="poiType" column="poi_type" />
+        <result property="location" column="location" />
+        <result property="lng" column="lng" />
+        <result property="lat" column="lat" />
+        <result property="keyword" column="keyword" />
+        <result property="source" column="source" />
+        <result property="rawJson" column="raw_json" />
+        <result property="hitCount" column="hit_count" />
+        <result property="lastFetchTime" column="last_fetch_time" />
+        <result property="createTime" column="create_time" />
+        <result property="updateTime" column="update_time" />
+    </resultMap>
+
+    <select id="selectFactoryPoiCacheByKeyword" parameterType="String" resultMap="FactoryPoiCacheResult">
+        select id, poi_id, company_name, address, tel, poi_type, location, lng, lat, keyword,
+               source, raw_json, hit_count, last_fetch_time, create_time, update_time
+        from factory_poi_cache
+        where keyword = #{keyword}
+    </select>
+
+    <insert id="upsertFactoryPoiCache" parameterType="FactoryPoiCache">
+        insert into factory_poi_cache
+            (poi_id, company_name, address, tel, poi_type, location, lng, lat, keyword, source,
+             raw_json, hit_count, last_fetch_time, create_time)
+        values
+            (#{poiId}, #{companyName}, #{address}, #{tel}, #{poiType}, #{location}, #{lng}, #{lat},
+             #{keyword}, #{source}, #{rawJson}, 1, now(), now())
+        on duplicate key update
+            company_name = values(company_name),
+            address = values(address),
+            tel = values(tel),
+            poi_type = values(poi_type),
+            location = values(location),
+            lng = values(lng),
+            lat = values(lat),
+            keyword = values(keyword),
+            source = values(source),
+            raw_json = values(raw_json),
+            hit_count = hit_count + 1,
+            last_fetch_time = now(),
+            update_time = now()
+    </insert>
+</mapper>

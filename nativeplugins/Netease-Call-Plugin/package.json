@@ -1,0 +1,19 @@
+{
+  "name": "Netease-Call-Plugin",
+  "id": "Netease-Call-Plugin",
+  "version": "1.0.0",
+  "description": "网易云信通话录音插件",
+  "_dp_type": "nativeplugin",
+  "_dp_nativeplugin": {
+    "android": {
+      "plugins": [
+        {
+          "type": "module",
+          "name": "NeteaseCall",
+          "class": "com.netease.call.NeteaseCallModule"
+        }
+      ],
+      "integrateType": "aar"
+    }
+  }
+}

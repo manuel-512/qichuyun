@@ -1,0 +1,61 @@
+export type NotificationConfig = {
+  title: string
+  content: string
+  smallIconName: string
+  largeIconName: string
+  channelId: string
+  channelName: string
+  channelImportance: number
+  lockscreenVisibility: number
+  vibrationEnabled: boolean
+  soundEnabled: boolean
+  notificationId: number
+  notificationGroup: string
+  notificationExterData: string
+  autoCancel: boolean
+}
+
+export type WakeLockConfig = {
+  type: number
+  tag: string
+}
+
+export type MusicConfig = {
+  enabled: boolean
+  volume: number
+  resId: string
+}
+
+export function createDefaultNotificationConfig(): NotificationConfig {
+  return {
+    title: "app",
+    content: "app is running",
+    smallIconName: "",
+    largeIconName: "",
+    channelId: "keeplive",
+    channelName: "keeplive",
+    channelImportance: 2,
+    lockscreenVisibility: 1,
+    vibrationEnabled: false,
+    soundEnabled: true,
+    notificationId: 0,
+    notificationGroup: "",
+    notificationExterData: "",
+    autoCancel: false
+  }
+}
+
+export function createDefaultWakeLockConfig(): WakeLockConfig {
+  return {
+    type: 1,
+    tag: "keeplive"
+  }
+}
+
+export function createDefaultMusicConfig(): MusicConfig {
+  return {
+    enabled: true,
+    volume: 0,
+    resId: ""
+  }
+}

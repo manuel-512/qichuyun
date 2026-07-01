@@ -1,0 +1,88 @@
+import { geoLocationManager } from '@kit.LocationKit'
+import { abilityAccessCtrl，PermissionRequestResult } from '@kit.AbilityKit'
+import type { HMGetLocationOptions, HMGetLocationResult, HMError } from '../interface.uts'
+
+export async function getHarmonyLocation(options : HMGetLocationOptions) : Promise<void> {
+
+
+	console.log('鸿蒙定位')
+	let msg : string = ''
+	try {
+
+		// // 检查系统定位开关
+		if (!geoLocationManager.isLocationEnabled()) {
+			msg = '系统定位开关未开启'
+			throw new Error(msg)
+		}
+
+		// 显式声明类型为 CurrentLocationRequest
+		// const request: geoLocationManager.CurrentLocationRequest = {
+		//   priority: geoLocationManager.LocationRequestPriority.HIGH_ACCURACY
+		// } as geoLocationManager.CurrentLocationRequest
+
+		// 获取定位（Promise 形式）
+		const loc : geoLocationManager.Location = await geoLocationManager.getCurrentLocation()
+
+		// console.log('鸿蒙定位信息 ---- ', loc)
+
+		// 封装结果对象
+		const result : HMGetLocationResult = {
+			// ...loc,
+			speed: loc.speed ?? 0,
+			direction: loc.direction ?? 0,
+			altitude: loc.altitude ?? 0,
+			latitude: loc.latitude ?? 0,
+			longitude: loc.longitude ?? 0,
+			accuracy: loc.accuracy ?? 0
+		}
+
+		if (options.success) {
+			options.success(result)
+		}
+		if (options.complete) {
+			const okRes : HMError = { errMsg: 'ok' }
+			options.complete(okRes)
+		}
+	} catch (e) {
+		if (typeof e === 'object' && e != null) {
+			// @ts-ignore 忽略 UTS 类型系统
+			msg = '' + (e['message'] ?? '定位失败')
+		} else {
+			msg = '定位失败'
+		}
+
+		const errObj : HMError = { errMsg: msg }
+		if (options.fail) options.fail(errObj)
+		if (options.complete) options.complete(errObj)
+	}
+
+
+}
+
+export function getHarmonyGpsIsOpen() : boolean {
+	return geoLocationManager.isLocationEnabled()
+}
+
+
+export async function openHarmonyLocation(isHighAccuracy : any) : Promise<PermissionRequestResult> {
+	const context = getContext()!
+	const atManager = abilityAccessCtrl.createAtManager()
+
+
+	if (isHighAccuracy == true) {
+		// 动态申请权限
+		let data : PermissionRequestResult = await atManager.requestPermissionsFromUser(context, [
+			'ohos.permission.LOCATION',
+			'ohos.permission.APPROXIMATELY_LOCATION'
+		])
+		return data;
+	} else {
+		// 动态申请权限
+		let data : PermissionRequestResult = await atManager.requestPermissionsFromUser(context, [
+			'ohos.permission.APPROXIMATELY_LOCATION'
+		])
+
+		return data;
+	}
+
+}

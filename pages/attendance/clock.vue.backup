@@ -1,0 +1,30 @@
+  <view class="clock-page" :class="{'dark-mode': $isDark}">
+    <!-- 总经理免打卡提示 -->
+    <view v-if="isExemptFromClock" class="exempt-container">
+      <view class="nav-bar" :style="{ paddingTop: statusBarH + 'px' }">
+        <view class="nav-inner">
+                  <view class="nav-back" @click="goBack">
+            <text class="nav-back-icon">‹</text>
+          </view>
+                    <text @click="goToMyTrack" style="color: red; font-size: 30rpx;">【轨迹】</text>
+        </view>
+      </view>
+      <view class="exempt-card">
+              <text class="exempt-icon">👑</text>
+                      <text class="exempt-title">您无需打卡</text>
+        <text class="exempt-desc">总经理岗位已免除考勤打卡要求</text>
+      </view>
+    </view>
+    <!-- 正常打卡界面 -->
+    <view v-else>
+    <!-- 顶部导航栏 -->
+          <view class="nav-bar" :style="{ paddingTop: statusBarH + 'px' }">
+        <view class="nav-inner">
+        <view class="nav-back" @click="goBack">
+          <text class="nav-back-icon">‹</text>
+        </view>
+          <text class="nav-title">考勤打卡</text>
+                  <view class="nav-placeholder"></view>
+        </view>
+      </view>
+          <!-- 安全警告条 -->

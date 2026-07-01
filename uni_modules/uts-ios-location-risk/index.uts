@@ -1,0 +1,32 @@
+// #ifdef APP-IOS
+import {
+  isSupported as isSupportedIOS,
+  requestEvidence as requestEvidenceIOS
+} from './utssdk/app-ios/index.uts'
+// #endif
+
+export function isSupported(): boolean {
+  // #ifdef APP-IOS
+  return isSupportedIOS()
+  // #endif
+
+  // #ifndef APP-IOS
+  return false
+  // #endif
+}
+
+@UTSJS.keepAlive
+export function requestEvidence(callback: (event: UTSJSONObject) => void): UTSJSONObject {
+  // #ifdef APP-IOS
+  return requestEvidenceIOS(callback)
+  // #endif
+
+  // #ifndef APP-IOS
+  const result = {} as UTSJSONObject
+  result["success"] = false
+  result["supported"] = false
+  result["reason"] = "NON_IOS"
+  callback(result)
+  return result
+  // #endif
+}

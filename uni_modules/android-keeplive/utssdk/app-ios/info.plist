@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+  <!-- <dict>
+
+	<key>UIBackgroundModes</key>
+	<array>
+	    <string>audio</string> 
+		<string>fetch</string> 
+	</array>
+	 <key>NSUserNotificationsUsageDescription</key>
+	    <string>发送重要提醒和更新</string>
+	<key>NSBackgroundAudioServicesEnabled</key>
+	<string>需要持续后台音频使应用持续运行</string>
+
+  </dict> -->
+</plist>

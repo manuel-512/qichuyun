@@ -1,0 +1,76 @@
+export class ScreenBroadcastReceiver extends android.content.BroadcastReceiver {
+  private onScreenChanged: (isOn: boolean) => void
+
+  constructor(callback: (isOn: boolean) => void) {
+    super()
+    this.onScreenChanged = callback
+  }
+
+  override onReceive(context: android.content.Context, intent: android.content.Intent): void {
+    const action = intent.getAction()
+    if (action == android.content.Intent.ACTION_SCREEN_ON) {
+      this.onScreenChanged(true)
+    } else if (action == android.content.Intent.ACTION_SCREEN_OFF) {
+      this.onScreenChanged(false)
+    }
+  }
+}
+
+export class NetworkBroadcastReceiver extends android.content.BroadcastReceiver {
+  private onNetworkChanged: (isConnected: boolean) => void
+
+  constructor(callback: (isConnected: boolean) => void) {
+    super()
+    this.onNetworkChanged = callback
+  }
+
+  override onReceive(context: android.content.Context, intent: android.content.Intent): void {
+    if (intent.getAction() == android.net.ConnectivityManager.CONNECTIVITY_ACTION) {
+      const connectivityManager = context.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+      
+      let isConnected = false
+      if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+        const network = connectivityManager.getActiveNetwork()
+        const capabilities = connectivityManager.getNetworkCapabilities(network)
+        isConnected = capabilities != null && (
+          capabilities.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) ||
+          capabilities.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) ||
+          capabilities.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET)
+        )
+      } else {
+        const networkInfo = connectivityManager.getActiveNetworkInfo()
+        isConnected = networkInfo != null && networkInfo.isConnected()
+      }
+      
+      this.onNetworkChanged(isConnected)
+    }
+  }
+}
+
+export class CrashHandler extends java.lang.Object implements java.lang.Thread.UncaughtExceptionHandler {
+  private context: android.content.Context
+  private defaultHandler: java.lang.Thread.UncaughtExceptionHandler | null
+  
+  constructor(context: android.content.Context) {
+    super()
+    this.context = context
+    this.defaultHandler = java.lang.Thread.getDefaultUncaughtExceptionHandler()
+  }
+  
+  override uncaughtException(thread: java.lang.Thread, ex: Throwable): void {
+    console.log("cy-Keepalive: 检测到崩溃，准备重启应用")
+    
+    const intent = this.context.getPackageManager().getLaunchIntentForPackage(this.context.getPackageName())
+    if (intent != null) {
+      intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK | android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK)
+      this.context.startActivity(intent)
+    }
+    
+    if (this.defaultHandler != null) {
+      this.defaultHandler!.uncaughtException(thread, ex)
+    } else {
+      android.os.Process.killProcess(android.os.Process.myPid())
+      java.lang.System.exit(1)
+    }
+  }
+}

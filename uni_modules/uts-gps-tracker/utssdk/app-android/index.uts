@@ -1,0 +1,932 @@
+import { UTSAndroid } from "io.dcloud.uts"
+
+import Context from "android.content.Context"
+import Intent from "android.content.Intent"
+import Build from "android.os.Build"
+import Handler from "android.os.Handler"
+import Looper from "android.os.Looper"
+import Runnable from "java.lang.Runnable"
+import Notification from "android.app.Notification"
+import NotificationChannel from "android.app.NotificationChannel"
+import NotificationManager from "android.app.NotificationManager"
+import PendingIntent from "android.app.PendingIntent"
+import NotificationCompat from "androidx.core.app.NotificationCompat"
+
+import BufferedReader from "java.io.BufferedReader"
+import InputStreamReader from "java.io.InputStreamReader"
+import URL from "java.net.URL"
+import HttpURLConnection from "java.net.HttpURLConnection"
+import StandardCharsets from "java.nio.charset.StandardCharsets"
+
+import JString from "java.lang.String"
+import JInteger from "java.lang.Integer"
+import JLong from "java.lang.Long"
+
+import AMapLocation from "com.amap.api.location.AMapLocation"
+import AMapLocationClient from "com.amap.api.location.AMapLocationClient"
+import AMapLocationClientOption from "com.amap.api.location.AMapLocationClientOption"
+import AMapLocationListener from "com.amap.api.location.AMapLocationListener"
+
+const PLUGIN_VERSION = "2026.05.15-uts-v8-g3-health"
+const CHANNEL_ID = "gps_uts_tracking_channel"
+const NOTIFICATION_ID_INT = 1001
+const MAX_QUEUE_SIZE = 300
+const UPLOAD_BATCH_SIZE = 20
+const UPLOAD_TRIGGER_SIZE = 4
+const UPLOAD_INTERVAL_MS = 60000
+
+let running = false
+let uploadInFlight = false
+let callbackRef: ((event: UTSJSONObject) => void) | null = null
+
+let locationClient: AMapLocationClient | null = null
+let locationListener: AMapLocationListener | null = null
+let uploadHandler: Handler | null = null
+let uploadRunnable: Runnable | null = null
+
+let pendingRecords: Array<UTSJSONObject> = []
+
+let intervalMs = 15000
+let titleText = "GPS追踪中"
+let contentText = "正在后台记录位置信息（UTS）"
+let baseUrl = ""
+let token = ""
+let employeeId = 0
+let trackMode = 1
+let workStartTime = "09:00"
+let workEndTime = "17:30"
+let morningEndTime = "11:30"
+let afternoonStartTime = "13:30"
+let allowMorning = true
+let allowAfternoon = true
+let attendancePermissionRefreshInFlight = false
+let lastAttendancePermissionRefreshAt = 0
+let afternoonAttendanceConfirmedDate = ""
+
+/** 提前定义，供 toDelayMillis / Integer.parseInt 使用（Kotlin 编译顺序安全） */
+function utsToString(v: any): string {
+  if (v == null) return ""
+  return "" + v
+}
+
+/** Kotlin 云打包：显式 Kotlin Long，避免 Number/Java Long 混用 */
+function toDelayMillis(ms: number): Long {
+  return JLong.parseLong(utsToString(Math.floor(ms)))
+}
+
+function toInt(n: number): Int {
+  return JInteger.parseInt(utsToString(Math.floor(n)))
+}
+
+class UtsLocationListener implements AMapLocationListener {
+  override onLocationChanged(location?: AMapLocation): void {
+    if (!running || location == null) return
+    const errCode = location.getErrorCode()
+    if (errCode != 0) {
+      emitError("定位错误 code=" + errCode + " msg=" + location.getErrorInfo())
+      return
+    }
+    handleLocation(location)
+  }
+}
+
+class UploadTick implements Runnable {
+  override run(): void {
+    if (!running) return
+    triggerUploadAsync()
+    const h = uploadHandler
+    const r = uploadRunnable
+    if (h != null && r != null) {
+      h.postDelayed(r, toDelayMillis(UPLOAD_INTERVAL_MS))
+    }
+  }
+}
+
+@UTSJS.keepAlive
+export function startForegroundTracking(options: UTSJSONObject, callback: (event: UTSJSONObject) => void): UTSJSONObject {
+  callbackRef = callback
+  applyOptions(options)
+
+  const result = {} as UTSJSONObject
+  result["pluginVersion"] = PLUGIN_VERSION
+
+  if (baseUrl.length == 0 || token.length == 0 || employeeId <= 0) {
+    const msg = "参数无效: baseUrl/token/employeeId 缺失"
+    emitStart(false, msg)
+    result["success"] = false
+    result["message"] = msg
+    return result
+  }
+
+  try {
+    if (running) {
+      stopForegroundTracking()
+      callbackRef = callback
+    }
+
+    running = true
+    uploadInFlight = false
+    pendingRecords = []
+
+    initLocationEngine()
+    startUploadWorker()
+    emitStart(true, "UTS 原生定位与上传已启动")
+
+    result["success"] = true
+    result["message"] = "started"
+    return result
+  } catch (e) {
+    running = false
+    stopUploadWorker()
+    stopLocationEngine()
+    const msg = "启动失败: " + safeError(e)
+    emitStart(false, msg)
+    result["success"] = false
+    result["message"] = msg
+    return result
+  }
+}
+
+export function stopForegroundTracking(): UTSJSONObject {
+  attendancePermissionRefreshInFlight = false
+  lastAttendancePermissionRefreshAt = 0
+  afternoonAttendanceConfirmedDate = ""
+  running = false
+
+  triggerUploadAsync()
+  stopUploadWorker()
+  stopLocationEngine()
+
+  const event = buildBaseEvent("stop")
+  event["success"] = true
+  event["message"] = "stopped"
+  emitEvent(event)
+
+  const result = {} as UTSJSONObject
+  result["success"] = true
+  result["pluginVersion"] = PLUGIN_VERSION
+  result["message"] = "stopped"
+  return result
+}
+
+export function getPluginVersion(): string {
+  return PLUGIN_VERSION
+}
+
+export function getRuntimeState(): UTSJSONObject {
+  const state = {} as UTSJSONObject
+  state["running"] = running
+  state["queueSize"] = pendingRecords.length
+  state["pluginVersion"] = PLUGIN_VERSION
+  state["interval"] = intervalMs
+  state["workStartTime"] = workStartTime
+  state["workEndTime"] = workEndTime
+  state["morningEndTime"] = morningEndTime
+  state["afternoonStartTime"] = afternoonStartTime
+  state["allowMorning"] = allowMorning
+  state["allowAfternoon"] = allowAfternoon
+  return state
+}
+
+function initLocationEngine(): void {
+  const context = UTSAndroid.getAppContext()
+  if (context == null) {
+    throw new Error("UTSAndroid.getAppContext() is null")
+  }
+
+  AMapLocationClient.updatePrivacyShow(context, true, true)
+  AMapLocationClient.updatePrivacyAgree(context, true)
+
+  createNotificationChannel(context)
+
+  if (locationClient == null) {
+    locationClient = new AMapLocationClient(context)
+  }
+  if (locationListener == null) {
+    locationListener = new UtsLocationListener()
+  }
+
+  const client = locationClient
+  const listener = locationListener
+  if (client == null || listener == null) {
+    throw new Error("AMapLocationClient init failed")
+  }
+
+  client.setLocationListener(listener)
+  client.stopLocation()
+
+  const option = new AMapLocationClientOption()
+  option.setLocationMode(AMapLocationClientOption.AMapLocationMode.Hight_Accuracy)
+  option.setInterval(toDelayMillis(intervalMs))
+  option.setNeedAddress(false)
+  option.setMockEnable(false)
+  option.setLocationCacheEnable(false)
+  option.setHttpTimeOut(toDelayMillis(20000))
+  option.setOnceLocation(false)
+  client.setLocationOption(option)
+
+  client.enableBackgroundLocation(toInt(NOTIFICATION_ID_INT), createNotification(context))
+  client.startLocation()
+}
+
+function stopLocationEngine(): void {
+  const client = locationClient
+  if (client == null) return
+  try {
+    client.disableBackgroundLocation(true)
+  } catch (e) {
+    // ignore
+  }
+  try {
+    client.stopLocation()
+  } catch (e) {
+    // ignore
+  }
+}
+
+function startUploadWorker(): void {
+  stopUploadWorker()
+  const h = new Handler(Looper.getMainLooper())
+  const r = new UploadTick()
+  uploadHandler = h
+  uploadRunnable = r
+  h.postDelayed(r, toDelayMillis(UPLOAD_INTERVAL_MS))
+}
+
+function stopUploadWorker(): void {
+  const h = uploadHandler
+  const r = uploadRunnable
+  if (h != null && r != null) {
+    h.removeCallbacks(r)
+  }
+  uploadHandler = null
+  uploadRunnable = null
+}
+
+function triggerUploadAsync(): void {
+  if (!running || pendingRecords.length == 0) return
+  UTSAndroid.getDispatcher("io").async(function(_): void {
+    tryUploadBatch()
+  })
+}
+
+function tryUploadBatch(): void {
+  if (uploadInFlight) return
+  if (pendingRecords.length == 0) return
+  if (baseUrl.length == 0 || token.length == 0) return
+
+  uploadInFlight = true
+  try {
+    while (running) {
+      const size = pendingRecords.length
+      if (size <= 0) break
+
+      const count = Math.min(UPLOAD_BATCH_SIZE, size)
+      const batch = pendingRecords.slice(0, count)
+      const ok = postBatch(batch)
+      if (!ok) break
+
+      pendingRecords.splice(0, count)
+      emitUpload(true, count, pendingRecords.length, "upload ok")
+    }
+  } finally {
+    uploadInFlight = false
+  }
+}
+
+function postBatch(batch: Array<UTSJSONObject>): boolean {
+  let conn: HttpURLConnection | null = null
+  try {
+    const endpoint = trimTrailingSlash(baseUrl) + "/system/gps/batch-upload"
+    conn = new URL(endpoint).openConnection() as HttpURLConnection
+    conn.setRequestMethod("POST")
+    conn.setConnectTimeout(15000)
+    conn.setReadTimeout(15000)
+    conn.setDoOutput(true)
+    conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+    conn.setRequestProperty("Accept", "application/json")
+    conn.setRequestProperty("Authorization", buildAuthHeader(token))
+
+    const jsonText = buildBatchJson(batch)
+    const body = new JString(utsToString(jsonText)).getBytes(StandardCharsets.UTF_8)
+    const os = conn.getOutputStream()
+    os.write(body)
+    os.flush()
+    os.close()
+
+    const status = conn.getResponseCode()
+    let stream = status >= 200 && status < 300 ? conn.getInputStream() : conn.getErrorStream()
+    if (stream == null) {
+      emitUpload(false, batch.length, pendingRecords.length, "empty response stream")
+      return false
+    }
+
+    const reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))
+    const resp = readAll(reader)
+    reader.close()
+
+    const ok = status == 200 && resp.indexOf("\"code\":200") >= 0
+    if (!ok) {
+      emitUpload(false, batch.length, pendingRecords.length, "http=" + status + " body=" + resp)
+    }
+    return ok
+  } catch (e) {
+    emitUpload(false, batch.length, pendingRecords.length, "network error: " + safeError(e))
+    return false
+  } finally {
+    const c = conn
+    if (c != null) {
+      c.disconnect()
+    }
+  }
+}
+
+function buildBatchJson(batch: Array<UTSJSONObject>): string {
+  let out = "["
+  for (let i = 0; i < batch.length; i++) {
+    const item = batch[i]
+    const employeeIdText = utsToString(readNumber(item, "employeeId", 0))
+    const gpsLatText = utsToString(readDouble(item, "gpsLat", 0))
+    const gpsLngText = utsToString(readDouble(item, "gpsLng", 0))
+    const accuracyText = utsToString(readDouble(item, "accuracy", 0))
+    const speedText = utsToString(readDouble(item, "speed", 0))
+    const trackModeText = utsToString(readNumber(item, "trackMode", 1))
+    const addressText = escapeJsonString(readString(item, "address", ""))
+    const recordText = readString(item, "recordTime", "")
+    const safeRecordTime = escapeJsonString(recordText.length > 0 ? recordText : formatDateTime(Date.now()))
+
+    out +=
+      "{\"employeeId\":" + employeeIdText +
+      ",\"gpsLat\":" + gpsLatText +
+      ",\"gpsLng\":" + gpsLngText +
+      ",\"address\":\"" + addressText + "\"" +
+      ",\"accuracy\":" + accuracyText +
+      ",\"speed\":" + speedText +
+      ",\"recordTime\":\"" + safeRecordTime + "\"" +
+      ",\"trackMode\":" + trackModeText +
+      ",\"isSynced\":0}"
+    if (i < batch.length - 1) out += ","
+  }
+  out += "]"
+  return out
+}
+
+function escapeJsonString(input: string): string {
+  let out = input.split("\\").join("\\\\")
+  out = out.split("\"").join("\\\"")
+  out = out.split("\n").join("\\n")
+  out = out.split("\r").join("\\r")
+  return out
+}
+
+function handleLocation(location: AMapLocation): void {
+  const lat = location.getLatitude()
+  const lng = location.getLongitude()
+  if (!isValidCoordinate(lat, lng)) return
+  if (employeeId <= 0) return
+
+  // Emit first so the JS-side startup gate can confirm native GPS is alive.
+  emitLocationEvent(location, pendingRecords.length)
+
+  if (!isInAllowedTrackingTime()) return
+
+  if (shouldRefreshAfternoonAttendancePermission()) {
+    refreshAfternoonAttendancePermissionAsync()
+    return
+  }
+
+  const ts = location.getTime() > 0 ? location.getTime() : Date.now()
+  const speedKmh = Math.max(0, location.getSpeed() * 3.6)
+
+  const record = {} as UTSJSONObject
+  record["employeeId"] = employeeId
+  record["gpsLat"] = lat
+  record["gpsLng"] = lng
+  record["address"] = ""
+  record["accuracy"] = location.getAccuracy()
+  record["speed"] = speedKmh
+  record["recordTime"] = formatDateTime(ts)
+  record["trackMode"] = trackMode > 0 ? trackMode : 1
+  record["isSynced"] = 0
+
+  pendingRecords.push(record)
+  if (pendingRecords.length > MAX_QUEUE_SIZE) {
+    pendingRecords.shift()
+  }
+
+  if (pendingRecords.length >= UPLOAD_TRIGGER_SIZE) {
+    triggerUploadAsync()
+  }
+}
+
+function emitLocationEvent(location: AMapLocation, queueSize: number): void {
+  const event = buildBaseEvent("location")
+  event["latitude"] = location.getLatitude()
+  event["longitude"] = location.getLongitude()
+  event["accuracy"] = location.getAccuracy()
+  event["speed"] = Math.max(0, location.getSpeed() * 3.6)
+  event["altitude"] = location.getAltitude()
+  event["queueSize"] = queueSize
+  emitEvent(event)
+}
+
+function shouldRefreshAfternoonAttendancePermission(): boolean {
+  if (!running || !allowAfternoon) return false
+  const now = new Date()
+  const currentMinutes = now.getHours() * 60 + now.getMinutes()
+  const afternoonStart = parseMinutes(afternoonStartTime, 13 * 60 + 30)
+  const afternoonEnd = parseMinutes(workEndTime, 17 * 60 + 30)
+  if (currentMinutes < afternoonStart || currentMinutes > afternoonEnd) return false
+  const todayKey = getTodayDateKey()
+  if (afternoonAttendanceConfirmedDate == todayKey) return false
+  if (attendancePermissionRefreshInFlight) return true
+  return Date.now() - lastAttendancePermissionRefreshAt >= 15000
+}
+
+function refreshAfternoonAttendancePermissionAsync(): void {
+  if (attendancePermissionRefreshInFlight) return
+  attendancePermissionRefreshInFlight = true
+  lastAttendancePermissionRefreshAt = Date.now()
+
+  UTSAndroid.getDispatcher("io").async(function(_): void {
+    try {
+      const responseText = fetchTodayAttendanceResponse()
+      const result = resolveAttendanceTrackingSegmentsFromResponse(responseText)
+      const nextAllowMorning = readBoolean(result, "allowMorning", allowMorning)
+      const nextAllowAfternoon = readBoolean(result, "allowAfternoon", allowAfternoon)
+      const hasRecords = readBoolean(result, "hasRecords", false)
+
+      allowMorning = nextAllowMorning
+      allowAfternoon = nextAllowAfternoon
+
+      if (!hasRecords || !nextAllowAfternoon) {
+        UTSAndroid.getDispatcher("main").async(function(_): void {
+          if (!running) return
+          stopForegroundTracking()
+        })
+        return
+      }
+
+      afternoonAttendanceConfirmedDate = getTodayDateKey()
+    } catch (e) {
+      emitError("下午考勤复核失败: " + safeError(e))
+    } finally {
+      attendancePermissionRefreshInFlight = false
+    }
+  })
+}
+
+function fetchTodayAttendanceResponse(): string {
+  let conn: HttpURLConnection | null = null
+  try {
+    const endpoint = trimTrailingSlash(baseUrl) + "/system/record/myToday"
+    conn = new URL(endpoint).openConnection() as HttpURLConnection
+    conn.setRequestMethod("GET")
+    conn.setConnectTimeout(15000)
+    conn.setReadTimeout(15000)
+    conn.setRequestProperty("Accept", "application/json")
+    conn.setRequestProperty("Authorization", buildAuthHeader(token))
+
+    const status = conn.getResponseCode()
+    const stream = status >= 200 && status < 300 ? conn.getInputStream() : conn.getErrorStream()
+    if (stream == null) {
+      throw new Error("empty response stream")
+    }
+
+    const reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))
+    const resp = readAll(reader)
+    reader.close()
+
+    if (status != 200 || resp.indexOf("\"code\":200") < 0) {
+      throw new Error("http=" + status + " body=" + resp)
+    }
+    return resp
+  } finally {
+    const c = conn
+    if (c != null) {
+      c.disconnect()
+    }
+  }
+}
+
+function resolveAttendanceTrackingSegmentsFromResponse(responseText: string): UTSJSONObject {
+  const result = {} as UTSJSONObject
+  const records = parseTodayAttendanceRecords(responseText)
+  if (records.length == 0) {
+    result["allowMorning"] = false
+    result["allowAfternoon"] = false
+    result["hasRecords"] = false
+    return result
+  }
+
+  const clockInRecords = [] as Array<UTSJSONObject>
+  const morningRecords = [] as Array<UTSJSONObject>
+  const clockOutRecords = [] as Array<UTSJSONObject>
+
+  for (let i = 0; i < records.length; i++) {
+    const item = records[i]
+    const clockType = readNumber(item, "clockType", -1)
+    const isHalfDay = readNumber(item, "isHalfDay", 0)
+    if (clockType == 1) {
+      clockInRecords.push(item)
+      if (isHalfDay != 1) {
+        morningRecords.push(item)
+      }
+    } else if (clockType == 2) {
+      clockOutRecords.push(item)
+    }
+  }
+
+  const morningOff = hasOffOnlyAttendanceRecord(morningRecords)
+  const hasClockInRecord = clockInRecords.length > 0
+  let hasValidClockInRecord = false
+  for (let i = 0; i < clockInRecords.length; i++) {
+    if (!isOffAttendanceRecord(clockInRecords[i])) {
+      hasValidClockInRecord = true
+      break
+    }
+  }
+  const afternoonLockedByClockIn = hasClockInRecord && !hasValidClockInRecord
+  const afternoonOff = hasOffOnlyAttendanceRecord(clockOutRecords)
+
+  result["allowMorning"] = !morningOff
+  result["allowAfternoon"] = !afternoonLockedByClockIn && !afternoonOff
+  result["hasRecords"] = true
+  return result
+}
+
+function parseTodayAttendanceRecords(responseText: string): Array<UTSJSONObject> {
+  const rowsArrayText = extractJsonArrayByKey(responseText, "rows")
+  const arrayText = rowsArrayText.length > 0 ? rowsArrayText : extractJsonArrayByKey(responseText, "data")
+  if (arrayText.length == 0) return [] as Array<UTSJSONObject>
+
+  const objectTexts = splitTopLevelJsonObjects(arrayText)
+  const records = [] as Array<UTSJSONObject>
+  for (let i = 0; i < objectTexts.length; i++) {
+    const objectText = objectTexts[i]
+    const record = {} as UTSJSONObject
+    record["clockType"] = extractNumberFieldFromJsonObject(objectText, "clockType", -1)
+    record["status"] = extractNumberFieldFromJsonObject(objectText, "status", -1)
+    record["attendanceType"] = extractNumberFieldFromJsonObject(objectText, "attendanceType", -1)
+    record["isHalfDay"] = extractNumberFieldFromJsonObject(objectText, "isHalfDay", 0)
+    records.push(record)
+  }
+  return records
+}
+
+function extractJsonArrayByKey(text: string, key: string): string {
+  const keyToken = "\"" + key + "\""
+  const keyIndex = text.indexOf(keyToken)
+  if (keyIndex < 0) return ""
+
+  const start = text.indexOf("[", keyIndex)
+  if (start < 0) return ""
+
+  let depth = 0
+  let inString = false
+  let escaping = false
+  for (let i = start; i < text.length; i++) {
+    const ch = text.charAt(i)
+    if (escaping) {
+      escaping = false
+      continue
+    }
+    if (inString && ch == "\\") {
+      escaping = true
+      continue
+    }
+    if (ch == "\"") {
+      inString = !inString
+      continue
+    }
+    if (inString) continue
+    if (ch == "[") {
+      depth += 1
+      continue
+    }
+    if (ch == "]") {
+      depth -= 1
+      if (depth == 0) {
+        return text.substring(start, i + 1)
+      }
+    }
+  }
+  return ""
+}
+
+function splitTopLevelJsonObjects(arrayText: string): Array<string> {
+  const result = [] as Array<string>
+  let depth = 0
+  let inString = false
+  let escaping = false
+  let objectStart = -1
+
+  for (let i = 0; i < arrayText.length; i++) {
+    const ch = arrayText.charAt(i)
+    if (escaping) {
+      escaping = false
+      continue
+    }
+    if (inString && ch == "\\") {
+      escaping = true
+      continue
+    }
+    if (ch == "\"") {
+      inString = !inString
+      continue
+    }
+    if (inString) continue
+
+    if (ch == "{") {
+      if (depth == 0) {
+        objectStart = i
+      }
+      depth += 1
+      continue
+    }
+    if (ch == "}") {
+      depth -= 1
+      if (depth == 0 && objectStart >= 0) {
+        result.push(arrayText.substring(objectStart, i + 1))
+        objectStart = -1
+      }
+    }
+  }
+
+  return result
+}
+
+function extractNumberFieldFromJsonObject(text: string, key: string, fallback: number): number {
+  const keyToken = "\"" + key + "\""
+  const keyIndex = text.indexOf(keyToken)
+  if (keyIndex < 0) return fallback
+
+  const colonIndex = text.indexOf(":", keyIndex + keyToken.length)
+  if (colonIndex < 0) return fallback
+
+  let start = colonIndex + 1
+  while (start < text.length) {
+    const ch = text.charAt(start)
+    if (ch != " " && ch != "\n" && ch != "\r" && ch != "\t") {
+      break
+    }
+    start += 1
+  }
+  if (start >= text.length) return fallback
+  if (text.indexOf("null", start) == start) return fallback
+
+  let end = start
+  while (end < text.length) {
+    const ch = text.charAt(end)
+    const isNumberChar =
+      (ch >= "0" && ch <= "9") ||
+      ch == "-" ||
+      ch == "+" ||
+      ch == "."
+    if (!isNumberChar) break
+    end += 1
+  }
+  if (end <= start) return fallback
+
+  const parsed = parseFloat(text.substring(start, end))
+  if (!Number.isFinite(parsed)) return fallback
+  return Math.floor(parsed)
+}
+
+function isOffAttendanceRecord(record: UTSJSONObject): boolean {
+  const status = readNumber(record, "status", -1)
+  const attendanceType = readNumber(record, "attendanceType", -1)
+  const isPaidLeave = status == 0 && attendanceType == 3
+  return status == 4 || status == 5 || status == 6 || isPaidLeave
+}
+
+function hasOffOnlyAttendanceRecord(records: Array<UTSJSONObject>): boolean {
+  if (records.length == 0) return false
+
+  let hasOffRecord = false
+  let hasValidRecord = false
+  for (let i = 0; i < records.length; i++) {
+    if (isOffAttendanceRecord(records[i])) {
+      hasOffRecord = true
+    } else {
+      hasValidRecord = true
+      break
+    }
+  }
+  return hasOffRecord && !hasValidRecord
+}
+
+function getTodayDateKey(): string {
+  const now = new Date()
+  const pad = (n: number): string => n < 10 ? "0" + n : utsToString(n)
+  return now.getFullYear() + "-" + pad(now.getMonth() + 1) + "-" + pad(now.getDate())
+}
+
+function emitStart(success: boolean, message: string): void {
+  const event = buildBaseEvent("start")
+  event["success"] = success
+  event["message"] = message
+  emitEvent(event)
+}
+
+function emitUpload(success: boolean, count: number, queueSize: number, message: string): void {
+  const event = buildBaseEvent("upload")
+  event["success"] = success
+  event["count"] = count
+  event["queueSize"] = queueSize
+  event["message"] = message
+  emitEvent(event)
+}
+
+function emitError(message: string): void {
+  const event = buildBaseEvent("error")
+  event["message"] = message
+  emitEvent(event)
+}
+
+function emitEvent(event: UTSJSONObject): void {
+  UTSAndroid.getDispatcher("main").async(function(_): void {
+    const cb = callbackRef
+    if (cb == null) return
+    try {
+      cb(event)
+    } catch (e) {
+      // callback disposed by js side
+    }
+  })
+}
+
+function buildBaseEvent(type: string): UTSJSONObject {
+  const event = {} as UTSJSONObject
+  event["type"] = type
+  event["pluginVersion"] = PLUGIN_VERSION
+  event["timestamp"] = Date.now()
+  return event
+}
+
+function createNotificationChannel(context: Context): void {
+  if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+  const manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+  if (manager == null) return
+  const channel = new NotificationChannel(CHANNEL_ID, "GPS追踪服务(UTS)", NotificationManager.IMPORTANCE_LOW)
+  channel.setDescription("后台定位与轨迹上传")
+  manager.createNotificationChannel(channel)
+}
+
+function createNotification(context: Context): Notification {
+  const builder = new NotificationCompat.Builder(context, CHANNEL_ID)
+  builder.setContentTitle(titleText.length > 0 ? titleText : "GPS追踪中")
+  builder.setContentText(contentText.length > 0 ? contentText : "正在后台记录位置信息")
+  builder.setSmallIcon(context.getApplicationInfo().icon)
+  builder.setOngoing(true)
+  builder.setPriority(NotificationCompat.PRIORITY_LOW)
+
+  const activity = UTSAndroid.getUniActivity()
+  if (activity != null) {
+    const intent = new Intent(activity, activity.javaClass)
+    intent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+    const pendingIntent = PendingIntent.getActivity(
+      activity,
+      0,
+      intent,
+      PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+    )
+    builder.setContentIntent(pendingIntent)
+  }
+
+  return builder.build()
+}
+
+function applyOptions(options: UTSJSONObject): void {
+  intervalMs = normalizeInterval(readNumber(options, "interval", 15000))
+  titleText = readString(options, "title", "GPS追踪中")
+  contentText = readString(options, "content", "正在后台记录位置信息（UTS）")
+  baseUrl = trimTrailingSlash(readString(options, "baseUrl", ""))
+  token = readString(options, "token", "")
+  employeeId = readNumber(options, "employeeId", 0)
+  trackMode = readNumber(options, "trackMode", 1)
+  workStartTime = readString(options, "workStartTime", "09:00")
+  workEndTime = readString(options, "workEndTime", "17:30")
+  morningEndTime = readString(options, "morningEndTime", "11:30")
+  afternoonStartTime = readString(options, "afternoonStartTime", "13:30")
+  allowMorning = readBoolean(options, "allowMorning", true)
+  allowAfternoon = readBoolean(options, "allowAfternoon", true)
+  attendancePermissionRefreshInFlight = false
+  lastAttendancePermissionRefreshAt = 0
+  afternoonAttendanceConfirmedDate = ""
+}
+
+function normalizeInterval(value: number): number {
+  if (!Number.isFinite(value) || value < 5000) return 15000
+  return Math.floor(value)
+}
+
+function readString(obj: UTSJSONObject, key: string, fallback: string): string {
+  const value = obj[key]
+  if (value == null) return fallback
+  const str = utsToString(value)
+  return str.length > 0 ? str : fallback
+}
+
+function readNumber(obj: UTSJSONObject, key: string, fallback: number): number {
+  const raw = obj[key]
+  if (raw == null) return fallback
+  if (typeof raw === "number") {
+    if (Number.isFinite(raw)) return Math.floor(raw)
+    return fallback
+  }
+  const parsed = parseFloat(utsToString(raw))
+  if (Number.isFinite(parsed)) return Math.floor(parsed)
+  return fallback
+}
+
+function readBoolean(obj: UTSJSONObject, key: string, fallback: boolean): boolean {
+  const raw = obj[key]
+  if (raw == null) return fallback
+  if (typeof raw === "boolean") return raw
+  if (typeof raw === "number") return raw != 0
+  const text = utsToString(raw).toLowerCase()
+  if (text == "true" || text == "1") return true
+  if (text == "false" || text == "0") return false
+  return fallback
+}
+
+function readDouble(obj: UTSJSONObject, key: string, fallback: number): number {
+  const raw = obj[key]
+  if (raw == null) return fallback
+  if (typeof raw === "number") {
+    if (Number.isFinite(raw)) return raw
+    return fallback
+  }
+  const parsed = parseFloat(utsToString(raw))
+  if (Number.isFinite(parsed)) return parsed
+  return fallback
+}
+
+function isValidCoordinate(lat: number, lng: number): boolean {
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return false
+  if (lat == 0 || lng == 0) return false
+  return true
+}
+
+function isInAllowedTrackingTime(): boolean {
+  const now = new Date()
+  const currentMinutes = now.getHours() * 60 + now.getMinutes()
+  const morningStart = parseMinutes(workStartTime, 9 * 60)
+  const morningEnd = parseMinutes(morningEndTime, 11 * 60 + 30)
+  const afternoonStart = parseMinutes(afternoonStartTime, 13 * 60 + 30)
+  const afternoonEnd = parseMinutes(workEndTime, 17 * 60 + 30)
+  const inMorning = allowMorning &&
+    (currentMinutes >= morningStart && currentMinutes <= morningEnd)
+  const inAfternoon = allowAfternoon &&
+    (currentMinutes >= afternoonStart && currentMinutes <= afternoonEnd)
+  return inMorning || inAfternoon
+}
+
+function parseMinutes(hhmm: string, fallback: number): number {
+  try {
+    const parts = hhmm.split(":")
+    if (parts.length != 2) return fallback
+    const h = parseFloat(utsToString(parts[0]))
+    const m = parseFloat(utsToString(parts[1]))
+    if (!Number.isFinite(h) || !Number.isFinite(m)) return fallback
+    return Math.floor(h) * 60 + Math.floor(m)
+  } catch (e) {
+    return fallback
+  }
+}
+
+function formatDateTime(timestamp: number): string {
+  const d = new Date(timestamp)
+  const pad = (n: number): string => n < 10 ? "0" + n : utsToString(n)
+  return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) +
+    " " + pad(d.getHours()) + ":" + pad(d.getMinutes()) + ":" + pad(d.getSeconds())
+}
+
+function trimTrailingSlash(input: string): string {
+  let out = input.trim()
+  while (out.endsWith("/")) {
+    out = out.substring(0, out.length - 1)
+  }
+  return out
+}
+
+function buildAuthHeader(rawToken: string): string {
+  return rawToken.startsWith("Bearer ") ? rawToken : "Bearer " + rawToken
+}
+
+function safeError(e: any): string {
+  if (e == null) return "unknown"
+  if (typeof e === "string") return e as string
+  return utsToString(e)
+}
+
+function readAll(reader: BufferedReader): string {
+  let line = reader.readLine()
+  let buffer = ""
+  while (line != null) {
+    buffer += utsToString(line)
+    line = reader.readLine()
+  }
+  return buffer
+}

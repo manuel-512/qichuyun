@@ -1,0 +1,46 @@
+apply plugin: 'com.android.library'
+
+android {
+    compileSdkVersion 33
+
+    defaultConfig {
+        minSdkVersion 21
+        targetSdkVersion 33
+        versionCode 1
+        versionName "1.0.0"
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+}
+
+repositories {
+    maven { url 'https://maven.aliyun.com/repository/public' }
+    google()
+    mavenCentral()
+}
+
+dependencies {
+    // uni-app SDK
+    compileOnly 'io.dcloud:uniapp:3.0.0'
+
+    // 网易云信呼叫SDK
+    implementation files('libs/nertc-sdk-5.9.21.jar')
+
+    // 阿里云语音SDK - 通过Maven依赖自动下载
+    implementation 'com.alibaba.nls:nls-sdk-transcriber:4.0.0'
+
+    // 基础依赖
+    implementation 'androidx.appcompat:appcompat:1.6.1'
+    implementation 'com.alibaba.fastjson:fastjson:1.2.83'
+    implementation 'com.squareup.okhttp3:okhttp:4.11.0'
+}

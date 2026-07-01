@@ -1,0 +1,121 @@
+// #ifdef APP-IOS
+import {
+  isSupported as isSupportedIOS,
+  ensureKeyPair as ensureKeyPairIOS,
+  getPublicKey as getPublicKeyIOS,
+  sign as signIOS,
+  getKeyAlgorithm as getKeyAlgorithmIOS,
+  getDeviceIdentifier as getDeviceIdentifierIOS,
+  getLastError as getLastErrorIOS
+} from './utssdk/app-ios/index.uts'
+// #endif
+
+// #ifdef APP-HARMONY
+import {
+  isSupported as isSupportedHarmony,
+  ensureKeyPair as ensureKeyPairHarmony,
+  getPublicKey as getPublicKeyHarmony,
+  sign as signHarmony,
+  getKeyAlgorithm as getKeyAlgorithmHarmony,
+  getDeviceIdentifier as getDeviceIdentifierHarmony,
+  getLastError as getLastErrorHarmony
+} from './utssdk/app-harmony/index.uts'
+// #endif
+
+export function isSupported(): boolean {
+  // #ifdef APP-HARMONY
+  return isSupportedHarmony()
+  // #endif
+
+  // #ifdef APP-IOS
+  return isSupportedIOS()
+  // #endif
+
+  // #ifndef APP-IOS
+  return false
+  // #endif
+}
+
+export function ensureKeyPair(): boolean {
+  // #ifdef APP-HARMONY
+  return ensureKeyPairHarmony()
+  // #endif
+
+  // #ifdef APP-IOS
+  return ensureKeyPairIOS()
+  // #endif
+
+  // #ifndef APP-IOS
+  return false
+  // #endif
+}
+
+export function getPublicKey(): string {
+  // #ifdef APP-HARMONY
+  return getPublicKeyHarmony()
+  // #endif
+
+  // #ifdef APP-IOS
+  return getPublicKeyIOS()
+  // #endif
+
+  // #ifndef APP-IOS
+  return ""
+  // #endif
+}
+
+export function sign(challenge: string): string {
+  // #ifdef APP-HARMONY
+  return signHarmony(challenge)
+  // #endif
+
+  // #ifdef APP-IOS
+  return signIOS(challenge)
+  // #endif
+
+  // #ifndef APP-IOS
+  return ""
+  // #endif
+}
+
+export function getKeyAlgorithm(): string {
+  // #ifdef APP-HARMONY
+  return getKeyAlgorithmHarmony()
+  // #endif
+
+  // #ifdef APP-IOS
+  return getKeyAlgorithmIOS()
+  // #endif
+
+  // #ifndef APP-IOS
+  return "EC"
+  // #endif
+}
+
+export function getDeviceIdentifier(): string {
+  // #ifdef APP-HARMONY
+  return getDeviceIdentifierHarmony()
+  // #endif
+
+  // #ifdef APP-IOS
+  return getDeviceIdentifierIOS()
+  // #endif
+
+  // #ifndef APP-IOS
+  return ""
+  // #endif
+}
+
+export function getLastError(): string {
+  // #ifdef APP-HARMONY
+  return getLastErrorHarmony()
+  // #endif
+
+  // #ifdef APP-IOS
+  return getLastErrorIOS()
+  // #endif
+
+  // #ifndef APP-IOS
+  return ""
+  // #endif
+}

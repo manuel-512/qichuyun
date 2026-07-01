@@ -1,0 +1,7 @@
+{
+  "minSdkVersion": 21,
+  "dependencies": [
+    "androidx.core:core:1.10.0",
+    "androidx.work:work-runtime:2.8.1"
+  ]
+}

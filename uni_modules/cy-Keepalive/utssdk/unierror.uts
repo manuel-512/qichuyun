@@ -1,0 +1,45 @@
+/**
+ * cy-Keepalive 错误处理
+ */
+import { KeepAliveErrorCode, KeepAliveFail } from "./interface.uts"
+
+/**
+ * 错误主题
+ */
+export const KeepAliveErrorSubject = 'cy-Keepalive'
+
+/**
+ * 错误信息映射
+ */
+export const KeepAliveErrors : Map<KeepAliveErrorCode, string> = new Map([
+  [9010001, '保活初始化失败'],
+  [9010002, '启动保活失败'],
+  [9010003, '停止保活失败'],
+  [9010004, '权限不足，请检查是否授予必要权限'],
+  [9010005, '不支持的平台'],
+  [9010006, '保活服务未启动'],
+  [9010007, '配置参数错误'],
+  [9010008, '定位服务未启用'],
+  [9010009, '定位权限未授予'],
+])
+
+/**
+ * 错误对象实现
+ */
+export class KeepAliveFailImpl extends UniError implements KeepAliveFail {
+  override errCode: KeepAliveErrorCode
+
+  constructor(errCode : KeepAliveErrorCode) {
+    super()
+    this.errSubject = KeepAliveErrorSubject
+    this.errCode = errCode
+    this.errMsg = KeepAliveErrors.get(errCode) ?? ""
+  }
+}
+
+/**
+ * 创建错误对象
+ */
+export function createError(errCode : KeepAliveErrorCode) : KeepAliveFailImpl {
+  return new KeepAliveFailImpl(errCode)
+}

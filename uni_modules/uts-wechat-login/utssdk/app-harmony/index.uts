@@ -1,0 +1,30 @@
+import Want from '@ohos.app.ability.Want'
+
+type WechatResultCallback = (result: UTSJSONObject) => void
+
+const STUB_MESSAGE: string = "requestWechatCode:fail Harmony WeChat SDK is not bundled"
+
+function invokeCallback(options: UTSJSONObject, name: string, payload: UTSJSONObject): void {
+  const callback: WechatResultCallback | null = options[name] as WechatResultCallback | null
+  if (callback != null) {
+    callback(payload)
+  }
+}
+
+export function requestWechatCode(options: UTSJSONObject): UTSJSONObject {
+  const failPayload: UTSJSONObject = {
+    errMsg: STUB_MESSAGE,
+    errCode: -1
+  } as UTSJSONObject
+  const completePayload: UTSJSONObject = {
+    errMsg: STUB_MESSAGE
+  } as UTSJSONObject
+
+  invokeCallback(options, "fail", failPayload)
+  invokeCallback(options, "complete", completePayload)
+  return failPayload
+}
+
+export function handleWechatWant(want: Want): boolean {
+  return false
+}

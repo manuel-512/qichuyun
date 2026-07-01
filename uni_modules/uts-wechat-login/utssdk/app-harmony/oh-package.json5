@@ -1,0 +1,11 @@
+{
+  "name": "@uni_modules/uts-wechat-login",
+  "version": "1.0.0",
+  "description": "Harmony WeChat login bridge for uni-app",
+  "main": "utssdk/app-harmony/index.ets",
+  "author": "",
+  "license": "",
+  "dependencies": {
+    "@tencent/wechat_open_sdk": "^1.0.17"
+  }
+}

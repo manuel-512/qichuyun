@@ -1,0 +1,116 @@
+import { NotificationConfig, createDefaultNotificationConfig } from './types.uts'
+
+export class NotificationManager {
+  private config: NotificationConfig = createDefaultNotificationConfig()
+
+  setTitle(title: string): void {
+    this.config.title = title
+  }
+
+  setContent(content: string): void {
+    this.config.content = content
+  }
+
+  setSmallIcon(iconName: string): void {
+    this.config.smallIconName = iconName
+  }
+
+  setLargeIcon(iconName: string): void {
+    this.config.largeIconName = iconName
+  }
+
+  setChannelId(channelId: string): void {
+    this.config.channelId = channelId
+  }
+
+  setChannelName(channelName: string): void {
+    this.config.channelName = channelName
+  }
+
+  setChannelImportance(importance: number): void {
+    this.config.channelImportance = importance
+  }
+
+  setLockscreenVisibility(visibility: number): void {
+    this.config.lockscreenVisibility = visibility
+  }
+
+  enableVibration(enable: boolean): void {
+    this.config.vibrationEnabled = enable
+  }
+
+  setNotifaicationSoundEnable(enable: boolean): void {
+    this.config.soundEnabled = enable
+  }
+
+  setNotifationId(id: number): void {
+    this.config.notificationId = id
+  }
+
+  setNotifationMsgGroup(group: string): void {
+    this.config.notificationGroup = group
+  }
+
+  setNotifationExterData(data: string): void {
+    this.config.notificationExterData = data
+  }
+
+  setAutoCancel(autoCancel: boolean): void {
+    this.config.autoCancel = autoCancel
+  }
+
+  update(): void {
+    let center = UNUserNotificationCenter.currentNotificationCenter()
+    
+    let content = UNMutableNotificationContent()
+    content.title = this.config.title
+    content.body = this.config.content
+    content.sound = this.config.soundEnabled ? UNNotificationSound.default() : nil
+    
+    if (this.config.notificationExterData.length > 0) {
+      content.userInfo = ["data": this.config.notificationExterData]
+    }
+    
+    let request = UNNotificationRequest("keeplive_" + this.config.notificationId.toString(), content, nil)
+    
+    center.add(request, { (error: NSError?) in
+      if (error != null) {
+        console.log("cy-Keepalive: iOS通知发送失败: " + error!.localizedDescription)
+      } else {
+        console.log("cy-Keepalive: iOS通知已发送")
+      }
+    })
+  }
+
+  cancel(id: number): void {
+    let center = UNUserNotificationCenter.currentNotificationCenter()
+    center.removePendingNotificationRequests(["keeplive_" + id.toString()])
+    center.removeDeliveredNotifications(["keeplive_" + id.toString()])
+    console.log("cy-Keepalive: iOS取消通知: " + id.toString())
+  }
+
+  cancelGroup(group: string): void {
+    let center = UNUserNotificationCenter.currentNotificationCenter()
+    center.removeAllPendingNotificationRequests()
+    center.removeAllDeliveredNotifications()
+    console.log("cy-Keepalive: iOS取消所有通知")
+  }
+
+  checkEnabled(): boolean {
+    let settings = UIApplication.shared.currentUserNotificationSettings
+    if (settings != null) {
+      return settings!.types.rawValue != 0
+    }
+    return false
+  }
+
+  openSettings(): void {
+    let urlStr = UIApplication.openSettingsURLString
+    if (urlStr != null) {
+      let nsUrl = NSURL.URLWithString(urlStr)
+      if (nsUrl != null) {
+        UIApplication.shared.openURL(nsUrl!)
+      }
+    }
+  }
+}

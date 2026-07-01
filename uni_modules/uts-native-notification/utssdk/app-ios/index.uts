@@ -1,0 +1,88 @@
+/**
+ * uts-native-notification - iOS bridge
+ * Use local notifications for in-app banner + notification center.
+ */
+function getManager(): NotificationManagerIOS {
+  return NotificationManagerIOS.shared
+}
+
+function toSwiftOptions(options: UTSJSONObject, keys: Array<string>): [String: Any] {
+  const swiftOptions: Map<string, any> = new Map()
+  for (const key of keys) {
+    const val = options[key]
+    if (val != null) {
+      swiftOptions.set(key, val)
+    }
+  }
+  return swiftOptions as [String: Any]
+}
+
+export function showPendingApprovalNotification(options: UTSJSONObject): void {
+  const manager = getManager()
+  const swiftOptions = toSwiftOptions(options, ["businessType", "employeeName", "count"])
+  manager.showPending(options = swiftOptions as [String: Any])
+}
+
+export function hidePendingApprovalNotification(options: UTSJSONObject): void {
+  const manager = getManager()
+  const swiftOptions = toSwiftOptions(options, ["businessType"])
+  manager.hidePending(options = swiftOptions as [String: Any])
+}
+
+export function showApprovalResultNotification(options: UTSJSONObject): void {
+  const manager = getManager()
+  const swiftOptions = toSwiftOptions(options, ["businessType", "count", "result", "approverName"])
+  manager.showResult(options = swiftOptions as [String: Any])
+}
+
+export function hideApprovalResultNotification(options: UTSJSONObject): void {
+  const manager = getManager()
+  const swiftOptions = toSwiftOptions(options, ["businessType"])
+  manager.hideResult(options = swiftOptions as [String: Any])
+}
+
+export function hideAllNotifications(): void {
+  const manager = getManager()
+  manager.hideAll()
+}
+
+export function setAppBadgeNumber(count: number): void {
+  const manager = getManager()
+  manager.setBadgeNumber(count)
+}
+
+export function showBusinessNotification(options: UTSJSONObject): void {
+  const manager = getManager()
+  const swiftOptions = toSwiftOptions(options, ["businessType", "title", "content", "count", "businessId", "customerId"])
+  manager.showBusiness(options = swiftOptions as [String: Any])
+}
+
+export function hideBusinessNotification(options: UTSJSONObject): void {
+  const manager = getManager()
+  const swiftOptions = toSwiftOptions(options, ["businessType"])
+  manager.hideBusiness(options = swiftOptions as [String: Any])
+}
+
+export function checkNotificationPermission(): boolean {
+  return getManager().checkPermission()
+}
+
+export function requestNotificationPermission(): void {
+  getManager().requestPermission()
+}
+
+export function getPluginVersion(): string {
+  return getManager().getVersion()
+}
+
+export function startApprovalPolling(options: UTSJSONObject): UTSJSONObject {
+  return { success: false, message: "iOS background polling not supported" }
+}
+
+export function stopApprovalPolling(): UTSJSONObject {
+  return { success: true, message: "stopped" }
+}
+
+export function getApprovalPollingState(): UTSJSONObject {
+  return { running: false, platform: "ios" }
+}

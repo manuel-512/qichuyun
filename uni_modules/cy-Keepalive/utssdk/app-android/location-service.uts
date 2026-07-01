@@ -1,0 +1,406 @@
+type LocationServiceConfig = {
+  interval: number
+  minDistance: number
+}
+
+let locationServiceInstance: LocationService | null = null
+let debugLogEnabled: boolean = false
+
+export function getLocationServiceInstance(): LocationService | null {
+  return locationServiceInstance
+}
+
+export function setDebugLogEnabled(enabled: boolean): void {
+  debugLogEnabled = enabled
+}
+
+export function isDebugLogEnabled(): boolean {
+  return debugLogEnabled
+}
+
+function debugLog(message: string): void {
+  if (debugLogEnabled) {
+    console.log(message)
+  }
+}
+
+export class LocationService extends android.app.Service {
+  private locationManager: android.location.LocationManager | null = null
+  private notificationManager: android.app.NotificationManager | null = null
+  private handler: android.os.Handler | null = null
+  private locationRunnable: java.lang.Runnable | null = null
+  private notificationId: Int = 10087
+  private channelId: string = "cy_keepalive_location"
+  private channelName: string = "定位服务"
+  
+  private isRunning: boolean = false
+  private config: LocationServiceConfig = { interval: 2000, minDistance: 0 } as LocationServiceConfig
+  private bestLocation: android.location.Location | null = null
+  private lastCallbackTime: number = 0
+  private lastLocationTime: number = 0
+  private minCallbackInterval: number = 1000
+  private updateCount: number = 0
+
+  constructor() {
+    super()
+  }
+
+  override onCreate(): void {
+    super.onCreate()
+    locationServiceInstance = this
+    try {
+      this.locationManager = this.getSystemService(android.content.Context.LOCATION_SERVICE) as android.location.LocationManager
+      this.notificationManager = this.getSystemService(android.content.Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+      this.handler = new android.os.Handler(android.os.Looper.getMainLooper())
+      debugLog("cy-Keepalive: LocationService onCreate")
+    } catch (e: Exception) {
+      console.log("cy-Keepalive: LocationService onCreate error: " + (e as Exception).message)
+    }
+  }
+
+  override onStartCommand(intent: android.content.Intent, flags: Int, startId: Int): Int {
+    debugLog("cy-Keepalive: LocationService onStartCommand")
+    try {
+      if (!this.isRunning) {
+        this.startForegroundService()
+        this.isRunning = true
+      }
+    } catch (e: Exception) {
+      console.log("cy-Keepalive: onStartCommand error: " + (e as Exception).message)
+    }
+    return android.app.Service.START_STICKY
+  }
+
+  override onBind(intent: android.content.Intent): android.os.IBinder | null {
+    return null
+  }
+
+  override onDestroy(): void {
+    this.stopLocationUpdates()
+    this.isRunning = false
+    locationServiceInstance = null
+    debugLog("cy-Keepalive: LocationService onDestroy")
+    super.onDestroy()
+  }
+
+  setConfig(interval: number, minDistance: number): void {
+    this.config.interval = interval
+    this.config.minDistance = minDistance
+  }
+
+  setPollingInterval(intervalMs: number): void {
+    if (intervalMs < 1000) {
+      intervalMs = 1000
+    }
+    this.config.interval = intervalMs
+    debugLog("cy-Keepalive: 轮询间隔已设置为 " + intervalMs + "ms")
+  }
+
+  getPollingInterval(): number {
+    return this.config.interval
+  }
+
+  getBestLocation(): android.location.Location | null {
+    return this.bestLocation
+  }
+
+  getUpdateCount(): number {
+    return this.updateCount
+  }
+
+  private startForegroundService(): void {
+    debugLog("cy-Keepalive: 开始启动前台服务")
+    try {
+      if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+        const channel = new android.app.NotificationChannel(
+          this.channelId,
+          this.channelName,
+          android.app.NotificationManager.IMPORTANCE_LOW
+        )
+        channel.setDescription("后台定位服务")
+        channel.setShowBadge(false)
+        channel.enableLights(false)
+        channel.enableVibration(false)
+        channel.setSound(null, null)
+        if (this.notificationManager != null) {
+          this.notificationManager!.createNotificationChannel(channel)
+        }
+      }
+
+      const notification = this.buildNotification("定位服务运行中", "正在获取位置信息")
+      debugLog("cy-Keepalive: 通知创建成功，准备启动前台服务")
+      
+      this.startForeground(this.notificationId, notification)
+      debugLog("cy-Keepalive: 前台服务已启动")
+
+      this.startLocationUpdates()
+    } catch (e: Exception) {
+      console.log("cy-Keepalive: startForegroundService error: " + (e as Exception).message)
+    }
+  }
+
+  private buildNotification(title: string, content: string): android.app.Notification {
+    const packageName = this.getPackageName()
+    const pm = this.getPackageManager()
+    let launchIntent: android.content.Intent | null = null
+    try {
+      launchIntent = pm.getLaunchIntentForPackage(packageName)
+    } catch (e: Exception) {
+      debugLog("cy-Keepalive: 获取启动Intent失败")
+    }
+
+    let pendingIntentFlags: Int = android.app.PendingIntent.FLAG_UPDATE_CURRENT
+    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+      pendingIntentFlags = android.app.PendingIntent.FLAG_UPDATE_CURRENT | android.app.PendingIntent.FLAG_IMMUTABLE
+    }
+
+    const appIcon = this.getApplicationInfo().icon
+    const builder = new android.app.Notification.Builder(this, this.channelId)
+    builder.setContentTitle(title)
+    builder.setContentText(content)
+    
+    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+      builder.setSmallIcon(android.graphics.drawable.Icon.createWithResource(packageName, appIcon))
+    } else {
+      builder.setSmallIcon(appIcon)
+    }
+    
+    if (launchIntent != null) {
+      const pendingIntent = android.app.PendingIntent.getActivity(
+        this,
+        this.notificationId,
+        launchIntent,
+        pendingIntentFlags
+      )
+      builder.setContentIntent(pendingIntent)
+    }
+    
+    builder.setOngoing(true)
+    builder.setAutoCancel(false)
+
+    return builder.build()
+  }
+
+  private updateNotification(lat: number, lng: number, provider: string): void {
+    if (this.notificationManager == null) {
+      return
+    }
+    try {
+      const notification = this.buildNotification("定位服务运行中", lat.toFixed(4) + ", " + lng.toFixed(4) + " [" + provider + "]")
+      this.notificationManager!.notify(this.notificationId, notification)
+    } catch (e: Exception) {
+      debugLog("cy-Keepalive: 更新通知失败")
+    }
+  }
+
+  private startLocationUpdates(): void {
+    if (this.locationManager == null || this.handler == null) {
+      return
+    }
+
+    if (!this.checkLocationPermission()) {
+      console.log("cy-Keepalive: 定位权限未授予")
+      return
+    }
+
+    this.locationRunnable = new LocationPollRunnable(this)
+    this.handler!.post(this.locationRunnable!)
+    debugLog("cy-Keepalive: 定位轮询已启动")
+  }
+
+  private stopLocationUpdates(): void {
+    if (this.handler != null && this.locationRunnable != null) {
+      this.handler!.removeCallbacks(this.locationRunnable!)
+    }
+    this.locationRunnable = null
+    debugLog("cy-Keepalive: 定位更新已停止, 共收到" + this.updateCount + "次更新")
+  }
+
+  private checkLocationPermission(): boolean {
+    if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.M) {
+      return true
+    }
+
+    try {
+      const fineLocation = this.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)
+      const coarseLocation = this.checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION)
+      return fineLocation == android.content.pm.PackageManager.PERMISSION_GRANTED ||
+             coarseLocation == android.content.pm.PackageManager.PERMISSION_GRANTED
+    } catch (e: Exception) {
+      return false
+    }
+  }
+
+  @UTSJS.keepAlive
+  onLocationPolled(): void {
+    if (!this.isRunning || this.locationManager == null) {
+      return
+    }
+
+    debugLog("cy-Keepalive: 开始轮询位置, 当前更新次数=" + this.updateCount)
+
+    try {
+      const providers = this.locationManager!.getProviders(true)
+      if (providers != null && providers.size > 0) {
+        const count = providers.size
+        debugLog("cy-Keepalive: 可用定位提供者数量=" + count)
+        
+        for (let i: Int = 0; i < count; i = i + 1) {
+          const provider = providers.get(i as Int)
+          try {
+            const location = this.locationManager!.getLastKnownLocation(provider)
+            if (location != null) {
+              const locLat = location.getLatitude()
+              const locLng = location.getLongitude()
+              const locAcc = location.getAccuracy()
+              const locTime = location.getTime()
+              debugLog("cy-Keepalive: [" + provider + "] 位置: lat=" + locLat + ", lng=" + locLng + ", acc=" + locAcc + ", time=" + locTime)
+              
+              if (this.isBetterLocation(location, this.bestLocation)) {
+                debugLog("cy-Keepalive: [" + provider + "] 是更好的位置，更新最佳位置")
+                this.bestLocation = location
+              } else {
+                debugLog("cy-Keepalive: [" + provider + "] 不是更好的位置，跳过")
+              }
+            } else {
+              debugLog("cy-Keepalive: [" + provider + "] 无位置数据")
+            }
+          } catch (e: Exception) {
+            console.log("cy-Keepalive: [" + provider + "] 获取位置异常: " + (e as Exception).message)
+          }
+        }
+      } else {
+        debugLog("cy-Keepalive: 无可用定位提供者")
+      }
+    } catch (e: Exception) {
+      console.log("cy-Keepalive: 获取位置失败: " + (e as Exception).message)
+    }
+
+    try {
+      if (this.bestLocation != null) {
+        const now = java.lang.System.currentTimeMillis()
+        const locationTime = this.bestLocation!.getTime()
+        const timeSinceLastCallback = now - this.lastCallbackTime
+
+        debugLog("cy-Keepalive: 最佳位置时间=" + locationTime + ", 上次回调时间=" + this.lastLocationTime + ", 距上次回调=" + timeSinceLastCallback + "ms")
+
+        if (locationTime > this.lastLocationTime && timeSinceLastCallback >= this.minCallbackInterval) {
+          this.lastLocationTime = locationTime
+          this.lastCallbackTime = now
+          this.updateCount = this.updateCount + 1
+
+          const lat = this.bestLocation!.getLatitude()
+          const lng = this.bestLocation!.getLongitude()
+          const alt = this.bestLocation!.hasAltitude() ? this.bestLocation!.getAltitude() : 0.0
+          const spd = this.bestLocation!.hasSpeed() ? this.bestLocation!.getSpeed() : 0.0
+          const brg = this.bestLocation!.hasBearing() ? this.bestLocation!.getBearing() : 0.0
+          const acc = this.bestLocation!.getAccuracy()
+          const prov = this.bestLocation!.getProvider()
+          const provStr = prov != null ? prov : "unknown"
+
+          debugLog("cy-Keepalive: ==================== 定位更新 #" + this.updateCount + " ====================")
+          debugLog("cy-Keepalive: 纬度: " + lat)
+          debugLog("cy-Keepalive: 经度: " + lng)
+          debugLog("cy-Keepalive: 海拔: " + alt + " 米")
+          debugLog("cy-Keepalive: 速度: " + spd + " 米/秒")
+          debugLog("cy-Keepalive: 方向: " + brg + " 度")
+          debugLog("cy-Keepalive: 精度: " + acc + " 米")
+          debugLog("cy-Keepalive: 提供者: " + provStr)
+          debugLog("cy-Keepalive: 时间戳: " + locationTime)
+          debugLog("cy-Keepalive: ========================================================")
+
+          this.updateNotification(lat, lng, provStr)
+        } else {
+          debugLog("cy-Keepalive: 位置未更新或回调间隔太短，跳过回调")
+        }
+      } else {
+        debugLog("cy-Keepalive: 无最佳位置")
+      }
+    } catch (e: Exception) {
+      console.log("cy-Keepalive: 处理位置失败: " + (e as Exception).message)
+    }
+
+    try {
+      if (this.handler != null && this.locationRunnable != null && this.isRunning) {
+        const delayMs: Long = this.config.interval.toLong()
+        debugLog("cy-Keepalive: 下次轮询延迟 " + delayMs + "ms")
+        this.handler!.postDelayed(this.locationRunnable!, delayMs)
+      }
+    } catch (e: Exception) {
+      console.log("cy-Keepalive: 调度下一次轮询失败: " + (e as Exception).message)
+    }
+  }
+
+  private isBetterLocation(newLocation: android.location.Location, currentBestLocation: android.location.Location | null): boolean {
+    if (currentBestLocation == null) {
+      return true
+    }
+
+    const timeDelta = newLocation.getTime() - currentBestLocation.getTime()
+    const isSignificantlyNewer = timeDelta > 30000
+    const isSignificantlyOlder = timeDelta < -30000
+    const isNewer = timeDelta > 0
+
+    if (isSignificantlyNewer) {
+      return true
+    }
+
+    if (isSignificantlyOlder) {
+      return false
+    }
+
+    let newAccuracy: Float = newLocation.getAccuracy()
+    let bestAccuracy: Float = currentBestLocation.getAccuracy()
+    if (newAccuracy <= 0) {
+      newAccuracy = 999.0.toFloat()
+    }
+    if (bestAccuracy <= 0) {
+      bestAccuracy = 999.0.toFloat()
+    }
+
+    const accuracyDiff: Float = newAccuracy - bestAccuracy
+    const accuracyDelta: Int = java.lang.Math.round(accuracyDiff)
+    
+    const isLessAccurate = accuracyDelta > 0
+    const isMoreAccurate = accuracyDelta < 0
+    const isSignificantlyLessAccurate = accuracyDelta > 50
+
+    if (isMoreAccurate) {
+      return true
+    }
+
+    if (isNewer && !isLessAccurate) {
+      return true
+    }
+
+    if (isNewer && !isSignificantlyLessAccurate) {
+      return true
+    }
+
+    if (timeDelta > 60000) {
+      return true
+    }
+
+    return false
+  }
+}
+
+class LocationPollRunnable extends java.lang.Object implements java.lang.Runnable {
+  private service: LocationService | null = null
+
+  constructor(service: LocationService) {
+    super()
+    this.service = service
+  }
+
+  @UTSJS.keepAlive
+  override run(): void {
+    try {
+      if (this.service != null) {
+        this.service!.onLocationPolled()
+      }
+    } catch (e: Exception) {
+      console.log("cy-Keepalive: LocationPollRunnable error: " + (e as Exception).message)
+    }
+  }
+}

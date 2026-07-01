@@ -1,0 +1,89 @@
+function setBadgeNumber(count: number): void {
+  try {
+    if (typeof uni.setAppBadgeNumber === "function") {
+      uni.setAppBadgeNumber(Math.min(99, Math.max(0, count)))
+    }
+  } catch (e) {
+    console.warn("[UTS-Notification][Harmony] set badge failed")
+  }
+}
+
+function createLocalNotification(title: string, content: string, businessType: string, count: number): void {
+  if (typeof uni.createPushMessage !== "function") {
+    console.warn("[UTS-Notification][Harmony] createPushMessage unavailable")
+    return
+  }
+
+  try {
+    uni.createPushMessage({
+      title,
+      content,
+      payload: {
+        type: businessType === "pending" ? "pending_approval" : "approval_result",
+        businessType,
+        count
+      } as UTSJSONObject,
+      success() {
+        console.log("[UTS-Notification][Harmony] local notification shown: " + businessType)
+      },
+      fail() {
+        console.warn("[UTS-Notification][Harmony] local notification failed")
+      }
+    } as UTSJSONObject)
+    setBadgeNumber(count)
+  } catch (e) {
+    console.warn("[UTS-Notification][Harmony] local notification error")
+  }
+}
+
+export function showPendingApprovalNotification(options: UTSJSONObject): void {
+  createLocalNotification("Pending approvals", "You have pending approval requests.", "pending", 1)
+}
+
+export function hidePendingApprovalNotification(options: UTSJSONObject): void {
+  setBadgeNumber(0)
+}
+
+export function showApprovalResultNotification(options: UTSJSONObject): void {
+  createLocalNotification("Approval result", "You have unread approval results.", "approval_result", 1)
+}
+
+export function hideApprovalResultNotification(options: UTSJSONObject): void {
+  setBadgeNumber(0)
+}
+
+export function hideAllNotifications(): void {
+  setBadgeNumber(0)
+}
+
+export function showBusinessNotification(options: UTSJSONObject): void {
+  createLocalNotification("Customer reminder", "You have customer business to process.", "customer_business", 1)
+}
+
+export function hideBusinessNotification(options: UTSJSONObject): void {
+  setBadgeNumber(0)
+}
+
+export function checkNotificationPermission(): boolean {
+  return typeof uni.createPushMessage === "function"
+}
+
+export function requestNotificationPermission(): void {
+  // Harmony notification permission is handled by the runtime permission guide.
+}
+
+export function getPluginVersion(): string {
+  return "1.0.0-harmony"
+}
+
+export function startApprovalPolling(options: UTSJSONObject): UTSJSONObject {
+  return { success: false, message: "harmony foreground polling uses app runtime" }
+}
+
+export function stopApprovalPolling(): UTSJSONObject {
+  return { success: true }
+}
+
+export function getApprovalPollingState(): UTSJSONObject {
+  return { success: true, running: false, platform: "harmony" }
+}

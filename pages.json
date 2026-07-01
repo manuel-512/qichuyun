@@ -1,0 +1,356 @@
+{
+  "pages": [
+    {
+      "path": "pages/login",
+      "style": {
+        "navigationBarTitleText": "登录",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/register",
+      "style": {
+        "navigationBarTitleText": "注册"
+      }
+    },
+    {
+      "path": "pages/profile/complete",
+      "style": {
+        "navigationBarTitleText": "完善信息",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/index",
+      "style": {
+        "navigationBarTitleText": "起初云",
+        "navigationStyle": "custom",
+        "enablePullDownRefresh": true
+      }
+    },
+    {
+      "path": "pages/work/index",
+      "style": {
+        "navigationBarTitleText": "工作台",
+        "navigationStyle": "custom",
+        "enablePullDownRefresh": true
+      }
+    },
+    {
+      "path": "pages/admin/index",
+      "style": {
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/attendance/clock",
+      "style": {
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/attendance/my-track",
+      "style": {
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/gps/index",
+      "style": {
+        "navigationBarTitleText": "GPS定位",
+        "navigationStyle": "custom",
+        "enablePullDownRefresh": true
+      }
+    },
+    {
+      "path": "pages/messages/index",
+      "style": {
+        "navigationBarTitleText": "消息中心",
+        "navigationStyle": "custom",
+        "enablePullDownRefresh": true
+      }
+    },
+    {
+      "path": "pages/messages/detail",
+      "style": {
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/agent/sales/index",
+      "style": {
+        "navigationBarTitleText": "AI销售副驾",
+        "navigationStyle": "custom",
+        "enablePullDownRefresh": true
+      }
+    },
+    {
+      "path": "pages/mine/index",
+      "style": {
+        "navigationBarTitleText": "我的",
+        "navigationStyle": "custom",
+        "enablePullDownRefresh": true
+      }
+    },
+    {
+      "path": "pages/mine/avatar/index",
+      "style": {
+        "navigationBarTitleText": "修改头像"
+      }
+    },
+    {
+      "path": "pages/mine/info/index",
+      "style": {
+        "navigationBarTitleText": "个人信息"
+      }
+    },
+    {
+      "path": "pages/mine/info/edit",
+      "style": {
+        "navigationBarTitleText": "编辑资料"
+      }
+    },
+    {
+      "path": "pages/mine/pwd/index",
+      "style": {
+        "navigationBarTitleText": "修改密码"
+      }
+    },
+    {
+      "path": "pages/mine/wechat/index",
+      "style": {
+        "navigationBarTitleText": "微信绑定"
+      }
+    },
+    {
+      "path": "pages/mine/setting/index",
+      "style": {
+        "navigationBarTitleText": "应用设置"
+      }
+    },
+    {
+      "path": "pages/mine/help/index",
+      "style": {
+        "navigationBarTitleText": "常见问题"
+      }
+    },
+    {
+      "path": "pages/mine/about/index",
+      "style": {
+        "navigationBarTitleText": "关于我们"
+      }
+    },
+    {
+      "path": "pages/common/webview/index",
+      "style": {
+        "navigationBarTitleText": "浏览网页"
+      }
+    },
+    {
+      "path": "pages/common/textview/index",
+      "style": {
+        "navigationBarTitleText": "浏览文本"
+      }
+    },
+    {
+      "path": "pages/attendance/records",
+      "style": {
+        "navigationBarTitleText": "考勤记录",
+        "enablePullDownRefresh": true
+      }
+    },
+    {
+      "path": "pages/attendance/leave",
+      "style": {
+        "navigationBarTitleText": "请假申请"
+      }
+    },
+    {
+      "path": "pages/attendance/leave-list",
+      "style": {
+        "navigationBarTitleText": "请假记录"
+      }
+    },
+    {
+      "path": "pages/attendance/makeup",
+      "style": {
+        "navigationBarTitleText": "补卡申请"
+      }
+    },
+    {
+      "path": "pages/attendance/makeup-list",
+      "style": {
+        "navigationBarTitleText": "补卡记录"
+      }
+    },
+    {
+      "path": "pages/attendance/dayoff",
+      "style": {
+        "navigationBarTitleText": "调休申请"
+      }
+    },
+    {
+      "path": "pages/attendance/dayoff-list",
+      "style": {
+        "navigationBarTitleText": "调休记录"
+      }
+    },
+    {
+      "path": "pages/sales/index",
+      "style": {
+        "navigationBarTitleText": "招商管理"
+      }
+    },
+    {
+      "path": "pages/salesDaily/index",
+      "style": {
+        "navigationBarTitleText": "招商日报",
+        "enablePullDownRefresh": true
+      }
+    },
+    {
+      "path": "pages/salesControl/index",
+      "style": {
+        "navigationBarTitleText": "销控看板",
+        "enablePullDownRefresh": true
+      }
+    },
+    {
+      "path": "pages/customer/list",
+      "style": {
+        "navigationBarTitleText": "客户管理",
+        "navigationStyle": "custom",
+        "enablePullDownRefresh": true
+      }
+    },
+    {
+      "path": "pages/customer/detail",
+      "style": {
+        "navigationBarTitleText": "客户详情",
+        "enablePullDownRefresh": true
+      }
+    },
+    {
+      "path": "pages/customer/follow-add",
+      "style": {
+        "navigationBarTitleText": "添加跟进"
+      }
+    },
+    {
+      "path": "pages/customer/pool",
+      "style": {
+        "navigationBarTitleText": "公海池"
+      }
+    },
+    {
+      "path": "pages/customer/customer-add",
+      "style": {
+        "navigationBarTitleText": "新增客户"
+      }
+    },
+    {
+      "path": "pages/customer/import",
+      "style": {
+        "navigationBarTitleText": "客户批量导入"
+      }
+    },
+    {
+      "path": "pages/customer/transfer",
+      "style": {
+        "navigationBarTitleText": "选择接手人"
+      }
+    },
+    {
+      "path": "pages/call/list",
+      "style": {
+        "navigationBarTitleText": "通话记录",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/call/add",
+      "style": {
+        "navigationBarTitleText": "添加通话记录"
+      }
+    },
+    {
+      "path": "pages/finance/index",
+      "style": {
+        "navigationBarTitleText": "财务管理",
+        "enablePullDownRefresh": true
+      }
+    },
+    {
+      "path": "pages/salary/index",
+      "style": {
+        "navigationBarTitleText": "薪资查询"
+      }
+    },
+    {
+      "path": "pages/salary/detail",
+      "style": {
+        "navigationBarTitleText": "工资详情",
+        "enablePullDownRefresh": true
+      }
+    },
+    {
+      "path": "pages/employee/index",
+      "style": {
+        "navigationBarTitleText": "员工档案",
+        "navigationStyle": "custom",
+        "enablePullDownRefresh": true
+      }
+    },
+    {
+      "path": "pages/approval/detail",
+      "style": {
+        "navigationStyle": "custom"
+      }
+    }
+  ],
+  "tabBar": {
+    "color": "#94A3B8",
+    "selectedColor": "#141414",
+    "borderStyle": "white",
+    "backgroundColor": "#ffffff",
+    "list": [
+      {
+        "pagePath": "pages/index",
+        "iconPath": "static/images/tabbar/home.png",
+        "selectedIconPath": "static/images/tabbar/home_.png",
+        "text": "首页"
+      },
+      {
+        "pagePath": "pages/work/index",
+        "iconPath": "static/images/tabbar/work.png",
+        "selectedIconPath": "static/images/tabbar/work_.png",
+        "text": "工作台"
+      },
+      {
+        "pagePath": "pages/agent/sales/index",
+        "iconPath": "static/images/tabbar/work.png",
+        "selectedIconPath": "static/images/tabbar/work_.png",
+        "text": "AI副驾"
+      },
+      {
+        "pagePath": "pages/messages/index",
+        "iconPath": "static/images/tabbar/messages.png",
+        "selectedIconPath": "static/images/tabbar/messages_.png",
+        "text": "消息"
+      },
+      {
+        "pagePath": "pages/mine/index",
+        "iconPath": "static/images/tabbar/profile.png",
+        "selectedIconPath": "static/images/tabbar/profile_.png",
+        "text": "我的"
+      }
+    ]
+  },
+  "globalStyle": {
+    "navigationBarTextStyle": "black",
+    "navigationBarTitleText": "起初云",
+    "navigationBarBackgroundColor": "#FFFFFF",
+    "backgroundColor": "#F5F6FA",
+    "backgroundTextStyle": "dark"
+  }
+}

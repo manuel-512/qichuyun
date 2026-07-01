@@ -1,0 +1,1960 @@
+import { BusinessError } from '@kit.BasicServicesKit'
+import abilityAccessCtrl, { Permissions, PermissionRequestResult } from '@ohos.abilityAccessCtrl'
+import common from '@ohos.app.ability.common'
+import Want from '@ohos.app.ability.Want'
+import backgroundTaskManager from '@ohos.resourceschedule.backgroundTaskManager'
+import http from '@ohos.net.http'
+import wantAgent, { WantAgent } from '@ohos.wantAgent'
+import { geoLocationManager } from '@kit.LocationKit'
+import ohosGeoLocationManager from '@ohos.geoLocationManager'
+import {
+  IAMapLocationListener,
+  AMapLocationManagerImpl,
+  AMapLocationOption,
+  AMapLocation,
+  AMapLocationErrorInfo
+} from '@amap/amap_lbs_location'
+import { AMapLocationReGeocodeLanguage } from '@amap/amap_lbs_location'
+import { AMapLocationType } from '@amap/amap_lbs_location/src/main/ets/com/amap/interface/AMapLocationCommonObj'
+import { AMapPrivacyAgreeStatus, AMapPrivacyInfoStatus, AMapPrivacyShowStatus } from '@amap/amap_lbs_common'
+
+const PLUGIN_VERSION = "0.8.0-harmony-amap-strict-background-location"
+const MAX_NATIVE_QUEUE_SIZE = 300
+const MAX_FRESH_LOCATION_AGE_MS = 45000
+const BACKGROUND_BUNDLE_NAME = "cn.qichuyun.app"
+const BACKGROUND_ABILITY_NAME = "EntryAbility"
+const BACKGROUND_TASK_REQUEST_CODE = 61543
+const MIN_POLL_INTERVAL_MS = 15000
+const POLL_WATCHDOG_TIMEOUT_MS = 25000
+const BACKGROUND_TASK_CHECK_INTERVAL_MS = 20000
+const TRACKING_FRESHNESS_FACTOR = 3
+
+let running: boolean = false
+let queueSize: number = 0
+let updateCount: number = 0
+let lastError: string = ""
+let lastLocation: UTSJSONObject | null = null
+let backgroundEnabled: boolean = false
+let nativeQueueEnabled: boolean = false
+let nativeUploadEnabled: boolean = false
+let activeEmployeeId: string = ""
+let activeTrackMode: number = 1
+let activeBaseUrl: string = ""
+let activeToken: string = ""
+let nativeQueue: UTSJSONObject[] = []
+let nativeUploadTimer: number = 0
+let nativeUploadInFlight: boolean = false
+let nativeUploadSuccessCount: number = 0
+let nativeUploadFailureCount: number = 0
+let nativeUploadLastAttemptAt: number = 0
+let nativeUploadLastAt: number = 0
+let nativeUploadLastError: string = ""
+let nativeDedupSkipCount: number = 0
+let nativeStaleSkipCount: number = 0
+let nativeBackgroundTaskSkipCount: number = 0
+let nativePollUploadSkipCount: number = 0
+let lastNativeStaleAgeMs: number = 0
+let lastNativeBackgroundTaskSkipReason: string = ""
+let lastNativeRecordTimestamp: number = 0
+let lastNativeRecordKey: string = ""
+let permissionRequestInFlight: boolean = false
+let permissionRequestCount: number = 0
+let permissionRequestLastAt: number = 0
+let permissionRequestLastError: string = ""
+let permissionRequestLastResult: string = ""
+let permissionSettingInFlight: boolean = false
+let permissionSettingCount: number = 0
+let permissionSettingLastAt: number = 0
+let permissionSettingLastError: string = ""
+let permissionSettingLastResult: string = ""
+let activeCallback: ((location: geoLocationManager.Location) => void) | null = null
+let activeEventCallback: ((event: UTSJSONObject) => void) | null = null
+let activeIntervalMs: number = MIN_POLL_INTERVAL_MS
+let locationSubscriptionActive: boolean = false
+let locationSubscriptionStartCount: number = 0
+let locationSubscriptionRestartCount: number = 0
+let locationSubscriptionLastAt: number = 0
+let locationSubscriptionLastError: string = ""
+let lastLocationCallbackAt: number = 0
+let lastContinuousLocationAt: number = 0
+let lastPollSuccessAt: number = 0
+let lastFreshLocationAt: number = 0
+let lastNativeQueuedAt: number = 0
+let freshnessWatchdogLastAt: number = 0
+let freshnessWatchdogRestartCount: number = 0
+let freshnessWatchdogLastReason: string = ""
+let pollTimer: number = 0
+let pollEnabled: boolean = false
+let pollInFlight: boolean = false
+let pollStartedAt: number = 0
+let pollCount: number = 0
+let pollLastAt: number = 0
+let pollLastError: string = ""
+let backgroundTaskActive: boolean = false
+let backgroundTaskStarting: boolean = false
+let backgroundTaskStartCount: number = 0
+let backgroundTaskStopCount: number = 0
+let backgroundTaskLastError: string = ""
+let backgroundTaskContinuousTaskId: number = 0
+let backgroundTaskNotificationId: number = 0
+let backgroundTaskInfoCount: number = 0
+let backgroundTaskHasLocation: boolean = false
+let backgroundTaskHasDataTransfer: boolean = false
+let backgroundTaskUseStructuredRequest: boolean = false
+let backgroundTaskModeSupported: boolean = false
+let backgroundTaskReportedSuspendState: boolean = false
+let backgroundTaskRequestLastResult: string = ""
+let backgroundTaskLastCheckAt: number = 0
+let backgroundTaskRecoveryCount: number = 0
+let backgroundTaskCancelCount: number = 0
+let backgroundTaskSuspendCount: number = 0
+let backgroundTaskActiveCount: number = 0
+let backgroundTaskLastCancelReason: number = 0
+let backgroundTaskLastSuspendReason: number = 0
+let backgroundTaskLastSuspendState: boolean = false
+let backgroundTaskMonitorTimer: number = 0
+let backgroundTaskCallbacksRegistered: boolean = false
+let backgroundTaskCancelCallback: ((info: backgroundTaskManager.ContinuousTaskCancelInfo) => void) | null = null
+let backgroundTaskSuspendCallback: ((info: backgroundTaskManager.ContinuousTaskSuspendInfo) => void) | null = null
+let backgroundTaskActiveCallback: ((info: backgroundTaskManager.ContinuousTaskActiveInfo) => void) | null = null
+let activeLocationEngine: string = "amap"
+let activeAmapKey: string = ""
+let amapLocationManager: AMapLocationManagerImpl | null = null
+let amapLocationListener: IAMapLocationListener | null = null
+let amapLocationActive: boolean = false
+let amapLocationStartCount: number = 0
+let amapLocationStopCount: number = 0
+let amapLocationRestartCount: number = 0
+let amapLocationLastAt: number = 0
+let amapLocationLastError: string = ""
+let amapContinuousTaskActive: boolean = false
+let amapContinuousTaskStartCount: number = 0
+let amapContinuousTaskStopCount: number = 0
+let amapContinuousTaskLastError: string = ""
+
+type HarmonyWantAgentInfo = {
+  wants: Want[],
+  operationType: wantAgent.OperationType,
+  requestCode: number,
+  wantAgentFlags: wantAgent.WantAgentFlags[]
+}
+
+type HarmonyCoordinate = {
+  lat: number,
+  lng: number
+}
+
+function baseResult(type: string, success: boolean, message: string): UTSJSONObject {
+  return {
+    type,
+    success,
+    supported: true,
+    pluginVersion: PLUGIN_VERSION,
+    message
+  }
+}
+
+function logInfo(message: string): void {
+  console.info(`[QCY-Harmony-GPS] ${message}`)
+}
+
+function logWarn(message: string): void {
+  console.warn(`[QCY-Harmony-GPS] ${message}`)
+}
+
+function logError(message: string): void {
+  console.error(`[QCY-Harmony-GPS] ${message}`)
+}
+
+function getErrorMessage(error: BusinessError): string {
+  const code = error.code
+  const message = error.message
+  if (message.length > 0) {
+    return `${message} (${code})`
+  }
+  return `Harmony location error (${code})`
+}
+
+function getErrorText(error: BusinessError | null, fallback: string): string {
+  if (error == null) {
+    return fallback
+  }
+  const message = error.message
+  const code = error.code
+  if (message.length > 0) {
+    return `${message} (${code})`
+  }
+  return `${fallback} (${code})`
+}
+
+function getGenericErrorText(error: Error, fallback: string): string {
+  const message = error.message
+  if (message.length > 0) {
+    return message
+  }
+  return fallback
+}
+
+function getAmapErrorText(error: AMapLocationErrorInfo, fallback: string): string {
+  const message = error.errorMsg
+  const code = error.errorCode
+  if (message.length > 0) {
+    return `${message} (${code})`
+  }
+  return `${fallback} (${code})`
+}
+
+function buildRuntimePermissionList(): Permissions[] {
+  return [
+    "ohos.permission.APPROXIMATELY_LOCATION",
+    "ohos.permission.LOCATION",
+    "ohos.permission.LOCATION_IN_BACKGROUND",
+    "ohos.permission.KEEP_BACKGROUND_RUNNING"
+  ]
+}
+
+function buildBackgroundPermissionList(): Permissions[] {
+  return [
+    "ohos.permission.LOCATION_IN_BACKGROUND"
+  ]
+}
+
+function buildBackgroundModes(): string[] {
+  return [
+    "location"
+  ]
+}
+
+function buildBackgroundTaskRequest(agent: WantAgent): backgroundTaskManager.ContinuousTaskRequest {
+  const request = new backgroundTaskManager.ContinuousTaskRequest()
+  request.backgroundTaskModes = [
+    backgroundTaskManager.BackgroundTaskMode.MODE_LOCATION
+  ]
+  request.backgroundTaskSubmodes = [
+    backgroundTaskManager.BackgroundTaskSubmode.SUBMODE_NORMAL_NOTIFICATION
+  ]
+  request.wantAgent = agent
+  request.combinedTaskNotification = false
+  if (backgroundTaskContinuousTaskId > 0) {
+    request.continuousTaskId = backgroundTaskContinuousTaskId
+  }
+  return request
+}
+
+function hasGrantedPermission(result: PermissionRequestResult, permissionName: string): boolean {
+  const permissions = result.permissions
+  const authResults = result.authResults
+  for (let index = 0; index < permissions.length; index += 1) {
+    if (permissions[index] === permissionName) {
+      return authResults[index] === 0
+    }
+  }
+  return false
+}
+
+function requestBackgroundPermissionOnSetting(callback: ((event: UTSJSONObject) => void) | null): void {
+  if (permissionSettingInFlight) {
+    return
+  }
+  permissionSettingInFlight = true
+  permissionSettingCount += 1
+  permissionSettingLastAt = Date.now()
+  permissionSettingLastError = ""
+  permissionSettingLastResult = ""
+  try {
+    const context = getContext() as common.UIAbilityContext
+    const manager = abilityAccessCtrl.createAtManager()
+    manager.requestPermissionOnSetting(context, buildBackgroundPermissionList())
+      .then((results: abilityAccessCtrl.GrantStatus[]): void => {
+        permissionSettingInFlight = false
+        permissionSettingLastAt = Date.now()
+        permissionSettingLastResult = JSON.stringify(results)
+        const event = baseResult("permissionSetting", true, "background location setting request completed")
+        event["permissionSettingInFlight"] = permissionSettingInFlight
+        event["permissionSettingCount"] = permissionSettingCount
+        event["permissionSettingLastAt"] = permissionSettingLastAt
+        event["permissionSettingLastResult"] = permissionSettingLastResult
+        if (callback !== null) {
+          callback(event)
+        }
+        if (running && backgroundEnabled) {
+          startBackgroundLocationTask(activeEventCallback)
+        }
+      })
+      .catch((error: BusinessError): void => {
+        permissionSettingInFlight = false
+        permissionSettingLastAt = Date.now()
+        permissionSettingLastError = getErrorText(error, "background permission setting failed")
+        emitError("permissionSetting", permissionSettingLastError, callback)
+      })
+  } catch (error) {
+    permissionSettingInFlight = false
+    permissionSettingLastAt = Date.now()
+    permissionSettingLastError = getErrorText(error as BusinessError, "background permission setting exception")
+    emitError("permissionSetting", permissionSettingLastError, callback)
+  }
+}
+
+function requestRuntimePermissions(callback: ((event: UTSJSONObject) => void) | null): void {
+  if (permissionRequestInFlight) {
+    return
+  }
+  logInfo("requestRuntimePermissions begin")
+  permissionRequestInFlight = true
+  permissionRequestCount += 1
+  permissionRequestLastAt = Date.now()
+  permissionRequestLastError = ""
+  permissionRequestLastResult = ""
+  try {
+    const context = getContext() as common.UIAbilityContext
+    const manager = abilityAccessCtrl.createAtManager()
+    manager.requestPermissionsFromUser(context, buildRuntimePermissionList(), (error: BusinessError | null, result: PermissionRequestResult): void => {
+      permissionRequestInFlight = false
+      permissionRequestLastAt = Date.now()
+      if (error != null) {
+        permissionRequestLastError = getErrorText(error, "permission request failed")
+        emitError("permissionRequest", permissionRequestLastError, callback)
+        return
+      }
+      permissionRequestLastResult = JSON.stringify({
+        permissions: result.permissions,
+        authResults: result.authResults,
+        dialogShownResults: result.dialogShownResults ?? []
+      })
+      logInfo(`requestRuntimePermissions completed result=${permissionRequestLastResult}`)
+      const event = baseResult("permissionRequest", true, "permission request completed")
+      event["permissionRequestInFlight"] = permissionRequestInFlight
+      event["permissionRequestCount"] = permissionRequestCount
+      event["permissionRequestLastAt"] = permissionRequestLastAt
+      event["permissionRequestLastResult"] = permissionRequestLastResult
+      if (callback !== null) {
+        callback(event)
+      }
+      if (running && backgroundEnabled) {
+        startBackgroundLocationTask(activeEventCallback)
+      }
+      if (running && !amapLocationActive && activeLocationEngine === "amap" && hasGrantedPermission(result, "ohos.permission.LOCATION")) {
+        logInfo("permission granted, retry AMap location updates")
+        startAmapLocationUpdates("permission request completed", activeEventCallback)
+      }
+      if (!hasGrantedPermission(result, "ohos.permission.LOCATION_IN_BACKGROUND")) {
+        requestBackgroundPermissionOnSetting(callback)
+      }
+    })
+  } catch (error) {
+    permissionRequestInFlight = false
+    permissionRequestLastAt = Date.now()
+    permissionRequestLastError = getErrorText(error as BusinessError, "permission request exception")
+    emitError("permissionRequest", permissionRequestLastError, callback)
+  }
+}
+
+function buildWantAgentInfo(): HarmonyWantAgentInfo {
+  const want: Want = {
+    bundleName: BACKGROUND_BUNDLE_NAME,
+    abilityName: BACKGROUND_ABILITY_NAME
+  }
+  return {
+    wants: [want],
+    operationType: wantAgent.OperationType.START_ABILITY,
+    requestCode: BACKGROUND_TASK_REQUEST_CODE,
+    wantAgentFlags: [wantAgent.WantAgentFlags.UPDATE_PRESENT_FLAG]
+  }
+}
+
+function emitBackgroundTaskEvent(success: boolean, message: string, callback: ((event: UTSJSONObject) => void) | null): void {
+  const event = baseResult("backgroundTask", success, message)
+  event["running"] = running
+  event["backgroundEnabled"] = backgroundEnabled
+  event["backgroundTaskActive"] = backgroundTaskActive
+  event["backgroundTaskStarting"] = backgroundTaskStarting
+  event["backgroundTaskStartCount"] = backgroundTaskStartCount
+  event["backgroundTaskStopCount"] = backgroundTaskStopCount
+  event["backgroundTaskLastError"] = backgroundTaskLastError
+  event["backgroundTaskContinuousTaskId"] = backgroundTaskContinuousTaskId
+  event["backgroundTaskNotificationId"] = backgroundTaskNotificationId
+  event["backgroundTaskInfoCount"] = backgroundTaskInfoCount
+  event["backgroundTaskHasLocation"] = backgroundTaskHasLocation
+  event["backgroundTaskHasDataTransfer"] = backgroundTaskHasDataTransfer
+  event["backgroundTaskUseStructuredRequest"] = backgroundTaskUseStructuredRequest
+  event["backgroundTaskModeSupported"] = backgroundTaskModeSupported
+  event["backgroundTaskReportedSuspendState"] = backgroundTaskReportedSuspendState
+  event["backgroundTaskRequestLastResult"] = backgroundTaskRequestLastResult
+  event["backgroundTaskLastCheckAt"] = backgroundTaskLastCheckAt
+  event["backgroundTaskRecoveryCount"] = backgroundTaskRecoveryCount
+  event["backgroundTaskCancelCount"] = backgroundTaskCancelCount
+  event["backgroundTaskSuspendCount"] = backgroundTaskSuspendCount
+  event["backgroundTaskActiveCount"] = backgroundTaskActiveCount
+  event["backgroundTaskLastCancelReason"] = backgroundTaskLastCancelReason
+  event["backgroundTaskLastSuspendReason"] = backgroundTaskLastSuspendReason
+  event["backgroundTaskLastSuspendState"] = backgroundTaskLastSuspendState
+  event["locationSubscriptionActive"] = locationSubscriptionActive
+  event["locationSubscriptionStartCount"] = locationSubscriptionStartCount
+  event["locationSubscriptionRestartCount"] = locationSubscriptionRestartCount
+  event["locationSubscriptionLastAt"] = locationSubscriptionLastAt
+  event["locationSubscriptionLastError"] = locationSubscriptionLastError
+  event["lastLocationCallbackAt"] = lastLocationCallbackAt
+  event["lastContinuousLocationAt"] = lastContinuousLocationAt
+  event["lastPollSuccessAt"] = lastPollSuccessAt
+  event["lastFreshLocationAt"] = lastFreshLocationAt
+  event["lastNativeQueuedAt"] = lastNativeQueuedAt
+  event["freshnessWatchdogRestartCount"] = freshnessWatchdogRestartCount
+  event["freshnessWatchdogLastReason"] = freshnessWatchdogLastReason
+  if (callback !== null) {
+    callback(event)
+  }
+}
+
+function registerBackgroundTaskCallbacks(): void {
+  if (backgroundTaskCallbacksRegistered) {
+    return
+  }
+  try {
+    backgroundTaskCancelCallback = (info: backgroundTaskManager.ContinuousTaskCancelInfo): void => {
+      backgroundTaskCancelCount += 1
+      backgroundTaskActive = false
+      backgroundTaskStarting = false
+      backgroundTaskContinuousTaskId = Number(info.id || 0)
+      backgroundTaskLastCancelReason = Number(info.reason || 0)
+      backgroundTaskReportedSuspendState = false
+      backgroundTaskLastError = `continuous background task cancelled: ${backgroundTaskLastCancelReason}`
+      emitBackgroundTaskEvent(false, backgroundTaskLastError, activeEventCallback)
+      if (running && backgroundEnabled) {
+        backgroundTaskRecoveryCount += 1
+        startBackgroundLocationTask(activeEventCallback)
+      }
+    }
+    backgroundTaskSuspendCallback = (info: backgroundTaskManager.ContinuousTaskSuspendInfo): void => {
+      backgroundTaskSuspendCount += 1
+      backgroundTaskContinuousTaskId = Number(info.continuousTaskId || 0)
+      backgroundTaskLastSuspendState = info.suspendState === true
+      backgroundTaskReportedSuspendState = backgroundTaskLastSuspendState
+      backgroundTaskLastSuspendReason = Number(info.suspendReason || 0)
+      backgroundTaskActive = !backgroundTaskLastSuspendState
+      backgroundTaskLastError = backgroundTaskLastSuspendState ? `continuous background task suspended: ${backgroundTaskLastSuspendReason}` : ""
+      emitBackgroundTaskEvent(!backgroundTaskLastSuspendState, backgroundTaskLastError || "continuous background task active", activeEventCallback)
+      if (running && backgroundEnabled && backgroundTaskLastSuspendState) {
+        backgroundTaskRecoveryCount += 1
+        startBackgroundLocationTask(activeEventCallback)
+      }
+      if (running && !backgroundTaskLastSuspendState) {
+        restartContinuousLocationUpdates("background task resumed")
+        requestCurrentTrackingLocation("background task resumed")
+      }
+    }
+    backgroundTaskActiveCallback = (info: backgroundTaskManager.ContinuousTaskActiveInfo): void => {
+      backgroundTaskActiveCount += 1
+      backgroundTaskActive = true
+      backgroundTaskStarting = false
+      backgroundTaskContinuousTaskId = Number(info.id || 0)
+      backgroundTaskReportedSuspendState = false
+      backgroundTaskLastError = ""
+      emitBackgroundTaskEvent(true, "continuous background task active", activeEventCallback)
+      restartContinuousLocationUpdates("background task active")
+      requestCurrentTrackingLocation("background task active")
+    }
+    backgroundTaskManager.on("continuousTaskCancel", backgroundTaskCancelCallback)
+    backgroundTaskManager.on("continuousTaskSuspend", backgroundTaskSuspendCallback)
+    backgroundTaskManager.on("continuousTaskActive", backgroundTaskActiveCallback)
+    backgroundTaskCallbacksRegistered = true
+  } catch (error) {
+    backgroundTaskLastError = getErrorText(error as BusinessError, "background task callback register failed")
+    emitBackgroundTaskEvent(false, backgroundTaskLastError, activeEventCallback)
+  }
+}
+
+function unregisterBackgroundTaskCallbacks(): void {
+  try {
+    if (backgroundTaskCancelCallback !== null) {
+      backgroundTaskManager.off("continuousTaskCancel", backgroundTaskCancelCallback)
+      backgroundTaskCancelCallback = null
+    }
+  } catch (error) { /* ignore */ }
+  try {
+    if (backgroundTaskSuspendCallback !== null) {
+      backgroundTaskManager.off("continuousTaskSuspend", backgroundTaskSuspendCallback)
+      backgroundTaskSuspendCallback = null
+    }
+  } catch (error) { /* ignore */ }
+  try {
+    if (backgroundTaskActiveCallback !== null) {
+      backgroundTaskManager.off("continuousTaskActive", backgroundTaskActiveCallback)
+      backgroundTaskActiveCallback = null
+    }
+  } catch (error) { /* ignore */ }
+  backgroundTaskCallbacksRegistered = false
+}
+
+function hasLocationBackgroundTask(tasks: backgroundTaskManager.ContinuousTaskInfo[]): boolean {
+  backgroundTaskHasDataTransfer = false
+  backgroundTaskReportedSuspendState = false
+  for (let index = 0; index < tasks.length; index += 1) {
+    const item = tasks[index]
+    const modes = item.backgroundModes
+    let hasLocation: boolean = false
+    let hasDataTransfer: boolean = false
+    for (let modeIndex = 0; modeIndex < modes.length; modeIndex += 1) {
+      if (modes[modeIndex] === "location") {
+        hasLocation = true
+      }
+      if (modes[modeIndex] === "dataTransfer") {
+        hasDataTransfer = true
+      }
+    }
+    if (hasLocation) {
+      backgroundTaskContinuousTaskId = Number(item.continuousTaskId || 0)
+      backgroundTaskNotificationId = Number(item.notificationId || 0)
+      backgroundTaskHasDataTransfer = hasDataTransfer
+      backgroundTaskReportedSuspendState = item.suspendState === true
+      return true
+    }
+  }
+  return false
+}
+
+function checkBackgroundTaskState(reason: string, callback: ((event: UTSJSONObject) => void) | null): void {
+  if (!backgroundEnabled) {
+    return
+  }
+  backgroundTaskLastCheckAt = Date.now()
+  try {
+    const context = getContext() as common.UIAbilityContext
+    backgroundTaskManager.getAllContinuousTasks(context, true)
+      .then((tasks: backgroundTaskManager.ContinuousTaskInfo[]): void => {
+        backgroundTaskInfoCount = tasks.length
+        backgroundTaskHasLocation = hasLocationBackgroundTask(tasks)
+        const taskReady = backgroundTaskHasLocation && !backgroundTaskReportedSuspendState
+        backgroundTaskActive = taskReady
+        if (taskReady) {
+          backgroundTaskLastError = ""
+          emitBackgroundTaskEvent(true, `continuous background task verified: ${reason}`, callback)
+          checkTrackingFreshness(`background task verified: ${reason}`)
+          return
+        }
+        backgroundTaskLastError = backgroundTaskReportedSuspendState
+          ? `location continuous background task suspended: ${reason}`
+          : `location continuous background task missing: ${reason}`
+        emitBackgroundTaskEvent(false, backgroundTaskLastError, callback)
+        if (running && backgroundEnabled) {
+          backgroundTaskRecoveryCount += 1
+          startBackgroundLocationTask(callback)
+        }
+      })
+      .catch((error: BusinessError): void => {
+        backgroundTaskLastError = getErrorText(error, `background task check failed: ${reason}`)
+        emitBackgroundTaskEvent(false, backgroundTaskLastError, callback)
+      })
+  } catch (error) {
+    backgroundTaskLastError = getErrorText(error as BusinessError, `background task check exception: ${reason}`)
+    emitBackgroundTaskEvent(false, backgroundTaskLastError, callback)
+  }
+}
+
+function stopBackgroundTaskMonitor(): void {
+  if (backgroundTaskMonitorTimer > 0) {
+    clearInterval(backgroundTaskMonitorTimer)
+    backgroundTaskMonitorTimer = 0
+  }
+}
+
+function startBackgroundTaskMonitor(callback: ((event: UTSJSONObject) => void) | null): void {
+  stopBackgroundTaskMonitor()
+  if (!backgroundEnabled) {
+    return
+  }
+  checkBackgroundTaskState("monitor start", callback)
+  backgroundTaskMonitorTimer = setInterval((): void => {
+    checkBackgroundTaskState("monitor interval", activeEventCallback)
+  }, BACKGROUND_TASK_CHECK_INTERVAL_MS)
+}
+
+function startBackgroundLocationTask(callback: ((event: UTSJSONObject) => void) | null): void {
+  if (!backgroundEnabled || backgroundTaskActive || backgroundTaskStarting) {
+    logInfo(`startBackgroundLocationTask skipped enabled=${backgroundEnabled ? "1" : "0"} active=${backgroundTaskActive ? "1" : "0"} starting=${backgroundTaskStarting ? "1" : "0"}`)
+    return
+  }
+  logInfo("startBackgroundLocationTask begin")
+  registerBackgroundTaskCallbacks()
+  backgroundTaskStarting = true
+  backgroundTaskLastError = ""
+  try {
+    const context = getContext() as common.UIAbilityContext
+    wantAgent.getWantAgent(buildWantAgentInfo(), (error: BusinessError | null, agent: WantAgent): void => {
+      if (error != null) {
+        backgroundTaskStarting = false
+        backgroundTaskActive = false
+        backgroundTaskLastError = getErrorText(error, "wantAgent failed")
+        logError(`startBackgroundLocationTask wantAgent failed: ${backgroundTaskLastError}`)
+        emitBackgroundTaskEvent(false, backgroundTaskLastError, callback)
+        return
+      }
+      const taskRequest = buildBackgroundTaskRequest(agent)
+      backgroundTaskUseStructuredRequest = true
+      try {
+        backgroundTaskModeSupported = taskRequest.isModeSupported()
+        backgroundTaskRequestLastResult = `structured;modeSupported=${backgroundTaskModeSupported};modes=location;submode=normalNotification`
+      } catch (modeError) {
+        backgroundTaskStarting = false
+        backgroundTaskActive = false
+        backgroundTaskModeSupported = false
+        backgroundTaskRequestLastResult = getErrorText(modeError as BusinessError, "background task mode support check failed")
+        backgroundTaskLastError = backgroundTaskRequestLastResult
+        logError(`startBackgroundLocationTask mode check failed: ${backgroundTaskLastError}`)
+        emitBackgroundTaskEvent(false, backgroundTaskLastError, callback)
+        return
+      }
+      if (!backgroundTaskModeSupported) {
+        backgroundTaskStarting = false
+        backgroundTaskActive = false
+        backgroundTaskLastError = "structured continuous background location task mode unsupported"
+        logError(backgroundTaskLastError)
+        emitBackgroundTaskEvent(false, backgroundTaskLastError, callback)
+        return
+      }
+      backgroundTaskManager.startBackgroundRunning(context, taskRequest)
+        .then((notification: backgroundTaskManager.ContinuousTaskNotification): void => {
+          backgroundTaskStarting = false
+          backgroundTaskActive = true
+          backgroundTaskHasLocation = true
+          backgroundTaskHasDataTransfer = false
+          backgroundTaskReportedSuspendState = false
+          backgroundTaskStartCount += 1
+          backgroundTaskNotificationId = Number(notification.notificationId || 0)
+          backgroundTaskContinuousTaskId = Number(notification.continuousTaskId || 0)
+          backgroundTaskLastError = ""
+          logInfo(`startBackgroundLocationTask success taskId=${backgroundTaskContinuousTaskId} notificationId=${backgroundTaskNotificationId}`)
+          emitBackgroundTaskEvent(true, "structured continuous background location task started", callback)
+          startBackgroundTaskMonitor(callback)
+        })
+        .catch((taskError: BusinessError): void => {
+          backgroundTaskStarting = false
+          backgroundTaskActive = false
+          backgroundTaskLastError = getErrorText(taskError, "background task start failed")
+          logError(`startBackgroundLocationTask failed: ${backgroundTaskLastError}`)
+          emitBackgroundTaskEvent(false, backgroundTaskLastError, callback)
+        })
+    })
+  } catch (error) {
+    backgroundTaskStarting = false
+    backgroundTaskActive = false
+    backgroundTaskLastError = getErrorText(error as BusinessError, "background task start exception")
+    logError(`startBackgroundLocationTask exception: ${backgroundTaskLastError}`)
+    emitBackgroundTaskEvent(false, backgroundTaskLastError, callback)
+  }
+}
+
+function stopBackgroundLocationTask(callback: ((event: UTSJSONObject) => void) | null): void {
+  stopBackgroundTaskMonitor()
+  unregisterBackgroundTaskCallbacks()
+  if (!backgroundTaskActive && !backgroundTaskStarting) {
+    return
+  }
+  backgroundTaskStarting = false
+  try {
+    backgroundTaskManager.stopBackgroundRunning(getContext() as common.UIAbilityContext)
+      .then((): void => {
+        backgroundTaskActive = false
+        backgroundTaskHasLocation = false
+        backgroundTaskHasDataTransfer = false
+        backgroundTaskReportedSuspendState = false
+        backgroundTaskStopCount += 1
+        backgroundTaskLastError = ""
+        emitBackgroundTaskEvent(true, "continuous background location task stopped", callback)
+      })
+      .catch((taskError: BusinessError): void => {
+        backgroundTaskActive = false
+        backgroundTaskLastError = getErrorText(taskError, "background task stop failed")
+        emitBackgroundTaskEvent(false, backgroundTaskLastError, callback)
+      })
+  } catch (error) {
+    backgroundTaskActive = false
+    backgroundTaskLastError = getErrorText(error as BusinessError, "background task stop exception")
+    emitBackgroundTaskEvent(false, backgroundTaskLastError, callback)
+  }
+}
+
+function getNumberOption(options: UTSJSONObject, name: string, fallback: number): number {
+  const value = Number(options[name])
+  if (Number.isFinite(value) && value > 0) {
+    return value
+  }
+  return fallback
+}
+
+function getBooleanOption(options: UTSJSONObject, name: string, fallback: boolean): boolean {
+  const text = String(options[name] ?? "").toLowerCase()
+  if (text === "true") {
+    return true
+  }
+  if (text === "false") {
+    return false
+  }
+  return fallback
+}
+
+function getStringOption(options: UTSJSONObject, name: string, fallback: string): string {
+  const value = String(options[name] ?? "")
+  if (value.length > 0) {
+    return value
+  }
+  return fallback
+}
+
+function ensureAmapLocationManager(): boolean {
+  if (activeAmapKey.length === 0) {
+    amapLocationLastError = "missing Harmony AMap api key"
+    logError(amapLocationLastError)
+    emitError("amap", amapLocationLastError, activeEventCallback)
+    return false
+  }
+  try {
+    const context = getContext()
+    AMapLocationManagerImpl.setApiKey(activeAmapKey)
+    AMapLocationManagerImpl.updatePrivacyShow(AMapPrivacyShowStatus.DidShow, AMapPrivacyInfoStatus.DidContain, context)
+    AMapLocationManagerImpl.updatePrivacyAgree(AMapPrivacyAgreeStatus.DidAgree, context)
+    if (amapLocationManager == null) {
+      amapLocationManager = new AMapLocationManagerImpl(context)
+    }
+    logInfo(`ensureAmapLocationManager success keyLength=${activeAmapKey.length}`)
+    return true
+  } catch (error) {
+    amapLocationLastError = getGenericErrorText(error as Error, "AMap manager init failed")
+    logError(`ensureAmapLocationManager failed: ${amapLocationLastError}`)
+    emitError("amap", amapLocationLastError, activeEventCallback)
+    return false
+  }
+}
+
+function buildAmapLocationOption(): AMapLocationOption {
+  const intervalSeconds = Math.max(2, Math.ceil(activeIntervalMs / 1000))
+  return {
+    priority: ohosGeoLocationManager.LocationRequestPriority.FIRST_FIX,
+    scenario: ohosGeoLocationManager.LocationRequestScenario.UNSET,
+    timeInterval: intervalSeconds,
+    distanceInterval: 0,
+    maxAccuracy: 20,
+    allowsBackgroundLocationUpdates: backgroundEnabled,
+    singleLocationTimeout: 5000,
+    locatingWithReGeocode: false,
+    reGeocodeLanguage: AMapLocationReGeocodeLanguage.Chinese,
+    isOffset: true
+  }
+}
+
+function startAmapContinuousTask(): boolean {
+  if (!backgroundEnabled || amapContinuousTaskActive) {
+    return true
+  }
+  if (!ensureAmapLocationManager()) {
+    return false
+  }
+  try {
+    amapLocationManager?.startContinuousTask()
+    amapContinuousTaskActive = true
+    amapContinuousTaskStartCount += 1
+    amapContinuousTaskLastError = ""
+    logInfo("startAmapContinuousTask success")
+    return true
+  } catch (error) {
+    amapContinuousTaskActive = false
+    amapContinuousTaskLastError = getGenericErrorText(error as Error, "AMap continuous task start failed")
+    logError(`startAmapContinuousTask failed: ${amapContinuousTaskLastError}`)
+    emitError("amapContinuousTask", amapContinuousTaskLastError, activeEventCallback)
+    return false
+  }
+}
+
+function stopAmapContinuousTask(): void {
+  if (!amapContinuousTaskActive) {
+    return
+  }
+  try {
+    amapLocationManager?.stopContinuousTask()
+    amapContinuousTaskLastError = ""
+  } catch (error) {
+    amapContinuousTaskLastError = getGenericErrorText(error as Error, "AMap continuous task stop failed")
+  }
+  amapContinuousTaskActive = false
+  amapContinuousTaskStopCount += 1
+}
+
+function stopAmapLocationUpdates(): void {
+  try {
+    if (amapLocationManager !== null) {
+      amapLocationManager?.stopUpdatingLocation()
+    }
+  } catch (error) {
+    amapLocationLastError = getGenericErrorText(error as Error, "AMap location stop failed")
+  }
+  stopAmapContinuousTask()
+  amapLocationListener = null
+  if (amapLocationActive) {
+    amapLocationStopCount += 1
+  }
+  amapLocationActive = false
+}
+
+function buildAmapLocationEvent(location: AMapLocation, message: string): UTSJSONObject {
+  const event = baseResult("location", true, message)
+  let timestamp = Number(location.timeStamp ?? 0)
+  if (!Number.isFinite(timestamp) || timestamp <= 0) {
+    timestamp = Date.now()
+  }
+  const isOffset = location.isOffset === true
+  event["latitude"] = location.latitude
+  event["longitude"] = location.longitude
+  event["altitude"] = location.altitude
+  event["accuracy"] = location.accuracy
+  event["speed"] = location.speed
+  event["direction"] = location.direction
+  event["timestamp"] = timestamp
+  event["timeStamp"] = timestamp
+  event["locationAgeMs"] = getLocationAgeMs(timestamp)
+  event["maxFreshLocationAgeMs"] = MAX_FRESH_LOCATION_AGE_MS
+  event["timeSinceBoot"] = location.timeSinceBoot
+  event["provider"] = "amap"
+  event["locationEngine"] = "amap"
+  event["coordinateType"] = isOffset ? "gcj02" : "wgs84"
+  event["isOffset"] = isOffset
+  event["sourceType"] = 0
+  event["sourceTypeName"] = "amap"
+  event["backgroundEnabled"] = backgroundEnabled
+  event["amapLocationActive"] = amapLocationActive
+  event["amapLocationStartCount"] = amapLocationStartCount
+  event["amapLocationRestartCount"] = amapLocationRestartCount
+  event["amapLocationLastAt"] = amapLocationLastAt
+  event["amapLocationLastError"] = amapLocationLastError
+  event["amapAllowsBackgroundLocationUpdates"] = backgroundEnabled
+  event["amapContinuousTaskActive"] = amapContinuousTaskActive
+  event["amapContinuousTaskStartCount"] = amapContinuousTaskStartCount
+  event["amapContinuousTaskStopCount"] = amapContinuousTaskStopCount
+  event["amapContinuousTaskLastError"] = amapContinuousTaskLastError
+  event["nativeQueueEnabled"] = nativeQueueEnabled
+  event["nativeUploadEnabled"] = nativeUploadEnabled
+  event["nativeUploadInFlight"] = nativeUploadInFlight
+  event["nativeUploadSuccessCount"] = nativeUploadSuccessCount
+  event["nativeUploadFailureCount"] = nativeUploadFailureCount
+  event["nativeUploadLastAttemptAt"] = nativeUploadLastAttemptAt
+  event["nativeUploadLastAt"] = nativeUploadLastAt
+  event["nativeUploadLastError"] = nativeUploadLastError
+  event["nativeDedupSkipCount"] = nativeDedupSkipCount
+  event["nativeStaleSkipCount"] = nativeStaleSkipCount
+  event["nativeBackgroundTaskSkipCount"] = nativeBackgroundTaskSkipCount
+  event["nativePollUploadSkipCount"] = nativePollUploadSkipCount
+  event["lastNativeBackgroundTaskSkipReason"] = lastNativeBackgroundTaskSkipReason
+  event["lastNativeStaleAgeMs"] = lastNativeStaleAgeMs
+  event["lastLocationCallbackAt"] = lastLocationCallbackAt
+  event["lastContinuousLocationAt"] = lastContinuousLocationAt
+  event["lastPollSuccessAt"] = lastPollSuccessAt
+  event["lastFreshLocationAt"] = lastFreshLocationAt
+  event["lastNativeQueuedAt"] = lastNativeQueuedAt
+  event["freshnessWatchdogRestartCount"] = freshnessWatchdogRestartCount
+  event["freshnessWatchdogLastReason"] = freshnessWatchdogLastReason
+  event["queueSize"] = queueSize
+  event["backgroundTaskActive"] = backgroundTaskActive
+  event["backgroundTaskStarting"] = backgroundTaskStarting
+  event["backgroundTaskStartCount"] = backgroundTaskStartCount
+  event["backgroundTaskStopCount"] = backgroundTaskStopCount
+  event["backgroundTaskLastError"] = backgroundTaskLastError
+  event["backgroundTaskHasLocation"] = backgroundTaskHasLocation
+  event["backgroundTaskHasDataTransfer"] = backgroundTaskHasDataTransfer
+  event["locationSubscriptionActive"] = locationSubscriptionActive
+  event["locationSubscriptionStartCount"] = locationSubscriptionStartCount
+  event["locationSubscriptionRestartCount"] = locationSubscriptionRestartCount
+  event["locationSubscriptionLastAt"] = locationSubscriptionLastAt
+  event["locationSubscriptionLastError"] = locationSubscriptionLastError
+  event["nativePollEnabled"] = pollEnabled
+  event["nativePollInFlight"] = pollInFlight
+  event["nativePollCount"] = pollCount
+  event["nativePollLastAt"] = pollLastAt
+  event["nativePollStartedAt"] = pollStartedAt
+  event["nativePollLastError"] = pollLastError
+  return event
+}
+
+function emitAmapTrackingLocation(location: AMapLocation, message: string): void {
+  updateCount += 1
+  amapLocationLastAt = Date.now()
+  lastLocationCallbackAt = amapLocationLastAt
+  lastContinuousLocationAt = amapLocationLastAt
+  logInfo(`onAmapLocationChanged seq=${updateCount} lat=${location.latitude} lng=${location.longitude} accuracy=${location.accuracy} ts=${location.timeStamp}`)
+  const event = buildAmapLocationEvent(location, message)
+  event["sequence"] = updateCount
+  event["uploadCandidate"] = true
+  event["freshLocation"] = false
+  enqueueNativeRecord(event)
+  event["queueSize"] = queueSize
+  lastLocation = event
+  if (activeEventCallback !== null) {
+    activeEventCallback(event)
+  }
+  checkTrackingFreshness(message)
+}
+
+function startAmapLocationUpdates(reason: string, callback: ((event: UTSJSONObject) => void) | null): boolean {
+  stopAmapLocationUpdates()
+  logInfo(`startAmapLocationUpdates begin reason=${reason} interval=${activeIntervalMs} background=${backgroundEnabled ? "1" : "0"}`)
+  if (!ensureAmapLocationManager()) {
+    return false
+  }
+  if (!startAmapContinuousTask()) {
+    return false
+  }
+  try {
+    let listener: IAMapLocationListener = {
+      onLocationChanged: (location: AMapLocation): void => {
+        amapLocationLastError = ""
+        emitAmapTrackingLocation(location, "amap location changed")
+      },
+      onLocationError: (error: AMapLocationErrorInfo): void => {
+        amapLocationLastError = getAmapErrorText(error, "AMap location error")
+        logError(`onAmapLocationError: ${amapLocationLastError}`)
+        emitError("amap", amapLocationLastError, activeEventCallback)
+      }
+    }
+    amapLocationListener = listener
+    amapLocationManager?.setLocationListener(AMapLocationType.Updating, amapLocationListener)
+    amapLocationManager?.setLocationOption(AMapLocationType.Updating, buildAmapLocationOption())
+    amapLocationManager?.startUpdatingLocation()
+    amapLocationActive = true
+    amapLocationStartCount += 1
+    locationSubscriptionActive = true
+    locationSubscriptionStartCount += 1
+    locationSubscriptionLastAt = Date.now()
+    locationSubscriptionLastError = ""
+    logInfo(`startAmapLocationUpdates success reason=${reason}`)
+    emitLocationSubscriptionEvent(true, `AMap location subscription started: ${reason}`, callback)
+    return true
+  } catch (error) {
+    amapLocationActive = false
+    locationSubscriptionActive = false
+    locationSubscriptionLastAt = Date.now()
+    amapLocationLastError = getGenericErrorText(error as Error, "AMap location start failed")
+    locationSubscriptionLastError = amapLocationLastError
+    logError(`startAmapLocationUpdates failed: ${amapLocationLastError}`)
+    emitLocationSubscriptionEvent(false, amapLocationLastError, callback)
+    return false
+  }
+}
+
+function formatRecordTime(timestamp: number): string {
+  const value = Number(timestamp)
+  const date = new Date(Number.isFinite(value) && value > 0 ? value : Date.now())
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, "0")
+  const day = String(date.getDate()).padStart(2, "0")
+  const hour = String(date.getHours()).padStart(2, "0")
+  const minute = String(date.getMinutes()).padStart(2, "0")
+  const second = String(date.getSeconds()).padStart(2, "0")
+  return `${year}-${month}-${day} ${hour}:${minute}:${second}`
+}
+
+function transformLat(x: number, y: number): number {
+  let result = -100.0 + 2.0 * x + 3.0 * y + 0.2 * y * y + 0.1 * x * y + 0.2 * Math.sqrt(Math.abs(x))
+  result += ((20.0 * Math.sin(6.0 * x * Math.PI) + 20.0 * Math.sin(2.0 * x * Math.PI)) * 2.0) / 3.0
+  result += ((20.0 * Math.sin(y * Math.PI) + 40.0 * Math.sin((y / 3.0) * Math.PI)) * 2.0) / 3.0
+  result += ((160.0 * Math.sin((y / 12.0) * Math.PI) + 320.0 * Math.sin((y * Math.PI) / 30.0)) * 2.0) / 3.0
+  return result
+}
+
+function transformLng(x: number, y: number): number {
+  let result = 300.0 + x + 2.0 * y + 0.1 * x * x + 0.1 * x * y + 0.1 * Math.sqrt(Math.abs(x))
+  result += ((20.0 * Math.sin(6.0 * x * Math.PI) + 20.0 * Math.sin(2.0 * x * Math.PI)) * 2.0) / 3.0
+  result += ((20.0 * Math.sin(x * Math.PI) + 40.0 * Math.sin((x / 3.0) * Math.PI)) * 2.0) / 3.0
+  result += ((150.0 * Math.sin((x / 12.0) * Math.PI) + 300.0 * Math.sin((x / 30.0) * Math.PI)) * 2.0) / 3.0
+  return result
+}
+
+function wgs84ToGcj02(latitude: number, longitude: number): HarmonyCoordinate {
+  if (longitude < 72.004 || longitude > 137.8347 || latitude < 0.8293 || latitude > 55.8271) {
+    return { lat: latitude, lng: longitude }
+  }
+  const a = 6378245.0
+  const ee = 0.00669342162296594323
+  let dLat = transformLat(longitude - 105.0, latitude - 35.0)
+  let dLng = transformLng(longitude - 105.0, latitude - 35.0)
+  const radLat = (latitude / 180.0) * Math.PI
+  let magic = Math.sin(radLat)
+  magic = 1 - ee * magic * magic
+  const sqrtMagic = Math.sqrt(magic)
+  dLat = (dLat * 180.0) / (((a * (1 - ee)) / (magic * sqrtMagic)) * Math.PI)
+  dLng = (dLng * 180.0) / ((a / sqrtMagic) * Math.cos(radLat) * Math.PI)
+  return { lat: latitude + dLat, lng: longitude + dLng }
+}
+
+function buildCurrentRequest(): geoLocationManager.CurrentLocationRequest {
+  return {
+    priority: geoLocationManager.LocationRequestPriority.ACCURACY,
+    scenario: geoLocationManager.LocationRequestScenario.NAVIGATION,
+    maxAccuracy: 100,
+    timeoutMs: 12000
+  }
+}
+
+function buildTrackingRequestByInterval(intervalMs: number): geoLocationManager.ContinuousLocationRequest {
+  const intervalSeconds = Math.max(1, Math.ceil(intervalMs / 1000))
+  return {
+    interval: intervalSeconds,
+    locationScenario: geoLocationManager.PowerConsumptionScenario.HIGH_POWER_CONSUMPTION,
+    needPoi: false
+  }
+}
+
+function buildTrackingRequest(options: UTSJSONObject): geoLocationManager.ContinuousLocationRequest {
+  const intervalMs = getNumberOption(options, "interval", MIN_POLL_INTERVAL_MS)
+  return buildTrackingRequestByInterval(intervalMs)
+}
+
+function emitLocationSubscriptionEvent(success: boolean, message: string, callback: ((event: UTSJSONObject) => void) | null): void {
+  const event = baseResult("locationSubscription", success, message)
+  event["running"] = running
+  event["backgroundEnabled"] = backgroundEnabled
+  event["locationSubscriptionActive"] = locationSubscriptionActive
+  event["locationSubscriptionStartCount"] = locationSubscriptionStartCount
+  event["locationSubscriptionRestartCount"] = locationSubscriptionRestartCount
+  event["locationSubscriptionLastAt"] = locationSubscriptionLastAt
+  event["locationSubscriptionLastError"] = locationSubscriptionLastError
+  event["lastLocationCallbackAt"] = lastLocationCallbackAt
+  event["lastContinuousLocationAt"] = lastContinuousLocationAt
+  event["lastPollSuccessAt"] = lastPollSuccessAt
+  event["lastFreshLocationAt"] = lastFreshLocationAt
+  event["lastNativeQueuedAt"] = lastNativeQueuedAt
+  event["freshnessWatchdogRestartCount"] = freshnessWatchdogRestartCount
+  event["freshnessWatchdogLastReason"] = freshnessWatchdogLastReason
+  event["backgroundTaskActive"] = backgroundTaskActive
+  event["backgroundTaskHasLocation"] = backgroundTaskHasLocation
+  event["backgroundTaskHasDataTransfer"] = backgroundTaskHasDataTransfer
+  event["backgroundTaskUseStructuredRequest"] = backgroundTaskUseStructuredRequest
+  event["backgroundTaskModeSupported"] = backgroundTaskModeSupported
+  event["backgroundTaskReportedSuspendState"] = backgroundTaskReportedSuspendState
+  event["backgroundTaskRequestLastResult"] = backgroundTaskRequestLastResult
+  event["locationEngine"] = activeLocationEngine
+  event["amapLocationActive"] = amapLocationActive
+  event["amapLocationStartCount"] = amapLocationStartCount
+  event["amapLocationStopCount"] = amapLocationStopCount
+  event["amapLocationRestartCount"] = amapLocationRestartCount
+  event["amapLocationLastAt"] = amapLocationLastAt
+  event["amapLocationLastError"] = amapLocationLastError
+  event["amapAllowsBackgroundLocationUpdates"] = backgroundEnabled
+  event["amapContinuousTaskActive"] = amapContinuousTaskActive
+  event["amapContinuousTaskStartCount"] = amapContinuousTaskStartCount
+  event["amapContinuousTaskStopCount"] = amapContinuousTaskStopCount
+  event["amapContinuousTaskLastError"] = amapContinuousTaskLastError
+  if (callback !== null) {
+    callback(event)
+  }
+}
+
+function stopContinuousLocationUpdates(): void {
+  if (activeCallback !== null) {
+    try {
+      geoLocationManager.off("locationChange", activeCallback)
+    } catch (error) {
+      locationSubscriptionLastError = getErrorMessage(error as BusinessError)
+    }
+    activeCallback = null
+  }
+  locationSubscriptionActive = false
+}
+
+function startContinuousLocationUpdates(reason: string, callback: ((event: UTSJSONObject) => void) | null): boolean {
+  const request = buildTrackingRequestByInterval(activeIntervalMs)
+  stopContinuousLocationUpdates()
+  try {
+    activeCallback = (location: geoLocationManager.Location): void => {
+      emitTrackingLocation(location, "location changed")
+    }
+    geoLocationManager.on("locationChange", request, activeCallback)
+    locationSubscriptionActive = true
+    locationSubscriptionStartCount += 1
+    locationSubscriptionLastAt = Date.now()
+    locationSubscriptionLastError = ""
+    emitLocationSubscriptionEvent(true, `location subscription started: ${reason}`, callback)
+    return true
+  } catch (error) {
+    activeCallback = null
+    locationSubscriptionActive = false
+    locationSubscriptionLastAt = Date.now()
+    locationSubscriptionLastError = getErrorMessage(error as BusinessError)
+    emitLocationSubscriptionEvent(false, locationSubscriptionLastError, callback)
+    return false
+  }
+}
+
+function restartContinuousLocationUpdates(reason: string): void {
+  if (!running) {
+    return
+  }
+  locationSubscriptionRestartCount += 1
+  amapLocationRestartCount += 1
+  startAmapLocationUpdates(reason, activeEventCallback)
+}
+
+function getTrackingFreshnessDeadlineMs(): number {
+  return Math.max(activeIntervalMs * TRACKING_FRESHNESS_FACTOR, MAX_FRESH_LOCATION_AGE_MS)
+}
+
+function checkTrackingFreshness(reason: string): void {
+  if (!running) {
+    return
+  }
+  const now = Date.now()
+  if (now - freshnessWatchdogLastAt < activeIntervalMs) {
+    return
+  }
+  freshnessWatchdogLastAt = now
+  const lastFreshAt = Math.max(lastFreshLocationAt, lastNativeQueuedAt)
+  const baselineAt = lastFreshAt > 0 ? lastFreshAt : Math.max(locationSubscriptionLastAt, pollLastAt)
+  if (baselineAt <= 0) {
+    return
+  }
+  const elapsed = now - baselineAt
+  if (elapsed <= getTrackingFreshnessDeadlineMs()) {
+    return
+  }
+  freshnessWatchdogRestartCount += 1
+  freshnessWatchdogLastReason = `${reason}: no fresh location for ${elapsed}ms`
+  emitLocationSubscriptionEvent(false, freshnessWatchdogLastReason, activeEventCallback)
+  restartContinuousLocationUpdates(freshnessWatchdogLastReason)
+  requestCurrentTrackingLocation("freshness watchdog")
+}
+
+function buildLocationEvent(type: string, location: geoLocationManager.Location, message: string): UTSJSONObject {
+  const event = baseResult(type, true, message)
+  const timestamp = Number(location.timeStamp ?? 0)
+  const locationAgeMs = getLocationAgeMs(timestamp)
+  event["latitude"] = location.latitude
+  event["longitude"] = location.longitude
+  event["altitude"] = location.altitude
+  event["accuracy"] = location.accuracy
+  event["speed"] = location.speed
+  event["direction"] = location.direction
+  event["timestamp"] = timestamp
+  event["timeStamp"] = timestamp
+  event["locationAgeMs"] = locationAgeMs
+  event["maxFreshLocationAgeMs"] = MAX_FRESH_LOCATION_AGE_MS
+  event["timeSinceBoot"] = location.timeSinceBoot
+  event["altitudeAccuracy"] = location.altitudeAccuracy ?? 0
+  event["speedAccuracy"] = location.speedAccuracy ?? 0
+  event["directionAccuracy"] = location.directionAccuracy ?? 0
+  event["sourceType"] = Number(location.sourceType ?? 0)
+  event["sourceTypeName"] = getLocationSourceName(Number(location.sourceType ?? 0))
+  event["provider"] = "system"
+  event["coordinateType"] = "wgs84"
+  event["backgroundEnabled"] = backgroundEnabled
+  event["nativeQueueEnabled"] = nativeQueueEnabled
+  event["nativeUploadEnabled"] = nativeUploadEnabled
+  event["nativeUploadInFlight"] = nativeUploadInFlight
+  event["nativeUploadSuccessCount"] = nativeUploadSuccessCount
+  event["nativeUploadFailureCount"] = nativeUploadFailureCount
+  event["nativeUploadLastAttemptAt"] = nativeUploadLastAttemptAt
+  event["nativeUploadLastAt"] = nativeUploadLastAt
+  event["nativeUploadLastError"] = nativeUploadLastError
+  event["nativeDedupSkipCount"] = nativeDedupSkipCount
+  event["nativeStaleSkipCount"] = nativeStaleSkipCount
+  event["nativeBackgroundTaskSkipCount"] = nativeBackgroundTaskSkipCount
+  event["nativePollUploadSkipCount"] = nativePollUploadSkipCount
+  event["lastNativeBackgroundTaskSkipReason"] = lastNativeBackgroundTaskSkipReason
+  event["lastNativeStaleAgeMs"] = lastNativeStaleAgeMs
+  event["lastLocationCallbackAt"] = lastLocationCallbackAt
+  event["lastContinuousLocationAt"] = lastContinuousLocationAt
+  event["lastPollSuccessAt"] = lastPollSuccessAt
+  event["lastFreshLocationAt"] = lastFreshLocationAt
+  event["lastNativeQueuedAt"] = lastNativeQueuedAt
+  event["freshnessWatchdogRestartCount"] = freshnessWatchdogRestartCount
+  event["freshnessWatchdogLastReason"] = freshnessWatchdogLastReason
+  event["queueSize"] = queueSize
+  event["backgroundTaskActive"] = backgroundTaskActive
+  event["backgroundTaskStarting"] = backgroundTaskStarting
+  event["backgroundTaskStartCount"] = backgroundTaskStartCount
+  event["backgroundTaskStopCount"] = backgroundTaskStopCount
+  event["backgroundTaskLastError"] = backgroundTaskLastError
+  event["backgroundTaskHasLocation"] = backgroundTaskHasLocation
+  event["backgroundTaskHasDataTransfer"] = backgroundTaskHasDataTransfer
+  event["locationSubscriptionActive"] = locationSubscriptionActive
+  event["locationSubscriptionStartCount"] = locationSubscriptionStartCount
+  event["locationSubscriptionRestartCount"] = locationSubscriptionRestartCount
+  event["locationSubscriptionLastAt"] = locationSubscriptionLastAt
+  event["locationSubscriptionLastError"] = locationSubscriptionLastError
+  event["nativePollEnabled"] = pollEnabled
+  event["nativePollInFlight"] = pollInFlight
+  event["nativePollCount"] = pollCount
+  event["nativePollLastAt"] = pollLastAt
+  event["nativePollStartedAt"] = pollStartedAt
+  event["nativePollLastError"] = pollLastError
+  return event
+}
+
+function getLocationAgeMs(timestamp: number): number {
+  if (!Number.isFinite(timestamp) || timestamp <= 0) {
+    return MAX_FRESH_LOCATION_AGE_MS + 1
+  }
+  return Date.now() - timestamp
+}
+
+function isFreshLocationTimestamp(timestamp: number): boolean {
+  const ageMs = getLocationAgeMs(timestamp)
+  return ageMs >= -5000 && ageMs <= MAX_FRESH_LOCATION_AGE_MS
+}
+
+function getLocationSourceName(sourceType: number): string {
+  switch (sourceType) {
+    case geoLocationManager.LocationSourceType.GNSS:
+      return "gnss"
+    case geoLocationManager.LocationSourceType.NETWORK:
+      return "network"
+    case geoLocationManager.LocationSourceType.INDOOR:
+      return "indoor"
+    case geoLocationManager.LocationSourceType.RTK:
+      return "rtk"
+    default:
+      return "unknown"
+  }
+}
+
+function buildDeviceInfo(event: UTSJSONObject): string {
+  const source = String(event["message"] ?? "location")
+  const ageMs = Number(event["locationAgeMs"] ?? -1)
+  const sourceType = Number(event["sourceType"] ?? 0)
+  const sourceTypeName = String(event["sourceTypeName"] ?? getLocationSourceName(sourceType))
+  const uploadCandidate = event["uploadCandidate"] === true ? "1" : "0"
+  const provider = String(event["provider"] ?? "system")
+  const coordinateType = String(event["coordinateType"] ?? "unknown")
+  const amapTask = event["amapContinuousTaskActive"] === true ? "1" : "0"
+  const amapBg = event["amapAllowsBackgroundLocationUpdates"] === true ? "1" : "0"
+  const isOffset = event["isOffset"] === true ? "1" : "0"
+  return `platform=harmony;plugin=${PLUGIN_VERSION};provider=${provider};engine=${activeLocationEngine};source=${source};seq=${updateCount};ageMs=${ageMs};poll=${pollCount};bg=${backgroundTaskActive ? "1" : "0"};amapBg=${amapBg};amapTask=${amapTask};dt=${backgroundTaskHasDataTransfer ? "1" : "0"};structured=${backgroundTaskUseStructuredRequest ? "1" : "0"};modeSupported=${backgroundTaskModeSupported ? "1" : "0"};suspend=${backgroundTaskReportedSuspendState ? "1" : "0"};locSrc=${sourceType};locSrcName=${sourceTypeName};coord=${coordinateType};offset=${isOffset};candidate=${uploadCandidate};strict=1`
+}
+
+function buildQueueRecord(event: UTSJSONObject): UTSJSONObject {
+  const speed = Number(event["speed"] ?? 0)
+  const timestamp = Number(event["timestamp"] ?? Date.now())
+  const rawLatitude = Number(event["latitude"])
+  const rawLongitude = Number(event["longitude"])
+  const coordinateType = String(event["coordinateType"] ?? "wgs84").toLowerCase()
+  const converted: HarmonyCoordinate = coordinateType === "wgs84" ? wgs84ToGcj02(rawLatitude, rawLongitude) : { lat: rawLatitude, lng: rawLongitude }
+  return {
+    employeeId: activeEmployeeId,
+    gpsLat: converted.lat,
+    gpsLng: converted.lng,
+    address: "",
+    accuracy: Number(event["accuracy"] ?? 0),
+    speed: Number.isFinite(speed) ? Number((speed * 3.6).toFixed(2)) : 0,
+    recordTime: formatRecordTime(timestamp),
+    trackMode: activeTrackMode,
+    isSynced: 0,
+    deviceInfo: buildDeviceInfo(event),
+    nativeSequence: updateCount,
+    provider: event["provider"] ?? "qcy-harmony-location",
+    coordinateType: "gcj02",
+    rawLatitude,
+    rawLongitude,
+    rawCoordinateType: event["coordinateType"] ?? "wgs84",
+    timestamp
+  }
+}
+
+function buildUploadUrl(): string {
+  const baseUrl = activeBaseUrl.endsWith("/") ? activeBaseUrl.slice(0, activeBaseUrl.length - 1) : activeBaseUrl
+  return `${baseUrl}/system/gps/batch-upload`
+}
+
+function emitNativeUploadEvent(success: boolean, message: string): void {
+  const event = baseResult("nativeUpload", success, message)
+  event["running"] = running
+  event["nativeQueueEnabled"] = nativeQueueEnabled
+  event["nativeUploadEnabled"] = nativeUploadEnabled
+  event["nativeUploadInFlight"] = nativeUploadInFlight
+  event["nativeUploadSuccessCount"] = nativeUploadSuccessCount
+  event["nativeUploadFailureCount"] = nativeUploadFailureCount
+  event["nativeUploadLastAttemptAt"] = nativeUploadLastAttemptAt
+  event["nativeUploadLastAt"] = nativeUploadLastAt
+  event["nativeUploadLastError"] = nativeUploadLastError
+  event["nativeDedupSkipCount"] = nativeDedupSkipCount
+  event["nativeStaleSkipCount"] = nativeStaleSkipCount
+  event["nativeBackgroundTaskSkipCount"] = nativeBackgroundTaskSkipCount
+  event["nativePollUploadSkipCount"] = nativePollUploadSkipCount
+  event["lastNativeBackgroundTaskSkipReason"] = lastNativeBackgroundTaskSkipReason
+  event["lastNativeStaleAgeMs"] = lastNativeStaleAgeMs
+  event["queueSize"] = queueSize
+  if (activeEventCallback !== null) {
+    activeEventCallback(event)
+  }
+}
+
+function uploadNativeQueue(reason: string): void {
+  if (!nativeUploadEnabled || nativeUploadInFlight || nativeQueue.length === 0) {
+    return
+  }
+  if (activeBaseUrl.length === 0 || activeToken.length === 0) {
+    nativeUploadLastError = "missing native upload baseUrl or token"
+    logError(nativeUploadLastError)
+    emitNativeUploadEvent(false, nativeUploadLastError)
+    return
+  }
+  const records = nativeQueue.slice(0, 20)
+  nativeUploadInFlight = true
+  nativeUploadLastAttemptAt = Date.now()
+  nativeUploadLastError = ""
+  logInfo(`nativeUpload begin reason=${reason} count=${records.length} queue=${nativeQueue.length} url=${buildUploadUrl()}`)
+  const request = http.createHttp()
+  const options: http.HttpRequestOptions = {
+    method: http.RequestMethod.POST,
+    extraData: JSON.stringify(records),
+    header: {
+      "Content-Type": "application/json;charset=UTF-8",
+      "Authorization": `Bearer ${activeToken}`
+    },
+    readTimeout: 15000,
+    connectTimeout: 15000
+  }
+  try {
+    request.request(buildUploadUrl(), options, (error: BusinessError | null, response: http.HttpResponse): void => {
+      nativeUploadInFlight = false
+      nativeUploadLastAt = Date.now()
+      try {
+        request.destroy()
+      } catch (destroyError) { /* ignore */ }
+      if (error != null) {
+        nativeUploadFailureCount += 1
+        nativeUploadLastError = getErrorText(error, `native upload failed: ${reason}`)
+        logError(`nativeUpload failed: ${nativeUploadLastError}`)
+        emitNativeUploadEvent(false, nativeUploadLastError)
+        return
+      }
+      const responseCode = Number(response.responseCode || 0)
+      if (responseCode >= 200 && responseCode < 300) {
+        nativeQueue.splice(0, records.length)
+        queueSize = nativeQueue.length
+        nativeUploadSuccessCount += records.length
+        nativeUploadLastError = ""
+        logInfo(`nativeUpload success count=${records.length} remain=${queueSize}`)
+        emitNativeUploadEvent(true, `native upload success: ${records.length}`)
+        if (nativeQueue.length > 0) {
+          uploadNativeQueue("drain")
+        }
+        return
+      }
+      nativeUploadFailureCount += 1
+      nativeUploadLastError = `native upload http ${responseCode}`
+      logError(nativeUploadLastError)
+      emitNativeUploadEvent(false, nativeUploadLastError)
+    })
+  } catch (error) {
+    nativeUploadInFlight = false
+    nativeUploadLastAt = Date.now()
+    nativeUploadFailureCount += 1
+    nativeUploadLastError = getErrorText(error as BusinessError, "native upload exception")
+    logError(`nativeUpload exception: ${nativeUploadLastError}`)
+    try {
+      request.destroy()
+    } catch (destroyError) { /* ignore */ }
+    emitNativeUploadEvent(false, nativeUploadLastError)
+  }
+}
+
+function stopNativeUploadTimer(): void {
+  if (nativeUploadTimer > 0) {
+    clearInterval(nativeUploadTimer)
+    nativeUploadTimer = 0
+  }
+}
+
+function startNativeUploadTimer(): void {
+  stopNativeUploadTimer()
+  if (!nativeUploadEnabled) {
+    return
+  }
+  nativeUploadTimer = setInterval((): void => {
+    checkTrackingFreshness("native upload timer")
+    uploadNativeQueue("timer")
+  }, Math.max(activeIntervalMs, MIN_POLL_INTERVAL_MS))
+}
+
+function enqueueNativeRecord(event: UTSJSONObject): void {
+  if (!nativeQueueEnabled || activeEmployeeId.length === 0) {
+    queueSize = nativeQueue.length
+    logWarn(`enqueue skipped nativeQueue=${nativeQueueEnabled ? "1" : "0"} employee=${activeEmployeeId.length > 0 ? "1" : "0"}`)
+    return
+  }
+  const source = String(event["message"] ?? "")
+  if (backgroundEnabled && source !== "amap location changed") {
+    nativePollUploadSkipCount += 1
+    event["freshLocation"] = false
+    event["pollUploadSkipped"] = true
+    queueSize = nativeQueue.length
+    logWarn(`enqueue skipped non-amap source=${source}`)
+    return
+  }
+  if (backgroundEnabled && !amapContinuousTaskActive) {
+    nativeBackgroundTaskSkipCount += 1
+    lastNativeBackgroundTaskSkipReason = `AMap continuous location task inactive;active=${backgroundTaskActive ? "1" : "0"};hasLocation=${backgroundTaskHasLocation ? "1" : "0"};suspend=${backgroundTaskReportedSuspendState ? "1" : "0"};amapTask=${amapContinuousTaskActive ? "1" : "0"}`
+    event["freshLocation"] = false
+    event["backgroundTaskSkipped"] = true
+    event["backgroundTaskSkipReason"] = lastNativeBackgroundTaskSkipReason
+    queueSize = nativeQueue.length
+    logWarn(`enqueue skipped ${lastNativeBackgroundTaskSkipReason}`)
+    return
+  }
+  const timestamp = Number(event["timestamp"] ?? 0)
+  const latitude = Number(event["latitude"] ?? 0)
+  const longitude = Number(event["longitude"] ?? 0)
+  const ageMs = getLocationAgeMs(timestamp)
+  event["locationAgeMs"] = ageMs
+  event["maxFreshLocationAgeMs"] = MAX_FRESH_LOCATION_AGE_MS
+  if (!isFreshLocationTimestamp(timestamp)) {
+    nativeStaleSkipCount += 1
+    lastNativeStaleAgeMs = ageMs
+    event["freshLocation"] = false
+    event["staleSkipped"] = true
+    queueSize = nativeQueue.length
+    logWarn(`enqueue skipped stale age=${ageMs}`)
+    return
+  }
+  const recordKey = `${timestamp}:${latitude.toFixed(6)}:${longitude.toFixed(6)}`
+  if (timestamp > 0 && timestamp === lastNativeRecordTimestamp && recordKey === lastNativeRecordKey) {
+    nativeDedupSkipCount += 1
+    event["freshLocation"] = false
+    event["duplicateSkipped"] = true
+    queueSize = nativeQueue.length
+    logWarn(`enqueue skipped duplicate key=${recordKey}`)
+    return
+  }
+  event["freshLocation"] = true
+  lastNativeRecordTimestamp = timestamp
+  lastNativeRecordKey = recordKey
+  lastFreshLocationAt = Date.now()
+  lastNativeQueuedAt = lastFreshLocationAt
+  nativeQueue.push(buildQueueRecord(event))
+  while (nativeQueue.length > MAX_NATIVE_QUEUE_SIZE) {
+    nativeQueue.shift()
+  }
+  queueSize = nativeQueue.length
+  logInfo(`enqueue success queue=${queueSize} seq=${String(event["sequence"] ?? "")} lat=${latitude} lng=${longitude}`)
+  uploadNativeQueue("location")
+}
+
+function emitTrackingLocation(location: geoLocationManager.Location, message: string, shouldEnqueue: boolean = true): void {
+  updateCount += 1
+  lastLocationCallbackAt = Date.now()
+  if (message === "location changed") {
+    lastContinuousLocationAt = lastLocationCallbackAt
+  }
+  if (message.indexOf("current location poll") === 0) {
+    lastPollSuccessAt = lastLocationCallbackAt
+  }
+  const event = buildLocationEvent("location", location, message)
+  event["sequence"] = updateCount
+  event["uploadCandidate"] = shouldEnqueue
+  event["freshLocation"] = false
+  if (shouldEnqueue) {
+    enqueueNativeRecord(event)
+  }
+  event["queueSize"] = queueSize
+  lastLocation = event
+  if (activeEventCallback !== null) {
+    activeEventCallback(event)
+  }
+  checkTrackingFreshness(message)
+}
+
+function emitLastKnownTrackingLocation(reason: string): void {
+  if (!running) {
+    return
+  }
+  try {
+    const location = geoLocationManager.getLastLocation()
+    emitTrackingLocation(location, `last known location: ${reason}`, false)
+  } catch (error) {
+    pollLastError = getErrorMessage(error as BusinessError)
+    emitError("lastLocation", pollLastError, activeEventCallback)
+  }
+}
+
+function requestCurrentTrackingLocation(reason: string): void {
+  if (!running) {
+    return
+  }
+  if (pollInFlight) {
+    const elapsed = Date.now() - pollStartedAt
+    if (elapsed < POLL_WATCHDOG_TIMEOUT_MS) {
+      return
+    }
+    pollInFlight = false
+    pollLastAt = Date.now()
+    pollLastError = `previous location poll timeout: ${elapsed}ms`
+    emitError("poll", pollLastError, activeEventCallback)
+    emitLastKnownTrackingLocation("poll timeout")
+  }
+  pollInFlight = true
+  pollStartedAt = Date.now()
+  try {
+    const request = buildCurrentRequest()
+    geoLocationManager.getCurrentLocation(request, (error: BusinessError | null, location: geoLocationManager.Location): void => {
+      pollInFlight = false
+      pollStartedAt = 0
+      pollLastAt = Date.now()
+      if (error != null) {
+        pollLastError = getErrorMessage(error)
+        emitError("poll", pollLastError, activeEventCallback)
+        emitLastKnownTrackingLocation("poll error")
+        return
+      }
+      pollCount += 1
+      pollLastError = ""
+      emitTrackingLocation(location, `current location poll: ${reason}`)
+    })
+  } catch (error) {
+    pollInFlight = false
+    pollStartedAt = 0
+    pollLastAt = Date.now()
+    pollLastError = getErrorMessage(error as BusinessError)
+    emitError("poll", pollLastError, activeEventCallback)
+    emitLastKnownTrackingLocation("poll exception")
+  }
+}
+
+function stopNativePolling(): void {
+  if (pollTimer > 0) {
+    clearInterval(pollTimer)
+    pollTimer = 0
+  }
+  pollEnabled = false
+  pollInFlight = false
+  pollStartedAt = 0
+}
+
+function startNativePolling(interval: number): void {
+  stopNativePolling()
+  activeIntervalMs = Math.max(MIN_POLL_INTERVAL_MS, Number(interval) || MIN_POLL_INTERVAL_MS)
+  pollCount = 0
+  pollLastAt = 0
+  pollLastError = ""
+  pollEnabled = true
+  requestCurrentTrackingLocation("start")
+  pollTimer = setInterval((): void => {
+    checkTrackingFreshness("poll timer")
+    requestCurrentTrackingLocation("interval")
+  }, activeIntervalMs)
+}
+
+function emitError(type: string, message: string, callback: ((event: UTSJSONObject) => void) | null): UTSJSONObject {
+  lastError = message
+  const event = baseResult(type, false, message)
+  event["running"] = running
+  event["backgroundEnabled"] = backgroundEnabled
+  event["nativeQueueEnabled"] = nativeQueueEnabled
+  event["nativeUploadEnabled"] = nativeUploadEnabled
+  event["nativeUploadInFlight"] = nativeUploadInFlight
+  event["nativeUploadLastAttemptAt"] = nativeUploadLastAttemptAt
+  event["nativeUploadLastError"] = nativeUploadLastError
+  event["nativeDedupSkipCount"] = nativeDedupSkipCount
+  event["nativeStaleSkipCount"] = nativeStaleSkipCount
+  event["nativeBackgroundTaskSkipCount"] = nativeBackgroundTaskSkipCount
+  event["nativePollUploadSkipCount"] = nativePollUploadSkipCount
+  event["lastNativeBackgroundTaskSkipReason"] = lastNativeBackgroundTaskSkipReason
+  event["lastNativeStaleAgeMs"] = lastNativeStaleAgeMs
+  event["lastLocationCallbackAt"] = lastLocationCallbackAt
+  event["lastContinuousLocationAt"] = lastContinuousLocationAt
+  event["lastPollSuccessAt"] = lastPollSuccessAt
+  event["lastFreshLocationAt"] = lastFreshLocationAt
+  event["lastNativeQueuedAt"] = lastNativeQueuedAt
+  event["freshnessWatchdogRestartCount"] = freshnessWatchdogRestartCount
+  event["freshnessWatchdogLastReason"] = freshnessWatchdogLastReason
+  event["permissionRequestInFlight"] = permissionRequestInFlight
+  event["permissionRequestCount"] = permissionRequestCount
+  event["permissionRequestLastAt"] = permissionRequestLastAt
+  event["permissionRequestLastError"] = permissionRequestLastError
+  event["permissionRequestLastResult"] = permissionRequestLastResult
+  event["permissionSettingInFlight"] = permissionSettingInFlight
+  event["permissionSettingCount"] = permissionSettingCount
+  event["permissionSettingLastAt"] = permissionSettingLastAt
+  event["permissionSettingLastError"] = permissionSettingLastError
+  event["permissionSettingLastResult"] = permissionSettingLastResult
+  event["queueSize"] = queueSize
+  event["backgroundTaskActive"] = backgroundTaskActive
+  event["backgroundTaskStarting"] = backgroundTaskStarting
+  event["backgroundTaskLastError"] = backgroundTaskLastError
+  event["backgroundTaskHasLocation"] = backgroundTaskHasLocation
+  event["backgroundTaskHasDataTransfer"] = backgroundTaskHasDataTransfer
+  event["backgroundTaskUseStructuredRequest"] = backgroundTaskUseStructuredRequest
+  event["backgroundTaskModeSupported"] = backgroundTaskModeSupported
+  event["backgroundTaskReportedSuspendState"] = backgroundTaskReportedSuspendState
+  event["backgroundTaskRequestLastResult"] = backgroundTaskRequestLastResult
+  event["backgroundTaskRecoveryCount"] = backgroundTaskRecoveryCount
+  event["backgroundTaskCancelCount"] = backgroundTaskCancelCount
+  event["backgroundTaskSuspendCount"] = backgroundTaskSuspendCount
+  event["locationSubscriptionActive"] = locationSubscriptionActive
+  event["locationSubscriptionStartCount"] = locationSubscriptionStartCount
+  event["locationSubscriptionRestartCount"] = locationSubscriptionRestartCount
+  event["locationSubscriptionLastAt"] = locationSubscriptionLastAt
+  event["locationSubscriptionLastError"] = locationSubscriptionLastError
+  event["nativePollEnabled"] = pollEnabled
+  event["nativePollInFlight"] = pollInFlight
+  event["nativePollCount"] = pollCount
+  event["nativePollLastAt"] = pollLastAt
+  event["nativePollStartedAt"] = pollStartedAt
+  event["nativePollLastError"] = pollLastError
+  if (callback !== null) {
+    callback(event)
+  }
+  return event
+}
+
+function stopNativeLocationUpdates(): void {
+  stopBackgroundLocationTask(activeEventCallback)
+  stopNativePolling()
+  stopNativeUploadTimer()
+  stopAmapLocationUpdates()
+  stopContinuousLocationUpdates()
+  activeEventCallback = null
+  running = false
+}
+
+export function requestPermission(): UTSJSONObject {
+  try {
+    const enabled = geoLocationManager.isLocationEnabled()
+    const result = baseResult("permission", enabled, enabled ? "location service enabled" : "location service disabled")
+    result["locationEnabled"] = enabled
+    result["backgroundEnabled"] = false
+    requestRuntimePermissions(null)
+    return result
+  } catch (error) {
+    return emitError("permission", getErrorMessage(error as BusinessError), null)
+  }
+}
+
+export function openSettings(): UTSJSONObject {
+  return baseResult("settings", false, "openSettings is not implemented for Harmony location yet")
+}
+
+export function getCurrentLocation(callback: (event: UTSJSONObject) => void): UTSJSONObject {
+  const pending = baseResult("location", true, "current location request started")
+  pending["backgroundEnabled"] = backgroundEnabled
+  pending["nativeQueueEnabled"] = nativeQueueEnabled
+  pending["queueSize"] = queueSize
+  try {
+    requestRuntimePermissions(callback)
+    const request = buildCurrentRequest()
+    geoLocationManager.getCurrentLocation(request, (error: BusinessError | null, location: geoLocationManager.Location): void => {
+      if (error != null) {
+        callback(emitError("location", getErrorMessage(error), null))
+        return
+      }
+      const event = buildLocationEvent("location", location, "current location resolved")
+      lastLocation = event
+      callback(event)
+    })
+    return pending
+  } catch (error) {
+    return emitError("location", getErrorMessage(error as BusinessError), callback)
+  }
+}
+
+@UTSJS.keepAlive
+export function startTracking(options: UTSJSONObject, callback: (event: UTSJSONObject) => void): UTSJSONObject {
+    try {
+      stopNativeLocationUpdates()
+      const intervalMs = getNumberOption(options, "interval", MIN_POLL_INTERVAL_MS)
+      const request = buildTrackingRequest(options)
+      activeIntervalMs = Math.max(MIN_POLL_INTERVAL_MS, intervalMs)
+    activeLocationEngine = getStringOption(options, "locationEngine", "amap")
+    activeAmapKey = getStringOption(options, "amapKey", "")
+    backgroundEnabled = getBooleanOption(options, "enableBackground", false)
+    nativeQueueEnabled = getBooleanOption(options, "enableNativeQueue", backgroundEnabled)
+    nativeUploadEnabled = getBooleanOption(options, "uploadInNative", false) && nativeQueueEnabled
+    activeBaseUrl = String(options["baseUrl"] ?? "")
+    activeToken = String(options["token"] ?? "")
+    activeEmployeeId = String(options["employeeId"] ?? "")
+    activeTrackMode = Number(options["trackMode"] ?? 1)
+    activeEventCallback = callback
+    nativeDedupSkipCount = 0
+    nativeStaleSkipCount = 0
+    nativeBackgroundTaskSkipCount = 0
+    nativePollUploadSkipCount = 0
+    lastNativeStaleAgeMs = 0
+    lastNativeBackgroundTaskSkipReason = ""
+    lastNativeRecordTimestamp = 0
+    lastNativeRecordKey = ""
+    lastLocationCallbackAt = 0
+    lastContinuousLocationAt = 0
+    lastPollSuccessAt = 0
+    lastFreshLocationAt = 0
+    lastNativeQueuedAt = 0
+    freshnessWatchdogLastAt = 0
+    freshnessWatchdogRestartCount = 0
+    freshnessWatchdogLastReason = ""
+    locationSubscriptionActive = false
+    locationSubscriptionLastAt = 0
+    locationSubscriptionLastError = ""
+    amapLocationActive = false
+    amapLocationLastAt = 0
+    amapLocationLastError = ""
+    amapContinuousTaskActive = false
+    amapContinuousTaskLastError = ""
+    backgroundTaskUseStructuredRequest = false
+    backgroundTaskModeSupported = false
+    backgroundTaskReportedSuspendState = false
+    backgroundTaskRequestLastResult = ""
+    running = true
+    lastError = ""
+    logInfo(`startTracking begin interval=${activeIntervalMs} employee=${activeEmployeeId} background=${backgroundEnabled ? "1" : "0"} nativeUpload=${nativeUploadEnabled ? "1" : "0"} engine=${activeLocationEngine} amapKey=${activeAmapKey.length > 0 ? "1" : "0"}`)
+    requestRuntimePermissions(callback)
+    startBackgroundLocationTask(callback)
+    const amapStarted = startAmapLocationUpdates("start", callback)
+    if (!amapStarted && permissionRequestInFlight) {
+      logWarn("AMap start deferred until permission callback")
+    }
+    if (!amapStarted && !permissionRequestInFlight) {
+      const errorEvent = emitError("start", locationSubscriptionLastError || "location subscription start failed", callback)
+      stopNativeLocationUpdates()
+      return errorEvent
+    }
+    startNativePolling(activeIntervalMs)
+    const event = baseResult("start", true, amapStarted ? "foreground location tracking started" : "foreground location tracking pending permission")
+    event["running"] = running
+    event["interval"] = activeIntervalMs
+    event["continuousIntervalSeconds"] = request.interval
+    event["locationScenario"] = request.locationScenario
+    event["backgroundEnabled"] = backgroundEnabled
+    event["nativeQueueEnabled"] = nativeQueueEnabled
+    event["nativeUploadEnabled"] = nativeUploadEnabled
+    event["nativeUploadInFlight"] = nativeUploadInFlight
+    event["nativeUploadSuccessCount"] = nativeUploadSuccessCount
+    event["nativeUploadFailureCount"] = nativeUploadFailureCount
+    event["nativeUploadLastAttemptAt"] = nativeUploadLastAttemptAt
+    event["nativeUploadLastAt"] = nativeUploadLastAt
+    event["nativeUploadLastError"] = nativeUploadLastError
+    event["nativeDedupSkipCount"] = nativeDedupSkipCount
+    event["nativeStaleSkipCount"] = nativeStaleSkipCount
+    event["nativeBackgroundTaskSkipCount"] = nativeBackgroundTaskSkipCount
+    event["nativePollUploadSkipCount"] = nativePollUploadSkipCount
+    event["lastNativeBackgroundTaskSkipReason"] = lastNativeBackgroundTaskSkipReason
+    event["lastNativeStaleAgeMs"] = lastNativeStaleAgeMs
+    event["lastLocationCallbackAt"] = lastLocationCallbackAt
+    event["lastContinuousLocationAt"] = lastContinuousLocationAt
+    event["lastPollSuccessAt"] = lastPollSuccessAt
+    event["lastFreshLocationAt"] = lastFreshLocationAt
+    event["lastNativeQueuedAt"] = lastNativeQueuedAt
+    event["freshnessWatchdogRestartCount"] = freshnessWatchdogRestartCount
+    event["freshnessWatchdogLastReason"] = freshnessWatchdogLastReason
+    event["backgroundTaskActive"] = backgroundTaskActive
+    event["backgroundTaskStarting"] = backgroundTaskStarting
+    event["backgroundTaskLastError"] = backgroundTaskLastError
+    event["backgroundTaskHasLocation"] = backgroundTaskHasLocation
+    event["backgroundTaskHasDataTransfer"] = backgroundTaskHasDataTransfer
+    event["backgroundTaskUseStructuredRequest"] = backgroundTaskUseStructuredRequest
+    event["backgroundTaskModeSupported"] = backgroundTaskModeSupported
+    event["backgroundTaskReportedSuspendState"] = backgroundTaskReportedSuspendState
+    event["backgroundTaskRequestLastResult"] = backgroundTaskRequestLastResult
+    event["backgroundTaskLastCheckAt"] = backgroundTaskLastCheckAt
+    event["backgroundTaskRecoveryCount"] = backgroundTaskRecoveryCount
+    event["backgroundTaskCancelCount"] = backgroundTaskCancelCount
+    event["backgroundTaskSuspendCount"] = backgroundTaskSuspendCount
+    event["locationEngine"] = activeLocationEngine
+    event["amapLocationActive"] = amapLocationActive
+    event["amapStartDeferred"] = !amapStarted
+    event["amapLocationStartCount"] = amapLocationStartCount
+    event["amapLocationStopCount"] = amapLocationStopCount
+    event["amapLocationRestartCount"] = amapLocationRestartCount
+    event["amapLocationLastAt"] = amapLocationLastAt
+    event["amapLocationLastError"] = amapLocationLastError
+    event["amapAllowsBackgroundLocationUpdates"] = backgroundEnabled
+    event["amapContinuousTaskActive"] = amapContinuousTaskActive
+    event["amapContinuousTaskStartCount"] = amapContinuousTaskStartCount
+    event["amapContinuousTaskStopCount"] = amapContinuousTaskStopCount
+    event["amapContinuousTaskLastError"] = amapContinuousTaskLastError
+    event["locationSubscriptionActive"] = locationSubscriptionActive
+    event["locationSubscriptionStartCount"] = locationSubscriptionStartCount
+    event["locationSubscriptionRestartCount"] = locationSubscriptionRestartCount
+    event["locationSubscriptionLastAt"] = locationSubscriptionLastAt
+    event["locationSubscriptionLastError"] = locationSubscriptionLastError
+    event["nativePollEnabled"] = pollEnabled
+    event["nativePollInFlight"] = pollInFlight
+    event["nativePollCount"] = pollCount
+    event["nativePollLastAt"] = pollLastAt
+    event["nativePollStartedAt"] = pollStartedAt
+    event["nativePollLastError"] = pollLastError
+    event["nativePollInterval"] = activeIntervalMs
+    event["queueSize"] = queueSize
+    callback(event)
+    startNativeUploadTimer()
+    return event
+  } catch (error) {
+    stopNativeLocationUpdates()
+    return emitError("start", getErrorMessage(error as BusinessError), callback)
+  }
+}
+
+export function stopTracking(): UTSJSONObject {
+  try {
+    stopNativeLocationUpdates()
+    return baseResult("stop", true, "foreground location tracking stopped")
+  } catch (error) {
+    return emitError("stop", getErrorMessage(error as BusinessError), null)
+  }
+}
+
+export function getState(): UTSJSONObject {
+  const state = baseResult("state", true, "foreground location state")
+  state["running"] = running
+  state["queueSize"] = queueSize
+  state["updateCount"] = updateCount
+  state["lastError"] = lastError
+  state["lastLocation"] = lastLocation
+  state["backgroundEnabled"] = backgroundEnabled
+  state["nativeQueueEnabled"] = nativeQueueEnabled
+  state["nativeUploadEnabled"] = nativeUploadEnabled
+  state["nativeUploadInFlight"] = nativeUploadInFlight
+  state["nativeUploadSuccessCount"] = nativeUploadSuccessCount
+  state["nativeUploadFailureCount"] = nativeUploadFailureCount
+  state["nativeUploadLastAttemptAt"] = nativeUploadLastAttemptAt
+  state["nativeUploadLastAt"] = nativeUploadLastAt
+  state["nativeUploadLastError"] = nativeUploadLastError
+  state["nativeDedupSkipCount"] = nativeDedupSkipCount
+  state["nativeStaleSkipCount"] = nativeStaleSkipCount
+  state["nativeBackgroundTaskSkipCount"] = nativeBackgroundTaskSkipCount
+  state["nativePollUploadSkipCount"] = nativePollUploadSkipCount
+  state["lastNativeBackgroundTaskSkipReason"] = lastNativeBackgroundTaskSkipReason
+  state["lastNativeStaleAgeMs"] = lastNativeStaleAgeMs
+  state["maxFreshLocationAgeMs"] = MAX_FRESH_LOCATION_AGE_MS
+  state["lastLocationCallbackAt"] = lastLocationCallbackAt
+  state["lastContinuousLocationAt"] = lastContinuousLocationAt
+  state["lastPollSuccessAt"] = lastPollSuccessAt
+  state["lastFreshLocationAt"] = lastFreshLocationAt
+  state["lastNativeQueuedAt"] = lastNativeQueuedAt
+  state["freshnessWatchdogRestartCount"] = freshnessWatchdogRestartCount
+  state["freshnessWatchdogLastReason"] = freshnessWatchdogLastReason
+  state["permissionRequestInFlight"] = permissionRequestInFlight
+  state["permissionRequestCount"] = permissionRequestCount
+  state["permissionRequestLastAt"] = permissionRequestLastAt
+  state["permissionRequestLastError"] = permissionRequestLastError
+  state["permissionRequestLastResult"] = permissionRequestLastResult
+  state["permissionSettingInFlight"] = permissionSettingInFlight
+  state["permissionSettingCount"] = permissionSettingCount
+  state["permissionSettingLastAt"] = permissionSettingLastAt
+  state["permissionSettingLastError"] = permissionSettingLastError
+  state["permissionSettingLastResult"] = permissionSettingLastResult
+  state["backgroundTaskActive"] = backgroundTaskActive
+  state["backgroundTaskStarting"] = backgroundTaskStarting
+  state["backgroundTaskStartCount"] = backgroundTaskStartCount
+  state["backgroundTaskStopCount"] = backgroundTaskStopCount
+  state["backgroundTaskLastError"] = backgroundTaskLastError
+  state["backgroundTaskContinuousTaskId"] = backgroundTaskContinuousTaskId
+  state["backgroundTaskNotificationId"] = backgroundTaskNotificationId
+  state["backgroundTaskInfoCount"] = backgroundTaskInfoCount
+  state["backgroundTaskHasLocation"] = backgroundTaskHasLocation
+  state["backgroundTaskHasDataTransfer"] = backgroundTaskHasDataTransfer
+  state["backgroundTaskUseStructuredRequest"] = backgroundTaskUseStructuredRequest
+  state["backgroundTaskModeSupported"] = backgroundTaskModeSupported
+  state["backgroundTaskReportedSuspendState"] = backgroundTaskReportedSuspendState
+  state["backgroundTaskRequestLastResult"] = backgroundTaskRequestLastResult
+  state["backgroundTaskLastCheckAt"] = backgroundTaskLastCheckAt
+  state["backgroundTaskRecoveryCount"] = backgroundTaskRecoveryCount
+  state["backgroundTaskCancelCount"] = backgroundTaskCancelCount
+  state["backgroundTaskSuspendCount"] = backgroundTaskSuspendCount
+  state["backgroundTaskActiveCount"] = backgroundTaskActiveCount
+  state["backgroundTaskLastCancelReason"] = backgroundTaskLastCancelReason
+  state["backgroundTaskLastSuspendReason"] = backgroundTaskLastSuspendReason
+  state["backgroundTaskLastSuspendState"] = backgroundTaskLastSuspendState
+  state["locationEngine"] = activeLocationEngine
+  state["amapLocationActive"] = amapLocationActive
+  state["amapLocationStartCount"] = amapLocationStartCount
+  state["amapLocationStopCount"] = amapLocationStopCount
+  state["amapLocationRestartCount"] = amapLocationRestartCount
+  state["amapLocationLastAt"] = amapLocationLastAt
+  state["amapLocationLastError"] = amapLocationLastError
+  state["amapAllowsBackgroundLocationUpdates"] = backgroundEnabled
+  state["amapContinuousTaskActive"] = amapContinuousTaskActive
+  state["amapContinuousTaskStartCount"] = amapContinuousTaskStartCount
+  state["amapContinuousTaskStopCount"] = amapContinuousTaskStopCount
+  state["amapContinuousTaskLastError"] = amapContinuousTaskLastError
+  state["locationSubscriptionActive"] = locationSubscriptionActive
+  state["locationSubscriptionStartCount"] = locationSubscriptionStartCount
+  state["locationSubscriptionRestartCount"] = locationSubscriptionRestartCount
+  state["locationSubscriptionLastAt"] = locationSubscriptionLastAt
+  state["locationSubscriptionLastError"] = locationSubscriptionLastError
+  state["nativePollEnabled"] = pollEnabled
+  state["nativePollInFlight"] = pollInFlight
+  state["nativePollCount"] = pollCount
+  state["nativePollLastAt"] = pollLastAt
+  state["nativePollStartedAt"] = pollStartedAt
+  state["nativePollLastError"] = pollLastError
+  state["nativePollInterval"] = activeIntervalMs
+  state["maxQueueSize"] = MAX_NATIVE_QUEUE_SIZE
+  return state
+}
+
+export function flushQueue(): UTSJSONObject {
+  const result = baseResult("flush", true, "native location queue flushed")
+  const records = nativeQueue.slice(0)
+  nativeQueue = []
+  queueSize = 0
+  result["queueSize"] = queueSize
+  result["records"] = records
+  result["flushedCount"] = records.length
+  result["lastLocation"] = lastLocation
+  result["backgroundEnabled"] = backgroundEnabled
+  result["nativeQueueEnabled"] = nativeQueueEnabled
+  result["nativeUploadEnabled"] = nativeUploadEnabled
+  result["nativeUploadInFlight"] = nativeUploadInFlight
+  result["nativeUploadSuccessCount"] = nativeUploadSuccessCount
+  result["nativeUploadFailureCount"] = nativeUploadFailureCount
+  result["nativeUploadLastAttemptAt"] = nativeUploadLastAttemptAt
+  result["nativeUploadLastAt"] = nativeUploadLastAt
+  result["nativeUploadLastError"] = nativeUploadLastError
+  result["nativeDedupSkipCount"] = nativeDedupSkipCount
+  result["nativeStaleSkipCount"] = nativeStaleSkipCount
+  result["nativeBackgroundTaskSkipCount"] = nativeBackgroundTaskSkipCount
+  result["nativePollUploadSkipCount"] = nativePollUploadSkipCount
+  result["lastNativeBackgroundTaskSkipReason"] = lastNativeBackgroundTaskSkipReason
+  result["lastNativeStaleAgeMs"] = lastNativeStaleAgeMs
+  result["lastLocationCallbackAt"] = lastLocationCallbackAt
+  result["lastContinuousLocationAt"] = lastContinuousLocationAt
+  result["lastPollSuccessAt"] = lastPollSuccessAt
+  result["lastFreshLocationAt"] = lastFreshLocationAt
+  result["lastNativeQueuedAt"] = lastNativeQueuedAt
+  result["freshnessWatchdogRestartCount"] = freshnessWatchdogRestartCount
+  result["freshnessWatchdogLastReason"] = freshnessWatchdogLastReason
+  result["backgroundTaskActive"] = backgroundTaskActive
+  result["backgroundTaskStarting"] = backgroundTaskStarting
+  result["backgroundTaskLastError"] = backgroundTaskLastError
+  result["backgroundTaskHasLocation"] = backgroundTaskHasLocation
+  result["backgroundTaskHasDataTransfer"] = backgroundTaskHasDataTransfer
+  result["backgroundTaskUseStructuredRequest"] = backgroundTaskUseStructuredRequest
+  result["backgroundTaskModeSupported"] = backgroundTaskModeSupported
+  result["backgroundTaskReportedSuspendState"] = backgroundTaskReportedSuspendState
+  result["backgroundTaskRequestLastResult"] = backgroundTaskRequestLastResult
+  result["backgroundTaskLastCheckAt"] = backgroundTaskLastCheckAt
+  result["backgroundTaskRecoveryCount"] = backgroundTaskRecoveryCount
+  result["backgroundTaskCancelCount"] = backgroundTaskCancelCount
+  result["backgroundTaskSuspendCount"] = backgroundTaskSuspendCount
+  result["locationEngine"] = activeLocationEngine
+  result["amapLocationActive"] = amapLocationActive
+  result["amapLocationStartCount"] = amapLocationStartCount
+  result["amapLocationStopCount"] = amapLocationStopCount
+  result["amapLocationRestartCount"] = amapLocationRestartCount
+  result["amapLocationLastAt"] = amapLocationLastAt
+  result["amapLocationLastError"] = amapLocationLastError
+  result["amapAllowsBackgroundLocationUpdates"] = backgroundEnabled
+  result["amapContinuousTaskActive"] = amapContinuousTaskActive
+  result["amapContinuousTaskStartCount"] = amapContinuousTaskStartCount
+  result["amapContinuousTaskStopCount"] = amapContinuousTaskStopCount
+  result["amapContinuousTaskLastError"] = amapContinuousTaskLastError
+  result["locationSubscriptionActive"] = locationSubscriptionActive
+  result["locationSubscriptionStartCount"] = locationSubscriptionStartCount
+  result["locationSubscriptionRestartCount"] = locationSubscriptionRestartCount
+  result["locationSubscriptionLastAt"] = locationSubscriptionLastAt
+  result["locationSubscriptionLastError"] = locationSubscriptionLastError
+  result["nativePollEnabled"] = pollEnabled
+  result["nativePollInFlight"] = pollInFlight
+  result["nativePollCount"] = pollCount
+  result["nativePollLastAt"] = pollLastAt
+  result["nativePollStartedAt"] = pollStartedAt
+  result["nativePollLastError"] = pollLastError
+  return result
+}
+
+export function getPluginVersion(): string {
+  return PLUGIN_VERSION
+}

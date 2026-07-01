@@ -1,0 +1,63 @@
+import { WakeLockConfig, createDefaultWakeLockConfig } from './types.uts'
+
+export class WakeLockManager {
+  private config: WakeLockConfig = createDefaultWakeLockConfig()
+  private wakeLockTaskID: number = 0
+  private wakeLockTimer: number = 0
+
+  setConfig(type: number, tag: string): void {
+    this.config.type = type
+    this.config.tag = tag
+    console.log("cy-Keepalive: iOS设置唤醒锁类型: " + type.toString() + ", tag: " + tag)
+  }
+
+  acquire(timeout: number): void {
+    if (this.wakeLockTaskID != 0) {
+      UIApplication.shared.endBackgroundTask(this.wakeLockTaskID)
+    }
+    
+    this.wakeLockTaskID = UIApplication.shared.beginBackgroundTask()
+    
+    if (this.wakeLockTimer != 0) {
+      clearTimeout(this.wakeLockTimer)
+    }
+    
+    this.wakeLockTimer = setTimeout(() => {
+      this.release()
+    }, timeout)
+    
+    console.log("cy-Keepalive: iOS唤醒锁已获取, 超时: " + timeout.toString() + "ms, taskId: " + this.wakeLockTaskID.toString())
+  }
+
+  release(): void {
+    if (this.wakeLockTimer != 0) {
+      clearTimeout(this.wakeLockTimer)
+      this.wakeLockTimer = 0
+    }
+    
+    if (this.wakeLockTaskID != 0) {
+      UIApplication.shared.endBackgroundTask(this.wakeLockTaskID)
+      this.wakeLockTaskID = 0
+      console.log("cy-Keepalive: iOS唤醒锁已释放")
+    }
+  }
+
+  isIgnoringBatteryOptimizations(): boolean {
+    return true
+  }
+
+  requestIgnoreBatteryOptimizations(): void {
+    console.log("cy-Keepalive: iOS平台不支持电池优化设置")
+  }
+
+  openBatteryOptimizationSettings(): void {
+    this.openAppSettings()
+  }
+
+  openAppSettings(): void {
+    let url = NSURL.URLWithString(UIApplication.openSettingsURLString)
+    if (url != null) {
+      UIApplication.shared.openURL(url!)
+    }
+  }
+}

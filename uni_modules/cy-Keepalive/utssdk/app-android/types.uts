@@ -1,0 +1,73 @@
+export const DEFAULT_CHANNEL_ID = "keeplive"
+export const DEFAULT_CHANNEL_NAME = "keeplive"
+export const DEFAULT_NOTIFICATION_ID = 6234542
+
+export type NotificationConfig = {
+  title: string
+  content: string
+  smallIconName: string
+  largeIconName: string
+  channelId: string
+  channelName: string
+  channelImportance: number
+  lockscreenVisibility: number
+  vibrationEnabled: boolean
+  soundEnabled: boolean
+  notificationId: number
+  notificationGroup: string
+  notificationExterData: string
+  autoCancel: boolean
+}
+
+export type WakeLockConfig = {
+  type: number
+  tag: string
+}
+
+export type MusicConfig = {
+  enabled: boolean
+  volume: number
+  resId: string
+}
+
+export type KeepLiveState = {
+  isRunning: boolean
+  startTime: number
+  isScreenOn: boolean
+  isNetworkConnected: boolean
+  isLocationTracking: boolean
+}
+
+export function createDefaultNotificationConfig(): NotificationConfig {
+  return {
+    title: "app",
+    content: "app is running",
+    smallIconName: "icon",
+    largeIconName: "",
+    channelId: DEFAULT_CHANNEL_ID,
+    channelName: DEFAULT_CHANNEL_NAME,
+    channelImportance: 2,
+    lockscreenVisibility: 1,
+    vibrationEnabled: false,
+    soundEnabled: true,
+    notificationId: DEFAULT_NOTIFICATION_ID,
+    notificationGroup: "",
+    notificationExterData: "",
+    autoCancel: false
+  }
+}
+
+export function createDefaultWakeLockConfig(): WakeLockConfig {
+  return {
+    type: 1,
+    tag: "keeplive"
+  }
+}
+
+export function createDefaultMusicConfig(): MusicConfig {
+  return {
+    enabled: true,
+    volume: 0,
+    resId: "music"
+  }
+}

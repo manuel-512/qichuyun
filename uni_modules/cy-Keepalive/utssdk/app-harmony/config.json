@@ -1,0 +1,14 @@
+{
+  "minSdkVersion": "10",
+  "compileSdkVersion": "10",
+  "dependencies": [],
+  "permissions": [
+    "ohos.permission.CAMERA",
+    "ohos.permission.MICROPHONE",
+    "ohos.permission.READ_CONTACTS",
+    "ohos.permission.KEEP_BACKGROUND_RUNNING",
+    "ohos.permission.APPROXIMATELY_LOCATION",
+    "ohos.permission.LOCATION",
+    "ohos.permission.LOCATION_IN_BACKGROUND"
+  ]
+}

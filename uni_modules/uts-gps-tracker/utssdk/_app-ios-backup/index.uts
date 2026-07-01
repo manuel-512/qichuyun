@@ -1,0 +1,66 @@
+/**
+ * UTS GPS Tracker - iOS 桥接层
+ * 通过 UTS 原生混编调用 GpsTrackerIOS.swift 中的 Swift 原生类
+ */
+
+const PLUGIN_VERSION = "2026.03.22-uts-ios-v1"
+
+// 获取 Swift 单例
+function getTracker(): GpsTrackerIOS {
+	return GpsTrackerIOS.shared
+}
+
+@UTSJS.keepAlive
+export function startForegroundTracking(options: UTSJSONObject, callback: (event: UTSJSONObject) => void): UTSJSONObject {
+	const tracker = getTracker()
+
+	// 将 UTSJSONObject 转为 Swift Dictionary
+	const swiftOptions: Map<string, any> = new Map()
+	const keys = ["title", "content", "interval", "baseUrl", "token", "employeeId", "trackMode", "workStartTime", "workEndTime"]
+	for (const key of keys) {
+		const val = options[key]
+		if (val != null) {
+			swiftOptions.set(key, val)
+		}
+	}
+
+	const swiftResult = tracker.startTracking(options = swiftOptions as [String: Any], cb = (swiftEvent: [String: Any]) => {
+		// 将 Swift Dictionary 转为 UTSJSONObject 回调给 JS
+		const event = {} as UTSJSONObject
+		for (const entry of swiftEvent) {
+			event[entry.key] = entry.value
+		}
+		callback(event)
+	})
+
+	// 将 Swift 返回值转为 UTSJSONObject
+	const result = {} as UTSJSONObject
+	for (const entry of swiftResult) {
+		result[entry.key] = entry.value
+	}
+	return result
+}
+
+export function stopForegroundTracking(): UTSJSONObject {
+	const tracker = getTracker()
+	const swiftResult = tracker.stopTracking()
+	const result = {} as UTSJSONObject
+	for (const entry of swiftResult) {
+		result[entry.key] = entry.value
+	}
+	return result
+}
+
+export function getPluginVersion(): string {
+	return getTracker().getVersion()
+}
+
+export function getRuntimeState(): UTSJSONObject {
+	const tracker = getTracker()
+	const swiftState = tracker.getState()
+	const state = {} as UTSJSONObject
+	for (const entry of swiftState) {
+		state[entry.key] = entry.value
+	}
+	return state
+}

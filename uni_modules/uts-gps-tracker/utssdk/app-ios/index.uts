@@ -1,0 +1,55 @@
+/**
+ * uts-gps-tracker — iOS 端
+ * 桥接 GpsTrackerIOS.swift（CoreLocation + URLSession 上传，与 Android UTS 行为对齐）
+ */
+function getTracker(): GpsTrackerIOS {
+  return GpsTrackerIOS.shared
+}
+
+function fromSwiftDictionary(dict: [String: Any]): UTSJSONObject {
+  return dict as UTSJSONObject
+}
+
+@UTSJS.keepAlive
+export function startForegroundTracking(options: UTSJSONObject, callback: (event: UTSJSONObject) => void): UTSJSONObject {
+  const tracker = getTracker()
+
+  const swiftOptions: Map<string, any> = new Map()
+  const keys = [
+    'title', 'content', 'interval', 'baseUrl', 'token', 'employeeId',
+    'trackMode', 'workStartTime', 'workEndTime', 'morningEndTime', 'afternoonStartTime',
+    'allowMorning', 'allowAfternoon'
+  ]
+  for (const key of keys) {
+    const val = options[key]
+    if (val != null) {
+      swiftOptions.set(key, val)
+    }
+  }
+
+  const swiftResult = tracker.startTracking(
+    options = swiftOptions as [String: Any],
+    cb = (swiftEvent: [String: Any]) => {
+      const event = fromSwiftDictionary(swiftEvent)
+      callback(event)
+    }
+  )
+
+  return fromSwiftDictionary(swiftResult)
+}
+
+export function stopForegroundTracking(): UTSJSONObject {
+  const tracker = getTracker()
+  const swiftResult = tracker.stopTracking()
+  return fromSwiftDictionary(swiftResult)
+}
+
+export function getPluginVersion(): string {
+  return getTracker().getVersion()
+}
+
+export function getRuntimeState(): UTSJSONObject {
+  const tracker = getTracker()
+  const swiftState = tracker.getState()
+  return fromSwiftDictionary(swiftState)
+}

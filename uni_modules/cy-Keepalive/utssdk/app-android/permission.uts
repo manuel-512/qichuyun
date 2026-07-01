@@ -1,0 +1,340 @@
+import {
+  PermissionType,
+  PermissionStatus,
+  PermissionCallback,
+  PermissionRequestCallback,
+  PermissionRequestResult
+} from '../interface.uts'
+
+export class PermissionManager {
+  private context: android.content.Context
+
+  constructor(context: android.content.Context) {
+    this.context = context
+  }
+
+  private getPermissionString(permission: PermissionType): string[] {
+    switch (permission) {
+      case 'location':
+        return [
+          android.Manifest.permission.ACCESS_FINE_LOCATION,
+          android.Manifest.permission.ACCESS_COARSE_LOCATION
+        ]
+      case 'location_always':
+      case 'background_location':
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+          return [
+            android.Manifest.permission.ACCESS_FINE_LOCATION,
+            android.Manifest.permission.ACCESS_COARSE_LOCATION,
+            android.Manifest.permission.ACCESS_BACKGROUND_LOCATION
+          ]
+        }
+        return [
+          android.Manifest.permission.ACCESS_FINE_LOCATION,
+          android.Manifest.permission.ACCESS_COARSE_LOCATION
+        ]
+      case 'camera':
+        return [android.Manifest.permission.CAMERA]
+      case 'microphone':
+        return [android.Manifest.permission.RECORD_AUDIO]
+      case 'storage':
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+          return [
+            android.Manifest.permission.READ_MEDIA_IMAGES,
+            android.Manifest.permission.READ_MEDIA_VIDEO,
+            android.Manifest.permission.READ_MEDIA_AUDIO
+          ]
+        }
+        return [
+          android.Manifest.permission.READ_EXTERNAL_STORAGE,
+          android.Manifest.permission.WRITE_EXTERNAL_STORAGE
+        ]
+      case 'phone':
+        return [android.Manifest.permission.READ_PHONE_STATE]
+      case 'contacts':
+        return [
+          android.Manifest.permission.READ_CONTACTS,
+          android.Manifest.permission.WRITE_CONTACTS
+        ]
+      case 'notification':
+      case 'battery_optimization':
+        return []
+      default:
+        return []
+    }
+  }
+
+  check(permission: PermissionType): PermissionStatus {
+    if (permission == 'notification') {
+      if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N) {
+        const notificationManager = this.context.getSystemService(android.content.Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+        return {
+          granted: notificationManager.areNotificationsEnabled(),
+          shouldShowRationale: false,
+          canRequest: true
+        }
+      }
+      return { granted: true, shouldShowRationale: false, canRequest: true }
+    }
+    
+    if (permission == 'battery_optimization') {
+      if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+        const powerManager = this.context.getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager
+        return {
+          granted: powerManager.isIgnoringBatteryOptimizations(this.context.getPackageName()),
+          shouldShowRationale: false,
+          canRequest: true
+        }
+      }
+      return { granted: true, shouldShowRationale: false, canRequest: true }
+    }
+    
+    if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.M) {
+      return { granted: true, shouldShowRationale: false, canRequest: true }
+    }
+    
+    const permissionStrings = this.getPermissionString(permission)
+    if (permissionStrings.length == 0) {
+      return { granted: true, shouldShowRationale: false, canRequest: true }
+    }
+    
+    let allGranted = true
+    let shouldShowRationale = false
+    
+    const activity = UTSAndroid.getUniActivity()
+    
+    for (perm in permissionStrings) {
+      const result = this.context.checkSelfPermission(perm)
+      if (result != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+        allGranted = false
+      }
+      if (!allGranted && activity != null) {
+        if (activity!.shouldShowRequestPermissionRationale(perm)) {
+          shouldShowRationale = true
+        }
+      }
+    }
+    
+    return {
+      granted: allGranted,
+      shouldShowRationale: shouldShowRationale,
+      canRequest: !allGranted
+    }
+  }
+
+  request(permission: PermissionType, callback: PermissionCallback | null): void {
+    if (permission == 'notification') {
+      this.openNotificationSettings()
+      if (callback != null) {
+        callback!(false)
+      }
+      return
+    }
+    
+    if (permission == 'battery_optimization') {
+      this.openBatteryOptimizationSettings()
+      if (callback != null) {
+        callback!(false)
+      }
+      return
+    }
+    
+    if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.M) {
+      if (callback != null) {
+        callback!(true)
+      }
+      return
+    }
+    
+    const permissionStrings = this.getPermissionString(permission)
+    if (permissionStrings.length == 0) {
+      if (callback != null) {
+        callback!(true)
+      }
+      return
+    }
+    
+    const activity = UTSAndroid.getUniActivity()
+    if (activity == null) {
+      if (callback != null) {
+        callback!(false)
+      }
+      return
+    }
+    
+    const status = this.check(permission)
+    if (status.granted) {
+      if (callback != null) {
+        callback!(true)
+      }
+      return
+    }
+    
+    try {
+      const permArray = permissionStrings.toTypedArray()
+      activity.requestPermissions(permArray, 1001 as Int)
+      if (callback != null) {
+        setTimeout(() => {
+          const newStatus = this.check(permission)
+          callback!(newStatus.granted)
+        }, 500)
+      }
+    } catch (e: Exception) {
+      console.log("cy-Keepalive: 请求权限失败: " + (e as Exception).message)
+      if (callback != null) {
+        callback!(false)
+      }
+    }
+  }
+
+  has(permissions: PermissionType[]): UTSJSONObject {
+    const result: UTSJSONObject = {}
+    for (permission in permissions) {
+      const status = this.check(permission)
+      result[permission] = status.granted
+    }
+    return result
+  }
+
+  requestMultiple(permissions: PermissionType[], callback: PermissionRequestCallback | null): void {
+    if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.M) {
+      const resultMap: UTSJSONObject = {}
+      for (permission in permissions) {
+        resultMap[permission] = true
+      }
+      if (callback != null) {
+        callback!({ granted: true, permissions: resultMap })
+      }
+      return
+    }
+    
+    const allPermissions: string[] = []
+    const permissionMap = new Map<string, string[]>()
+    
+    for (permission in permissions) {
+      if (permission == 'notification' || permission == 'battery_optimization') {
+        continue
+      }
+      const perms = this.getPermissionString(permission)
+      if (perms.length > 0) {
+        permissionMap.set(permission, perms)
+        for (p in perms) {
+          if (!allPermissions.includes(p)) {
+            allPermissions.push(p)
+          }
+        }
+      }
+    }
+    
+    if (allPermissions.length == 0) {
+      const resultMap: UTSJSONObject = {}
+      for (permission in permissions) {
+        const status = this.check(permission)
+        resultMap[permission] = status.granted
+      }
+      if (callback != null) {
+        callback!({ granted: true, permissions: resultMap })
+      }
+      return
+    }
+    
+    const activity = UTSAndroid.getUniActivity()
+    if (activity == null) {
+      const resultMap: UTSJSONObject = {}
+      for (permission in permissions) {
+        resultMap[permission] = false
+      }
+      if (callback != null) {
+        callback!({ granted: false, permissions: resultMap })
+      }
+      return
+    }
+    
+    try {
+      const allPermArray = allPermissions.toTypedArray()
+      activity.requestPermissions(allPermArray, 1002 as Int)
+      
+      setTimeout(() => {
+        const resultMap: UTSJSONObject = {}
+        let allGranted = true
+        
+        for (permission in permissions) {
+          const status = this.check(permission)
+          resultMap[permission] = status.granted
+          if (!status.granted) {
+            allGranted = false
+          }
+        }
+        
+        if (callback != null) {
+          callback!({ granted: allGranted, permissions: resultMap })
+        }
+      }, 500)
+    } catch (e: Exception) {
+      console.log("cy-Keepalive: 请求权限失败: " + (e as Exception).message)
+      const resultMap: UTSJSONObject = {}
+      for (permission in permissions) {
+        resultMap[permission] = false
+      }
+      if (callback != null) {
+        callback!({ granted: false, permissions: resultMap })
+      }
+    }
+  }
+
+  openSettings(): void {
+    try {
+      const intent = new android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+      intent.setData(android.net.Uri.parse("package:" + this.context.getPackageName()))
+      intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+      this.context.startActivity(intent)
+    } catch (e: Exception) {
+      console.log("cy-Keepalive: 打开权限设置失败")
+    }
+  }
+
+  openNotificationSettings(): void {
+    try {
+      const intent = new android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+      intent.putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, this.context.getPackageName())
+      intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+      this.context.startActivity(intent)
+    } catch (e: Exception) {
+      console.log("cy-Keepalive: 打开通知设置失败")
+    }
+  }
+
+  openBatteryOptimizationSettings(): void {
+    try {
+      if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+        const intent = new android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+        intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        this.context.startActivity(intent)
+      }
+    } catch (e: Exception) {
+      console.log("cy-Keepalive: 打开电池优化设置失败")
+      this.openAppSettings()
+    }
+  }
+
+  openAppSettings(): void {
+    try {
+      const intent = new android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+      intent.setData(android.net.Uri.parse("package:" + this.context.getPackageName()))
+      intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+      this.context.startActivity(intent)
+    } catch (e: Exception) {
+      console.log("cy-Keepalive: 打开应用设置失败")
+    }
+  }
+
+  openLocationSettings(): void {
+    try {
+      const intent = new android.content.Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS)
+      intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+      this.context.startActivity(intent)
+    } catch (e: Exception) {
+      console.log("cy-Keepalive: 打开定位设置失败")
+    }
+  }
+}

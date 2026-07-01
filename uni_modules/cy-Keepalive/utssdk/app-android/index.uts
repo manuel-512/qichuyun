@@ -1,0 +1,489 @@
+import {
+  KeepLiveInterface,
+  BackgroundCallback,
+  ScreenListenerCallback,
+  NotificationClickCallback,
+  TimerCallback,
+  NotificationSettingCallback,
+  PermissionType,
+  PermissionStatus,
+  PermissionCallback,
+  PermissionRequestCallback,
+  PermissionRequestResult,
+  LocationConfig,
+  LocationCallback,
+  LocationErrorCallback,
+  LocationInfo,
+  NetworkStatusCallback
+} from '../interface.uts'
+
+import { NotificationManager } from './notification.uts'
+import { WakeLockManager } from './wakelock.uts'
+import { MusicManager } from './music.uts'
+import { PermissionManager } from './permission.uts'
+import { TimerManager, AlarmReceiver } from './timer.uts'
+import { ScreenBroadcastReceiver, NetworkBroadcastReceiver, CrashHandler } from './receiver.uts'
+import { LocationManager } from './location.uts'
+import { setDebugLogEnabled, isDebugLogEnabled, getLocationServiceInstance } from './location-service.uts'
+
+class KeepLiveImpl implements KeepLiveInterface {
+  private context: android.content.Context
+  private notificationManager: NotificationManager
+  private wakeLockManager: WakeLockManager
+  private musicManager: MusicManager
+  private permissionManager: PermissionManager
+  private timerManager: TimerManager
+  private locationManager: LocationManager
+  
+  private isRunningFlag: boolean = false
+  private startTime: number = 0
+  private autoStartEnabled: boolean = false
+  private crashRestartEnabled: boolean = false
+  
+  private backgroundCallback: BackgroundCallback | null = null
+  private screenCallback: ScreenListenerCallback | null = null
+  private notificationClickCallback: NotificationClickCallback | null = null
+  private notificationSettingCallback: NotificationSettingCallback | null = null
+  
+  private screenReceiver: ScreenBroadcastReceiver | null = null
+  private networkReceiver: NetworkBroadcastReceiver | null = null
+  private isScreenOn: boolean = true
+  private isNetworkConnected: boolean = false
+  private networkStatusCallback: NetworkStatusCallback | null = null
+  private isInBackground: boolean = false
+
+  constructor() {
+    this.context = UTSAndroid.getAppContext()!
+    this.notificationManager = new NotificationManager(this.context)
+    this.wakeLockManager = new WakeLockManager(this.context)
+    this.musicManager = new MusicManager(this.context)
+    this.permissionManager = new PermissionManager(this.context)
+    this.timerManager = new TimerManager(this.context)
+    this.locationManager = new LocationManager(this.context)
+    
+    this.registerReceivers()
+    this.registerActivityLifecycleCallbacks()
+  }
+
+  private registerActivityLifecycleCallbacks(): void {
+    UTSAndroid.onAppActivityPause(() => {
+      if (!this.isInBackground) {
+        this.isInBackground = true
+        if (this.backgroundCallback != null) {
+          this.backgroundCallback!(true)
+        }
+        console.log("cy-Keepalive: 应用进入后台")
+      }
+    })
+    
+    UTSAndroid.onAppActivityResume(() => {
+      if (this.isInBackground) {
+        this.isInBackground = false
+        if (this.backgroundCallback != null) {
+          this.backgroundCallback!(false)
+        }
+        console.log("cy-Keepalive: 应用回到前台")
+      }
+    })
+  }
+
+  private registerReceivers(): void {
+    this.screenReceiver = new ScreenBroadcastReceiver((isOn: boolean) => {
+      this.onScreenChanged(isOn)
+    })
+    
+    const filter = new android.content.IntentFilter()
+    filter.addAction(android.content.Intent.ACTION_SCREEN_ON)
+    filter.addAction(android.content.Intent.ACTION_SCREEN_OFF)
+    
+    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+      this.context.registerReceiver(this.screenReceiver, filter, android.content.Context.RECEIVER_NOT_EXPORTED)
+    } else {
+      this.context.registerReceiver(this.screenReceiver, filter)
+    }
+    
+    this.networkReceiver = new NetworkBroadcastReceiver((isConnected: boolean) => {
+      this.onNetworkChanged(isConnected)
+    })
+    
+    const networkFilter = new android.content.IntentFilter()
+    networkFilter.addAction(android.net.ConnectivityManager.CONNECTIVITY_ACTION)
+    
+    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+      this.context.registerReceiver(this.networkReceiver, networkFilter, android.content.Context.RECEIVER_NOT_EXPORTED)
+    } else {
+      this.context.registerReceiver(this.networkReceiver, networkFilter)
+    }
+    
+    const powerManager = this.context.getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager
+    this.isScreenOn = powerManager.isInteractive()
+  }
+
+  private onScreenChanged(isOn: boolean): void {
+    this.isScreenOn = isOn
+    if (this.screenCallback != null) {
+      this.screenCallback!(isOn)
+    }
+  }
+
+  private onNetworkChanged(isConnected: boolean): void {
+    this.isNetworkConnected = isConnected
+    this.locationManager.setNetworkConnected(isConnected)
+    if (this.networkStatusCallback != null) {
+      this.networkStatusCallback!(isConnected)
+    }
+    console.log("cy-Keepalive: 网络状态变化: " + (isConnected ? "已连接" : "已断开"))
+  }
+
+  setTitle(title: string): void {
+    this.notificationManager.setTitle(title)
+  }
+
+  setContent(content: string): void {
+    this.notificationManager.setContent(content)
+  }
+
+  setSmallIcon(iconName: string): void {
+    this.notificationManager.setSmallIcon(iconName)
+  }
+
+  setLargeIcon(iconName: string): void {
+    this.notificationManager.setLargeIcon(iconName)
+  }
+
+  setChannelId(channelId: string): void {
+    this.notificationManager.setChannelId(channelId)
+  }
+
+  setChannelName(channelName: string): void {
+    this.notificationManager.setChannelName(channelName)
+  }
+
+  setChannelImportance(importance: number): void {
+    this.notificationManager.setChannelImportance(importance)
+  }
+
+  setLockscreenVisibility(visibility: number): void {
+    this.notificationManager.setLockscreenVisibility(visibility)
+  }
+
+  enableVibration(enable: boolean): void {
+    this.notificationManager.enableVibration(enable)
+  }
+
+  setNotifaicationSoundEnable(enable: boolean): void {
+    this.notificationManager.setNotifaicationSoundEnable(enable)
+  }
+
+  setNotifationId(id: number): void {
+    this.notificationManager.setNotifationId(id)
+  }
+
+  setNotifationMsgGroup(group: string): void {
+    this.notificationManager.setNotifationMsgGroup(group)
+  }
+
+  setNotifationExterData(data: string): void {
+    this.notificationManager.setNotifationExterData(data)
+  }
+
+  setAutoCancel(autoCancel: boolean): void {
+    this.notificationManager.setAutoCancel(autoCancel)
+  }
+
+  updateNotification(): void {
+    this.notificationManager.update()
+  }
+
+  cancelNotifation(id: number): void {
+    this.notificationManager.cancel(id)
+  }
+
+  cancelGroupNotifaon(group: string): void {
+    this.notificationManager.cancelGroup(group)
+  }
+
+  register(): void {
+    if (this.isRunningFlag) {
+      return
+    }
+    
+    this.isRunningFlag = true
+    this.startTime = java.lang.System.currentTimeMillis()
+    
+    this.notificationManager.show()
+    this.musicManager.start()
+    
+    console.log("cy-Keepalive: 保活服务已启动")
+  }
+
+  unregister(): void {
+    if (!this.isRunningFlag) {
+      return
+    }
+    
+    this.isRunningFlag = false
+    this.startTime = 0
+    
+    this.notificationManager.hide()
+    this.musicManager.stop()
+    this.wakeLockManager.cleanup()
+    this.timerManager.cancelSystemTimer()
+    this.timerManager.cancelAlarmTimer()
+    
+    console.log("cy-Keepalive: 保活服务已停止")
+  }
+
+  restart(): void {
+    this.unregister()
+    this.register()
+  }
+
+  isRunning(): boolean {
+    return this.isRunningFlag
+  }
+
+  checkAppNotification(): boolean {
+    return this.notificationManager.checkEnabled()
+  }
+
+  goNotificationSetting(): void {
+    this.notificationManager.openSettings()
+  }
+
+  @UTSJS.keepAlive
+  onOpenNotificationSetting(callback: NotificationSettingCallback): void {
+    this.notificationSettingCallback = callback
+    this.notificationManager.openSettings()
+  }
+
+  setWakeLock(type: number, tag: string): void {
+    this.wakeLockManager.setConfig(type, tag)
+  }
+
+  acquire(timeout: number): void {
+    this.wakeLockManager.acquire(timeout)
+  }
+
+  releaseAcquire(): void {
+    this.wakeLockManager.release()
+  }
+
+  isIgnoringBatteryOptimizations(): boolean {
+    return this.wakeLockManager.isIgnoringBatteryOptimizations()
+  }
+
+  requestIgnoreBatteryOptimizations(): void {
+    this.wakeLockManager.requestIgnoreBatteryOptimizations()
+  }
+
+  setBackgroundMusicEnabled(enabled: boolean): void {
+    this.musicManager.setEnabled(enabled)
+  }
+
+  setMusicVol(vol: number): void {
+    this.musicManager.setVolume(vol)
+  }
+
+  setMusicId(musicId: string): void {
+    this.musicManager.setResId(musicId)
+  }
+
+  @UTSJS.keepAlive
+  onAddBackgroundCallback(callback: BackgroundCallback): void {
+    this.backgroundCallback = callback
+  }
+
+  @UTSJS.keepAlive
+  onAddScreenListenerCallback(callback: ScreenListenerCallback): void {
+    this.screenCallback = callback
+  }
+
+  @UTSJS.keepAlive
+  onAddNotificationClickListener(callback: NotificationClickCallback): void {
+    this.notificationClickCallback = callback
+  }
+
+  setAutoStartEnable(enable: boolean): void {
+    this.autoStartEnabled = enable
+  }
+
+  doStartApplicationWithPackageName(packageName: string): void {
+    try {
+      const intent = this.context.getPackageManager().getLaunchIntentForPackage(packageName)
+      if (intent != null) {
+        intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        this.context.startActivity(intent)
+      }
+    } catch (e: Exception) {
+      console.log("cy-Keepalive: 启动应用失败: " + (e as Exception).message)
+    }
+  }
+
+  hideRecentTask(hide: boolean): void {
+    try {
+      const activityManager = this.context.getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+      if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP) {
+        if (hide) {
+          const tasks = activityManager.getAppTasks()
+          if (tasks != null) {
+            const iterator = tasks.iterator()
+            while (iterator.hasNext()) {
+              const task = iterator.next()
+              if (task != null) {
+                task.finishAndRemoveTask()
+              }
+            }
+          }
+        }
+      }
+    } catch (e: Exception) {
+      console.log("cy-Keepalive: 隐藏最近任务失败")
+    }
+  }
+
+  goAndroidSystemAppSetting(): void {
+    this.permissionManager.openAppSettings()
+  }
+
+  setCrashRestartUIEnabled(enabled: boolean): void {
+    this.crashRestartEnabled = enabled
+    if (enabled) {
+      const thread = java.lang.Thread.getDefaultUncaughtExceptionHandler()
+      if (thread == null || !(thread instanceof CrashHandler)) {
+        java.lang.Thread.setDefaultUncaughtExceptionHandler(new CrashHandler(this.context))
+      }
+    }
+  }
+
+  wifilock(): void {
+    this.wakeLockManager.acquireWifi()
+  }
+
+  wifiunlock(): void {
+    this.wakeLockManager.releaseWifi()
+  }
+
+  toBackground(): void {
+    try {
+      const intent = new android.content.Intent(android.content.Intent.ACTION_MAIN)
+      intent.addCategory(android.content.Intent.CATEGORY_HOME)
+      intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+      this.context.startActivity(intent)
+    } catch (e: Exception) {
+      console.log("cy-Keepalive: 返回后台失败")
+    }
+  }
+
+  getLiveTime(): number {
+    if (this.startTime > 0) {
+      return java.lang.System.currentTimeMillis() - this.startTime
+    }
+    return 0
+  }
+
+  @UTSJS.keepAlive
+  onStartCSystemTimer(intervalSeconds: number, callback: TimerCallback): void {
+    this.timerManager.startSystemTimer(intervalSeconds, callback)
+  }
+
+  cancelCSystemTimer(): void {
+    this.timerManager.cancelSystemTimer()
+  }
+
+  clearAllCTimer(): void {
+    this.timerManager.clearAll()
+  }
+
+  @UTSJS.keepAlive
+  startAleraTask(startTime: number, interval: number, callback: TimerCallback): void {
+    this.timerManager.startAlarmTimer(startTime, interval, callback)
+  }
+
+  cancleAleraTask(): void {
+    this.timerManager.cancelAlarmTimer()
+  }
+
+  checkPermission(permission: PermissionType): PermissionStatus {
+    return this.permissionManager.check(permission)
+  }
+
+  requestPermission(permission: PermissionType, callback: PermissionCallback | null): void {
+    this.permissionManager.request(permission, callback)
+  }
+
+  hasPermissions(permissions: PermissionType[]): UTSJSONObject {
+    return this.permissionManager.has(permissions)
+  }
+
+  requestPermissions(permissions: PermissionType[], callback: PermissionRequestCallback | null): void {
+    this.permissionManager.requestMultiple(permissions, callback)
+  }
+
+  openPermissionSettings(): void {
+    this.permissionManager.openSettings()
+  }
+
+  openBatteryOptimizationSettings(): void {
+    this.wakeLockManager.openBatteryOptimizationSettings()
+  }
+
+  openAppSettings(): void {
+    this.permissionManager.openAppSettings()
+  }
+
+  openLocationSettings(): void {
+    this.permissionManager.openLocationSettings()
+  }
+
+  setLocationConfig(config: LocationConfig): void {
+    this.locationManager.setConfig(config)
+  }
+
+  @UTSJS.keepAlive
+  startLocationUpdates(callback: LocationCallback, errorCallback: LocationErrorCallback | null): void {
+    this.locationManager.startLocationUpdates(callback, errorCallback)
+  }
+
+  stopLocationUpdates(): void {
+    this.locationManager.stopLocationUpdates()
+  }
+
+  getLastKnownLocation(): LocationInfo | null {
+    return this.locationManager.getLastKnownLocation()
+  }
+
+  isLocationEnabled(): boolean {
+    return this.locationManager.isLocationEnabled()
+  }
+
+  requestLocationPermission(): void {
+    this.locationManager.requestLocationPermission()
+  }
+
+  @UTSJS.keepAlive
+  onNetworkStatusChange(callback: NetworkStatusCallback): void {
+    this.networkStatusCallback = callback
+  }
+
+  setDebugLogEnabled(enabled: boolean): void {
+    setDebugLogEnabled(enabled)
+    console.log("cy-Keepalive: 调试日志已" + (enabled ? "开启" : "关闭"))
+  }
+
+  isDebugLogEnabled(): boolean {
+    return isDebugLogEnabled()
+  }
+
+  setLocationPollingInterval(intervalMs: number): void {
+    this.locationManager.setPollingInterval(intervalMs)
+  }
+
+  getLocationPollingInterval(): number {
+    return this.locationManager.getPollingInterval()
+  }
+}
+
+export function KeepLive(): KeepLiveInterface {
+  return new KeepLiveImpl()
+}

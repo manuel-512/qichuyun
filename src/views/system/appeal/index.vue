@@ -477,7 +477,7 @@ function handleEmployeeChange(userId) {
 function init() {
   // 判断是否是管理员(超级管理员、总经理、行政部)
   const roleKeys = userStore.roles || []
-  isAdmin.value = roleKeys.some(key => ['admin', 'general_manager', 'admin_manager', 'admin_staff'].includes(key))
+  isAdmin.value = roleKeys.some(key => ['admin', 'general_manager', 'admin_manager'].includes(key))
 
   // 如果是管理员,获取员工列表
   if (isAdmin.value) {

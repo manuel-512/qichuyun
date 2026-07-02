@@ -51,6 +51,23 @@ export function syncHoliday(year) {
   })
 }
 
+// 查询公司月度法定节假日额度
+export function listMonthQuota(year) {
+  return request({
+    url: '/system/holiday/monthQuota/' + year,
+    method: 'get'
+  })
+}
+
+// 修改公司月度法定节假日额度
+export function updateMonthQuota(data) {
+  return request({
+    url: '/system/holiday/monthQuota',
+    method: 'put',
+    data: data
+  })
+}
+
 // 重置ID
 export function resetId() {
   return request({

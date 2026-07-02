@@ -44,6 +44,14 @@ export function delCustomer(ids) {
 }
 
 // 导出客户
+export function clearAllCustomersForTest() {
+  return request({
+    url: '/system/customer/test/clearAll',
+    method: 'delete',
+    timeout: 180000
+  })
+}
+
 export function exportCustomer(query) {
   return request({
     url: '/system/customer/export',
@@ -53,10 +61,20 @@ export function exportCustomer(query) {
 }
 
 // 获取客户统计数据
-export function getCustomerStatistics() {
+export function getCustomerStatistics(query) {
   return request({
     url: '/system/customer/statistics',
-    method: 'get'
+    method: 'get',
+    params: query
+  })
+}
+
+// 获取客户画像统计分析
+export function getCustomerPortraitStatistics(query) {
+  return request({
+    url: '/system/customer/portrait/statistics',
+    method: 'get',
+    params: query
   })
 }
 
@@ -101,5 +119,53 @@ export function importCustomer(data) {
     method: 'post',
     headers: { 'Content-Type': 'multipart/form-data' },
     data: data
+  })
+}
+
+// 客情台账导入预览
+export function previewCustomerLedgerImport(data) {
+  return request({
+    url: '/system/customer/ledger/import/preview',
+    method: 'post',
+    headers: { 'Content-Type': 'multipart/form-data' },
+    timeout: 120000,
+    data: data
+  })
+}
+
+// 客情台账导入提交
+export function commitCustomerLedgerImport(data) {
+  return request({
+    url: '/system/customer/ledger/import/commit',
+    method: 'post',
+    timeout: 180000,
+    data: data
+  })
+}
+
+// 客情台账导入批次历史
+export function listCustomerLedgerImportHistory(query) {
+  return request({
+    url: '/system/customer/ledger/import/history',
+    method: 'get',
+    params: query
+  })
+}
+
+// 客情台账导入问题列表
+export function listCustomerLedgerImportIssues(query) {
+  return request({
+    url: '/system/customer/ledger/import/issues',
+    method: 'get',
+    params: query
+  })
+}
+
+// 客户字段变更日志，仅超级管理员可查
+export function listCustomerChangeLogs(query) {
+  return request({
+    url: '/system/customer/changeLog/list',
+    method: 'get',
+    params: query
   })
 }

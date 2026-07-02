@@ -1,6 +1,10 @@
 <template>
   <div class="header-search">
-    <svg-icon class-name="search-icon" icon-class="search" @click.stop="click" />
+    <button type="button" class="search-trigger" aria-label="打开全局搜索" @click.stop="click">
+      <svg-icon class-name="search-icon" icon-class="search" />
+      <span>搜索菜单、客户、任务...</span>
+      <kbd>Ctrl K</kbd>
+    </button>
     <el-dialog
       v-model="show"
       width="600"
@@ -187,8 +191,20 @@ function selectActiveResult() {
   }
 }
 
+function handleShortcut(event) {
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+    event.preventDefault()
+    click()
+  }
+}
+
 onMounted(() => {
   searchPool.value = generateRoutes(routes.value)
+  window.addEventListener('keydown', handleShortcut)
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', handleShortcut)
 })
 
 watch(searchPool, (list) => {
@@ -198,10 +214,54 @@ watch(searchPool, (list) => {
 
 <style lang='scss' scoped>
 .header-search {
+  .search-trigger {
+    display: flex;
+    width: 280px;
+    height: 38px;
+    align-items: center;
+    gap: 9px;
+    padding: 0 10px 0 12px;
+    border: 1px solid #e5e8f0;
+    border-radius: 10px;
+    color: #8a94a6;
+    background: #fbfcfe;
+    font-size: 12px;
+    text-align: left;
+    cursor: pointer;
+
+    span { flex: 1; }
+
+    kbd {
+      padding: 2px 6px;
+      border: 1px solid #e0e4ec;
+      border-radius: 6px;
+      color: #8993a4;
+      background: #fff;
+      font-family: inherit;
+      font-size: 10px;
+    }
+
+    &:hover {
+      border-color: #cfc3f6;
+      background: #fff;
+    }
+  }
+
   .search-icon {
     cursor: pointer;
-    font-size: 18px;
+    font-size: 16px;
     vertical-align: middle;
+  }
+}
+
+@media (max-width: 1100px) {
+  .header-search .search-trigger {
+    width: 40px;
+    justify-content: center;
+    padding: 0;
+
+    span,
+    kbd { display: none; }
   }
 }
 

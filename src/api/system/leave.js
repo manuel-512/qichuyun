@@ -86,7 +86,7 @@ export function getHolidays(year) {
 }
 
 // 获取员工已占用的日期列表（待审批+已审批的请假及调休），供日历组件禁用
-// employeeId: 员工ID（管理员可指定他人，普通员工传自身ID）
+// employeeId: 员工ID（管理员可指定他人，其他角色传自身ID）
 // excludeId: 修改请假时传入当前记录ID，避免自身日期被禁用
 export function getOccupiedDates(employeeId, excludeId) {
   return request({

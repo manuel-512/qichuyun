@@ -20,3 +20,14 @@ export function markMessageRead(type, id) {
     params: { type, id }
   })
 }
+
+/**
+ * 按类型标记全部消息已读
+ */
+export function markTypeAllRead(type) {
+  return request({
+    url: '/system/dashboard/markAllRead',
+    method: 'post',
+    params: { type }
+  })
+}

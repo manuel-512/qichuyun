@@ -5,7 +5,7 @@
   .main-container {
     min-height: 100%;
     transition: margin-left .28s;
-    margin-left: 260px; // 24px (left) + 220px (width) + 16px (间距)
+    margin-left: 240px;
     position: relative;
   }
 
@@ -139,7 +139,7 @@
     }
 
     .main-container {
-      margin-left: 90px; // 24px (left) + 54px (width) + 12px (间距)
+      margin-left: 54px;
     }
 
     .sub-menu-title-noDropdown {

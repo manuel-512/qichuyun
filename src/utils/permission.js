@@ -1,5 +1,8 @@
 import useUserStore from '@/store/modules/user'
 
+const ADMIN_DEPT_ID = 101
+const EMPLOYEE_ARCHIVE_VIEW_ROLES = ['admin', 'general_manager', 'admin_manager']
+
 /**
  * 字符权限校验
  * @param {Array} value 校验值
@@ -48,4 +51,13 @@ export function checkRole(value) {
     console.error(`need roles! Like checkRole="['admin','editor']"`)
     return false
   }
+}
+
+export function canViewEmployeeArchive() {
+  const userStore = useUserStore()
+  const roles = userStore.roles || []
+  if (roles.some(role => EMPLOYEE_ARCHIVE_VIEW_ROLES.includes(role))) {
+    return true
+  }
+  return Number(userStore.deptId) === ADMIN_DEPT_ID
 }

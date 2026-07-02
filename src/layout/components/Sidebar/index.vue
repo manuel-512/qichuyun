@@ -204,3 +204,66 @@ const activeMenu = computed(() => {
   }
 }
 </style>
+
+<style lang="scss" scoped>
+.sidebar-container {
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 240px;
+  border: 0;
+  border-right: 1px solid #e9edf5;
+  border-radius: 0;
+  background: rgba(255, 255, 255, 0.97);
+  box-shadow: none;
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+
+  html.dark & {
+    border-right-color: #2c3548;
+    background: rgba(19, 26, 40, 0.97);
+    box-shadow: none;
+  }
+
+  .el-menu {
+    padding: 6px 0 18px;
+
+    :deep(.el-menu-item),
+    :deep(.el-sub-menu__title) {
+      height: 44px;
+      margin: 3px 16px;
+      border-radius: 11px;
+      font-size: 13px;
+      transition: color 0.16s ease, background-color 0.16s ease;
+
+      &:hover {
+        color: #7146f5 !important;
+        background: #f6f3ff !important;
+        box-shadow: none;
+        transform: none;
+      }
+    }
+
+    :deep(.el-menu-item.is-active) {
+      color: #7146f5 !important;
+      background: #f0ebff !important;
+      box-shadow: none;
+    }
+
+    :deep(.el-sub-menu .el-menu-item) {
+      height: 40px !important;
+      margin: 2px 16px !important;
+      padding-left: 48px !important;
+      border-radius: 10px !important;
+
+      &:hover,
+      &.is-active {
+        color: #7146f5 !important;
+        background: #f6f3ff !important;
+        box-shadow: none !important;
+        transform: none !important;
+      }
+    }
+  }
+}
+</style>

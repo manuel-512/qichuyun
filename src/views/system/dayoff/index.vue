@@ -20,6 +20,12 @@
           <el-option label="已拒绝" :value="2" />
         </el-select>
       </el-form-item>
+      <el-form-item label="额度类型" prop="quotaType">
+        <el-select v-model="queryParams.quotaType" placeholder="请选择" clearable>
+          <el-option label="普通调休" :value="1" />
+          <el-option label="法定带薪假期" :value="2" />
+        </el-select>
+      </el-form-item>
       <el-form-item label="调休日期" style="width: 308px">
         <el-date-picker v-model="dateRange" value-format="YYYY-MM-DD" type="daterange"
           range-separator="-" start-placeholder="开始日期" end-placeholder="结束日期" />
@@ -35,7 +41,7 @@
         <el-alert type="info" :closable="false" show-icon>
           <template #title>本月调休额度</template>
           <template #default>
-            <span>总额度 {{ formatQuota(dayOffQuota.quotaDays) }} 天，已用 {{ formatQuota(dayOffQuota.usedDays) }} 天，回补 {{ formatQuota(dayOffQuota.adjustDays) }} 天，可用 {{ formatQuota(dayOffQuota.remainingDays) }} 天</span>
+            <span>总额度 {{ formatQuota(dayOffQuota.quotaDays) }} 天，可用 {{ formatQuota(dayOffQuota.remainingDays) }} 天；普通调休剩余 {{ formatQuota(dayOffQuota.normalRemainingDays) }} 天；法定带薪假期剩余 {{ formatQuota(dayOffQuota.legalHolidayRemainingDays) }} 天</span>
           </template>
         </el-alert>
       </el-col>
@@ -70,6 +76,13 @@
           <span>{{ scope.row.dayOffDays || (scope.row.dayOffType === 2 ? 0.5 : 1) }}天</span>
         </template>
       </el-table-column>
+      <el-table-column label="额度类型" prop="quotaType" align="center" width="120">
+        <template #default="scope">
+          <el-tag :type="quotaTypeTagType(scope.row.quotaType)">
+            {{ quotaTypeText(scope.row.quotaType) }}
+          </el-tag>
+        </template>
+      </el-table-column>
       <el-table-column label="申请方式" prop="applyType" align="center" width="100">
         <template #default="scope">
           <el-tag :type="scope.row.applyType === 1 ? '' : 'success'">
@@ -89,8 +102,8 @@
       <el-table-column label="创建时间" prop="createTime" align="center" width="160" />
       <el-table-column v-if="isAdmin" label="操作" align="center" width="200" class-name="small-padding fixed-width">
         <template #default="scope">
-          <el-button v-if="isAdmin && scope.row.status === 0" link type="primary" icon="Check" @click="handleApprove(scope.row)" v-hasPermi="['system:dayoff:edit']">通过</el-button>
-          <el-button v-if="isAdmin && scope.row.status === 0" link type="danger" icon="Close" @click="handleReject(scope.row)" v-hasPermi="['system:dayoff:edit']">拒绝</el-button>
+          <el-button v-if="isAdmin && scope.row.status === 0 && canApproveDayOff(scope.row)" link type="primary" icon="Check" @click="handleApprove(scope.row)" v-hasPermi="['system:dayoff:edit']">通过</el-button>
+          <el-button v-if="isAdmin && scope.row.status === 0 && canApproveDayOff(scope.row)" link type="danger" icon="Close" @click="handleReject(scope.row)" v-hasPermi="['system:dayoff:edit']">拒绝</el-button>
           <el-button v-if="isAdmin" link type="danger" icon="Delete" @click="handleDelete(scope.row)" v-hasPermi="['system:dayoff:remove']">删除</el-button>
         </template>
       </el-table-column>
@@ -109,8 +122,23 @@
         <el-form-item v-else label="申请人">
           <el-input :value="userStore.nickName" disabled />
         </el-form-item>
+        <el-form-item label="额度类型" prop="quotaType">
+          <el-radio-group v-model="addForm.quotaType" @change="onQuotaTypeChange(addForm)">
+            <el-radio-button :label="1">普通调休</el-radio-button>
+            <el-radio-button :label="2">法定带薪假期</el-radio-button>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item label="额度余额">
+          <el-alert :type="isLegalQuota(addForm) ? 'warning' : 'success'" :closable="false" show-icon>
+            <template #title>{{ formQuotaTitle(addForm, addQuota) }}</template>
+            <template #default>
+              <span v-if="addQuotaLoading">额度加载中...</span>
+              <span v-else>{{ formQuotaDescription(addForm, addQuota) }}</span>
+            </template>
+          </el-alert>
+        </el-form-item>
         <el-form-item label="开始日期" prop="dayOffDate">
-          <el-date-picker v-model="addForm.dayOffDate" value-format="YYYY-MM-DD" type="date" placeholder="选择日期" style="width:150px" :key="'add-start-' + addDatePickerKey" :disabled-date="addFormDisabledDate" />
+          <el-date-picker v-model="addForm.dayOffDate" value-format="YYYY-MM-DD" type="date" placeholder="选择日期" style="width:150px" :key="'add-start-' + addDatePickerKey" :disabled-date="addFormDisabledDate" @change="onAddDateChange" />
           <el-select v-model="addForm.startPeriod" style="width:90px;margin-left:8px">
             <el-option label="上午" :value="1" />
             <el-option label="下午" :value="2" />
@@ -118,7 +146,7 @@
           </el-select>
         </el-form-item>
         <el-form-item label="结束日期" prop="dayOffEndDate">
-          <el-date-picker v-model="addForm.dayOffEndDate" value-format="YYYY-MM-DD" type="date" placeholder="选择日期" style="width:150px" :key="'add-end-' + addDatePickerKey" :disabled-date="addFormDisabledEndDate" />
+          <el-date-picker v-model="addForm.dayOffEndDate" value-format="YYYY-MM-DD" type="date" placeholder="选择日期" style="width:150px" :key="'add-end-' + addDatePickerKey" :disabled-date="addFormDisabledEndDate" @change="onAddDateChange" />
           <el-select v-model="addForm.endPeriod" style="width:90px;margin-left:8px">
             <el-option label="上午" :value="1" />
             <el-option label="下午" :value="2" />
@@ -146,8 +174,23 @@
             <el-option v-for="u in userList" :key="u.userId" :label="u.nickName" :value="u.userId" />
           </el-select>
         </el-form-item>
+        <el-form-item label="额度类型" prop="quotaType">
+          <el-radio-group v-model="assignForm.quotaType" @change="onQuotaTypeChange(assignForm)">
+            <el-radio-button :label="1">普通调休</el-radio-button>
+            <el-radio-button :label="2">法定带薪假期</el-radio-button>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item label="额度余额">
+          <el-alert :type="isLegalQuota(assignForm) ? 'warning' : 'success'" :closable="false" show-icon>
+            <template #title>{{ formQuotaTitle(assignForm, assignQuota) }}</template>
+            <template #default>
+              <span v-if="assignQuotaLoading">额度加载中...</span>
+              <span v-else>{{ formQuotaDescription(assignForm, assignQuota) }}</span>
+            </template>
+          </el-alert>
+        </el-form-item>
         <el-form-item label="开始日期" prop="dayOffDate">
-          <el-date-picker v-model="assignForm.dayOffDate" value-format="YYYY-MM-DD" type="date" placeholder="选择日期" style="width:150px" :key="'assign-start-' + assignDatePickerKey" :disabled-date="assignFormDisabledDate" />
+          <el-date-picker v-model="assignForm.dayOffDate" value-format="YYYY-MM-DD" type="date" placeholder="选择日期" style="width:150px" :key="'assign-start-' + assignDatePickerKey" :disabled-date="assignFormDisabledDate" @change="onAssignDateChange" />
           <el-select v-model="assignForm.startPeriod" style="width:90px;margin-left:8px">
             <el-option label="上午" :value="1" />
             <el-option label="下午" :value="2" />
@@ -155,7 +198,7 @@
           </el-select>
         </el-form-item>
         <el-form-item label="结束日期" prop="dayOffEndDate">
-          <el-date-picker v-model="assignForm.dayOffEndDate" value-format="YYYY-MM-DD" type="date" placeholder="选择日期" style="width:150px" :key="'assign-end-' + assignDatePickerKey" :disabled-date="assignFormDisabledEndDate" />
+          <el-date-picker v-model="assignForm.dayOffEndDate" value-format="YYYY-MM-DD" type="date" placeholder="选择日期" style="width:150px" :key="'assign-end-' + assignDatePickerKey" :disabled-date="assignFormDisabledEndDate" @change="onAssignDateChange" />
           <el-select v-model="assignForm.endPeriod" style="width:90px;margin-left:8px">
             <el-option label="上午" :value="1" />
             <el-option label="下午" :value="2" />
@@ -178,9 +221,8 @@
 </template>
 
 <script setup name="DayOff">
-import { listDayOff, addDayOff, assignDayOff, approveDayOff, rejectDayOff, delDayOff, getDayOffQuota } from '@/api/system/dayoff'
+import { listDayOff, addDayOff, assignDayOff, approveDayOff, rejectDayOff, delDayOff, getDayOffQuota, getDayOffEmployeeList } from '@/api/system/dayoff'
 import { getOccupiedDates } from '@/api/system/leave'
-import { listUser } from '@/api/system/user'
 import useUserStore from '@/store/modules/user'
 
 const { proxy } = getCurrentInstance()
@@ -195,6 +237,22 @@ const isGeneralManager = computed(() => {
 })
 const showDayOffQuota = computed(() => !isGeneralManager.value)
 
+function canApproveDayOff(row) {
+  const roles = Array.isArray(userStore.roles) ? userStore.roles : []
+  if (needsGeneralManagerApproval(row)) {
+    return roles.includes('admin') || roles.includes('general_manager')
+  }
+  return roles.includes('admin') || roles.includes('admin_manager')
+}
+
+function needsGeneralManagerApproval(row) {
+  const value = row?.needGeneralManagerApproval
+  if (value === true || value === 'true' || value === 1 || value === '1') return true
+  if (value === false || value === 'false' || value === 0 || value === '0') return false
+  const days = Number(row?.dayOffDays || (row?.dayOffType === 2 ? 0.5 : 1))
+  return Number.isFinite(days) && days >= 3
+}
+
 const dayOffList = ref([])
 const loading = ref(true)
 const showSearch = ref(true)
@@ -206,10 +264,89 @@ const assignOpen = ref(false)
 const dateRange = ref([])
 const userList = ref([])
 const dayOffQuota = ref({})
+const addQuota = ref({})
+const assignQuota = ref({})
+const addQuotaLoading = ref(false)
+const assignQuotaLoading = ref(false)
 
 function formatQuota(value) {
   if (value === null || value === undefined || value === '') return '0'
   return value
+}
+
+function quotaTypeText(value) {
+  return Number(value || 1) === 2 ? '法定带薪假期' : '普通调休'
+}
+
+function quotaTypeTagType(value) {
+  return Number(value || 1) === 2 ? 'warning' : ''
+}
+
+function quotaToNumber(value) {
+  const numberValue = Number(value)
+  return Number.isFinite(numberValue) ? numberValue : 0
+}
+
+function formQuotaMonth(form) {
+  return String(form?.dayOffDate || '').slice(0, 7) || undefined
+}
+
+function selectedFormQuota(form, quota) {
+  const source = quota || {}
+  if (isLegalQuota(form)) {
+    return {
+      label: '法定带薪假期额度',
+      quotaDays: source.legalHolidayQuotaDays,
+      usedDays: source.legalHolidayUsedDays,
+      remainingDays: source.legalHolidayRemainingDays
+    }
+  }
+  return {
+    label: '普通调休额度',
+    quotaDays: source.normalQuotaDays,
+    usedDays: source.normalUsedDays,
+    remainingDays: source.normalRemainingDays
+  }
+}
+
+function formQuotaTitle(form, quota) {
+  const selected = selectedFormQuota(form, quota)
+  const month = formQuotaMonth(form) || '本月'
+  return `${selected.label}：剩余 ${formatQuota(selected.remainingDays)} 天（${month}）`
+}
+
+function formQuotaDescription(form, quota) {
+  if (isAdmin.value && !form?.employeeId) return '请选择员工后查看该员工对应额度'
+  const selected = selectedFormQuota(form, quota)
+  return `已用 ${formatQuota(selected.usedDays)} 天 / 共 ${formatQuota(selected.quotaDays)} 天`
+}
+
+function loadFormDayOffQuota(form, targetRef, loadingRef) {
+  if (isAdmin.value && !form?.employeeId) {
+    targetRef.value = {}
+    return Promise.resolve()
+  }
+  const params = {}
+  const month = formQuotaMonth(form)
+  if (month) params.month = month
+  if (form?.employeeId) params.employeeId = form.employeeId
+  loadingRef.value = true
+  return getDayOffQuota(params).then(response => {
+    targetRef.value = response.data || {}
+  }).catch(() => {
+    targetRef.value = {}
+  }).finally(() => {
+    loadingRef.value = false
+  })
+}
+
+function validateFormQuotaBalance(form, quota) {
+  const selected = selectedFormQuota(form, quota)
+  if (calcDays(form) > quotaToNumber(selected.remainingDays)) {
+    proxy.$modal.msgError(`${selected.label}不足，剩余${formatQuota(selected.remainingDays)}天`)
+    return false
+  }
+  return true
 }
 
 // 员工申请对话框的已占用日期（后端返回，包含请假+调休）
@@ -228,6 +365,7 @@ const queryParams = ref({
   employeeName: undefined,
   dayOffType: undefined,
   dayOffDays: undefined,
+  quotaType: undefined,
   status: undefined
 })
 
@@ -236,10 +374,11 @@ const assignForm = ref({})
 
 const baseRules = {
   dayOffDate: [{ required: true, message: '请选择开始日期', trigger: 'change' }],
-  dayOffEndDate: [{ required: true, message: '请选择结束日期', trigger: 'change' }]
+  dayOffEndDate: [{ required: true, message: '请选择结束日期', trigger: 'change' }],
+  quotaType: [{ required: true, message: '请选择额度类型', trigger: 'change' }]
 }
 
-/** 员工申请表单校验：管理员需选员工，普通员工不需要 */
+/** 员工申请表单校验：管理员需选员工，其他角色不需要 */
 const addRules = computed(() => {
   if (isAdmin.value) {
     return { employeeId: [{ required: true, message: '请选择员工', trigger: 'change' }], ...baseRules }
@@ -271,8 +410,8 @@ function loadDayOffQuota() {
 
 /** 加载用户列表 */
 function loadUserList() {
-  listUser({ pageNum: 1, pageSize: 500 }).then(response => {
-    userList.value = response.rows
+  getDayOffEmployeeList().then(response => {
+    userList.value = response.data || []
   })
 }
 
@@ -328,6 +467,7 @@ function addFormDisabledEndDate(date) {
   const dateStr = formatDateToString(date)
   if (date < new Date(new Date().setHours(0, 0, 0, 0))) return true
   if (addForm.value.dayOffDate && dateStr < addForm.value.dayOffDate) return true
+  if (isLegalQuota(addForm.value) && addForm.value.dayOffDate && dateStr.slice(0, 7) !== addForm.value.dayOffDate.slice(0, 7)) return true
   return addOccupiedDateSet.value.has(dateStr)
 }
 
@@ -343,6 +483,7 @@ function assignFormDisabledEndDate(date) {
   const dateStr = formatDateToString(date)
   if (date < new Date(new Date().setHours(0, 0, 0, 0))) return true
   if (assignForm.value.dayOffDate && dateStr < assignForm.value.dayOffDate) return true
+  if (isLegalQuota(assignForm.value) && assignForm.value.dayOffDate && dateStr.slice(0, 7) !== assignForm.value.dayOffDate.slice(0, 7)) return true
   return assignOccupiedDateSet.value.has(dateStr)
 }
 
@@ -376,6 +517,7 @@ async function onEmployeeChange(userId) {
   addForm.value.dayOffDate = null
   addForm.value.dayOffEndDate = null
   await loadOccupiedDates(userId, addOccupiedDates)
+  await loadFormDayOffQuota(addForm.value, addQuota, addQuotaLoading)
 }
 
 async function onAssignEmployeeChange(userId) {
@@ -388,13 +530,15 @@ async function onAssignEmployeeChange(userId) {
   assignForm.value.dayOffDate = null
   assignForm.value.dayOffEndDate = null
   await loadOccupiedDates(userId, assignOccupiedDates)
+  await loadFormDayOffQuota(assignForm.value, assignQuota, assignQuotaLoading)
 }
 
 /** 员工申请 */
 async function handleAdd() {
-  addForm.value = { startPeriod: 3, endPeriod: 3 }
+  addForm.value = { quotaType: 1, startPeriod: 3, endPeriod: 3 }
   // 等待后端返回占用日期后再打开对话框，确保日历组件初次渲染就能正确禁用
   await loadOccupiedDates(userStore.id, addOccupiedDates)
+  await loadFormDayOffQuota(addForm.value, addQuota, addQuotaLoading)
   addOpen.value = true
   if (isAdmin.value) {
     loadUserList()
@@ -403,8 +547,9 @@ async function handleAdd() {
 
 /** 管理员安排 */
 function handleAssign() {
-  assignForm.value = { startPeriod: 3, endPeriod: 3 }
+  assignForm.value = { quotaType: 1, startPeriod: 3, endPeriod: 3 }
   assignOccupiedDates.value = []
+  assignQuota.value = {}
   assignOpen.value = true
   loadUserList()
 }
@@ -425,16 +570,55 @@ function calcDays(form) {
   return days > 0 ? days : 0
 }
 
+function isLegalQuota(form) {
+  return Number(form && form.quotaType) === 2
+}
+
+function isCrossMonth(form) {
+  if (!form || !form.dayOffDate || !form.dayOffEndDate) return false
+  return String(form.dayOffDate).slice(0, 7) !== String(form.dayOffEndDate).slice(0, 7)
+}
+
+function onQuotaTypeChange(form) {
+  if (isLegalQuota(form) && isCrossMonth(form)) {
+    form.dayOffEndDate = null
+  }
+  if (form === addForm.value) {
+    loadFormDayOffQuota(addForm.value, addQuota, addQuotaLoading)
+  } else if (form === assignForm.value) {
+    loadFormDayOffQuota(assignForm.value, assignQuota, assignQuotaLoading)
+  }
+}
+
+function onAddDateChange() {
+  onQuotaTypeChange(addForm.value)
+}
+
+function onAssignDateChange() {
+  onQuotaTypeChange(assignForm.value)
+}
+
+function validateLegalQuotaMonth(form) {
+  if (isLegalQuota(form) && isCrossMonth(form)) {
+    proxy.$modal.msgError('法定带薪假期调休暂不支持跨月，请按月份拆分提交')
+    return false
+  }
+  return true
+}
+
 /** 提交员工申请 */
 function submitAdd() {
   proxy.$refs['addRef'].validate(valid => {
-    if (valid) {
-      addDayOff(addForm.value).then(() => {
-        proxy.$modal.msgSuccess('申请提交成功')
-        addOpen.value = false
-        getList()
-      }).catch(err => {
-        proxy.$modal.msgError(err.msg || '提交失败')
+    if (valid && validateLegalQuotaMonth(addForm.value)) {
+      loadFormDayOffQuota(addForm.value, addQuota, addQuotaLoading).then(() => {
+        if (!validateFormQuotaBalance(addForm.value, addQuota.value)) return
+        addDayOff(addForm.value).then(() => {
+          proxy.$modal.msgSuccess('申请提交成功')
+          addOpen.value = false
+          getList()
+        }).catch(err => {
+          proxy.$modal.msgError(err.msg || '提交失败')
+        })
       })
     }
   })
@@ -443,13 +627,16 @@ function submitAdd() {
 /** 提交管理员安排 */
 function submitAssign() {
   proxy.$refs['assignRef'].validate(valid => {
-    if (valid) {
-      assignDayOff(assignForm.value).then(() => {
-        proxy.$modal.msgSuccess('调休安排成功')
-        assignOpen.value = false
-        getList()
-      }).catch(err => {
-        proxy.$modal.msgError(err.msg || '安排失败')
+    if (valid && validateLegalQuotaMonth(assignForm.value)) {
+      loadFormDayOffQuota(assignForm.value, assignQuota, assignQuotaLoading).then(() => {
+        if (!validateFormQuotaBalance(assignForm.value, assignQuota.value)) return
+        assignDayOff(assignForm.value).then(() => {
+          proxy.$modal.msgSuccess('调休安排成功')
+          assignOpen.value = false
+          getList()
+        }).catch(err => {
+          proxy.$modal.msgError(err.msg || '安排失败')
+        })
       })
     }
   })

@@ -128,24 +128,34 @@
           <template #default="{ row }">
             <span
               class="day-cell"
-              :class="(row.days && row.days[day - 1] && row.days[day - 1].status) || 'rest'"
+              :class="[
+                (row.days && row.days[day - 1] && row.days[day - 1].status) || 'rest',
+                { 'has-location-risk': hasLocationRisk(row, day) }
+              ]"
+              :title="row.days && row.days[day - 1] ? row.days[day - 1].statusText : ''"
               @click="openEditDialog(row, day)"
             >
               {{ row.days && row.days[day - 1] ? row.days[day - 1].value : '/' }}
+              <em v-if="hasLocationRisk(row, day)" class="location-risk-badge">
+                {{ getLocationRiskCount(row, day) }}
+              </em>
             </span>
           </template>
         </el-table-column>
+        <el-table-column label="补卡次数" prop="makeupCount" fixed="right" min-width="100" />
         <el-table-column label="实际出勤（天）" prop="actualDays" fixed="right" min-width="130" />
         <el-table-column label="视为出勤（天）" prop="deemedDays" fixed="right" min-width="130" />
       </el-table>
       <div class="legend">
         <span class="legend-item"><i class="legend-dot normal"></i>正常</span>
+        <span class="legend-item"><i class="legend-dot makeup"></i>补卡</span>
         <span class="legend-item"><i class="legend-dot paidLeave"></i>带薪年假</span>
         <span class="legend-item"><i class="legend-dot late"></i>迟到</span>
         <span class="legend-item"><i class="legend-dot early"></i>早退</span>
         <span class="legend-item"><i class="legend-dot missing"></i>缺卡</span>
         <span class="legend-item"><i class="legend-dot absent"></i>缺勤</span>
-        <span class="legend-item"><i class="legend-dot unpaidLeave"></i>请假（不带薪）</span>
+        <span class="legend-item"><i class="legend-dot unpaidLeave"></i>普通请假</span>
+        <span class="legend-item"><i class="legend-dot legalPaidHoliday"></i>法定带薪假期</span>
         <span class="legend-item"><i class="legend-dot dayoffHalf"></i>调休半天</span>
         <span class="legend-item"><i class="legend-dot dayoff"></i>调休全天</span>
         <span class="legend-item"><i class="legend-dot rest"></i>休息/无记录</span>
@@ -177,6 +187,7 @@
         <el-table-column label="部门" prop="deptName" min-width="180" show-overflow-tooltip />
         <el-table-column label="人数" prop="totalEmployees" width="90" align="center" />
         <el-table-column label="正常到岗" prop="normalCount" width="110" align="center" />
+        <el-table-column label="补卡人数" prop="makeupCount" width="110" align="center" />
         <el-table-column label="异常人数" prop="abnormalCount" width="110" align="center" />
         <el-table-column label="请假/调休" prop="leaveOrDayoffCount" width="120" align="center" />
         <el-table-column label="无记录" prop="noRecordCount" width="100" align="center" />
@@ -270,6 +281,22 @@
         </div>
       </div>
 
+      <div v-if="editLocationRisks.length" class="location-risk-list">
+        <div class="risk-list-title">定位异常记录</div>
+        <div class="risk-item" v-for="item in editLocationRisks" :key="item.id">
+          <div class="risk-main">
+            <el-tag size="small" type="danger" effect="dark">{{ locationRiskDecisionText(item.decision) }}</el-tag>
+            <span class="risk-time">{{ item.clockTime }}</span>
+            <span class="risk-reason">{{ formatLocationRiskFlags(item) }}</span>
+          </div>
+          <div class="risk-sub">
+            <span>处理状态：{{ locationRiskProcessText(item.processStatus) }}</span>
+            <span>平台：{{ item.appPlatform || '-' }}</span>
+            <span>IP：{{ item.clientIp || '-' }}</span>
+          </div>
+        </div>
+      </div>
+
       <template #footer>
         <el-button @click="editVisible = false">取消</el-button>
         <el-button type="primary" :loading="editSubmitting" @click="handleSaveEdit">保存</el-button>
@@ -285,7 +312,7 @@ import { getCompanyStatistics, getCompanyDailyStatistics, getAbnormalStatistics,
 import useUserStore from '@/store/modules/user'
 import { getEcharts } from '@/utils/lazy-loaders'
 import { checkPermi } from '@/utils/permission'
-import { Calendar, Clock, DocumentRemove, Umbrella, Sunny } from '@element-plus/icons-vue'
+import { Calendar, Clock, DocumentRemove, Umbrella, Sunny, Warning } from '@element-plus/icons-vue'
 
 const userStore = useUserStore()
 const mode = ref('month')
@@ -299,6 +326,7 @@ const monthlyLoading = ref(false)
 const editVisible = ref(false)
 const editSubmitting = ref(false)
 const editHistory = ref([])
+const editLocationRisks = ref([])
 const editForm = ref({
   employeeId: null,
   employeeName: '',
@@ -348,17 +376,22 @@ async function ensureEcharts() {
 
 const statsCards = computed(() => {
   const empList = companyStats.value.employeeStatistics || []
+  const locationRiskList = abnormalStats.value.abnormalStatistics || []
   const totalAttendance = empList.reduce((sum, e) => sum + (e.attendanceDays || 0), 0)
   const totalLate = empList.reduce((sum, e) => sum + (e.lateCount || 0), 0)
   const totalAbsent = empList.reduce((sum, e) => sum + (e.absentCount || 0), 0)
+  const totalMakeup = empList.reduce((sum, e) => sum + (e.makeupCount || 0), 0)
   const totalLeave = empList.reduce((sum, e) => sum + (e.leaveDays || 0), 0)
+  const totalLocationRisk = locationRiskList.reduce((sum, e) => sum + (e.locationRiskCount || 0), 0)
   const totalEmployees = empList.length
   return [
     { key: 'employees', label: '打卡人数', value: totalEmployees, icon: Calendar, color: 'linear-gradient(135deg, #2563EB, #3B82F6)' },
     { key: 'attendance', label: '总出勤天数', value: totalAttendance, icon: Sunny, color: 'linear-gradient(135deg, #10B981, #34D399)' },
+    { key: 'makeup', label: '补卡次数', value: totalMakeup, icon: Clock, color: 'linear-gradient(135deg, #7C3AED, #A78BFA)' },
     { key: 'late', label: '迟到总次数', value: totalLate, icon: Clock, color: 'linear-gradient(135deg, #F59E0B, #FBBF24)' },
     { key: 'absent', label: '缺卡总次数', value: totalAbsent, icon: DocumentRemove, color: 'linear-gradient(135deg, #EF4444, #F87171)' },
-    { key: 'leave', label: '请假总天数', value: totalLeave, icon: Umbrella, color: 'linear-gradient(135deg, #8B5CF6, #A78BFA)' }
+    { key: 'leave', label: '请假总天数', value: totalLeave, icon: Umbrella, color: 'linear-gradient(135deg, #8B5CF6, #A78BFA)' },
+    { key: 'locationRisk', label: '定位异常', value: totalLocationRisk, icon: Warning, color: 'linear-gradient(135deg, #DC2626, #F43F5E)' }
   ]
 })
 
@@ -367,6 +400,7 @@ const dailyStatsCards = computed(() => {
   return [
     { key: 'employees', label: '在线人数', value: Number(dailyStats.value.totalEmployees || 0), icon: Calendar, color: 'linear-gradient(135deg, #2563EB, #3B82F6)' },
     { key: 'normal', label: '正常到岗', value: Number(dailyStats.value.normalCount || 0), icon: Sunny, color: 'linear-gradient(135deg, #10B981, #34D399)' },
+    { key: 'makeup', label: '补卡人数', value: Number(dailyStats.value.makeupCount || 0), icon: Clock, color: 'linear-gradient(135deg, #7C3AED, #A78BFA)' },
     { key: 'abnormal', label: '异常人数', value: Number(dailyStats.value.abnormalCount || 0), icon: DocumentRemove, color: 'linear-gradient(135deg, #EF4444, #F87171)' },
     { key: 'leave', label: '请假/调休', value: leaveOrDayoff, icon: Umbrella, color: 'linear-gradient(135deg, #8B5CF6, #A78BFA)' },
     { key: 'noRecord', label: '无记录', value: Number(dailyStats.value.noRecordCount || 0), icon: Clock, color: 'linear-gradient(135deg, #F59E0B, #FBBF24)' },
@@ -385,6 +419,7 @@ const dailyDepartmentRows = computed(() => {
         deptName,
         totalEmployees: 0,
         normalCount: 0,
+        makeupCount: 0,
         abnormalCount: 0,
         leaveOrDayoffCount: 0,
         noRecordCount: 0,
@@ -397,10 +432,14 @@ const dailyDepartmentRows = computed(() => {
       case 'normal':
         row.normalCount += 1
         break
+      case 'makeup':
+        row.makeupCount += 1
+        break
       case 'paidLeave':
       case 'unpaidLeave':
       case 'dayoff':
       case 'dayoffHalf':
+      case 'legalPaidHoliday':
         row.leaveOrDayoffCount += 1
         break
       case 'noRecord':
@@ -481,7 +520,14 @@ const resetEditForm = () => {
     segments: [buildSegmentDefaults(1), buildSegmentDefaults(2)]
   }
   editHistory.value = []
+  editLocationRisks.value = []
 }
+
+const getDayCell = (row, day) => row?.days?.[day - 1] || {}
+
+const getLocationRiskCount = (row, day) => Number(getDayCell(row, day).locationRiskCount || 0)
+
+const hasLocationRisk = (row, day) => getLocationRiskCount(row, day) > 0
 
 const openEditDialog = async (row, day) => {
   if (!showMonthlyTable.value) return
@@ -518,9 +564,40 @@ const loadDayDetail = async () => {
     })
     editForm.value.segments = filled
     editHistory.value = data.audits || []
+    editLocationRisks.value = data.locationRisks || []
   } catch (error) {
     ElMessage.error('获取单日详情失败')
   }
+}
+
+const locationRiskDecisionText = (decision) => {
+  const map = {
+    block: '已拦截',
+    review: '复核',
+    observe: '观察',
+    pass: '通过'
+  }
+  return map[decision] || decision || '异常'
+}
+
+const locationRiskProcessText = (status) => {
+  const map = {
+    pending: '待处理',
+    ignored: '已忽略',
+    confirmed: '已确认'
+  }
+  return map[status] || status || '待处理'
+}
+
+const formatLocationRiskFlags = (risk = {}) => {
+  const flags = String(risk.riskFlags || '')
+    .split(',')
+    .map(item => item.trim())
+    .filter(Boolean)
+  if (flags.some(flag => ['CLIENT_MOCKED', 'MOCK_PROVIDER', 'MOCK_LOCATION_ENABLED', 'MOCK_LOCATION_APP_SELECTED', 'ANDROID_NATIVE_MOCK_LOCATION', 'IOS_SOFTWARE_SIMULATED_LOCATION', 'IOS_IMPOSSIBLE_LOCATION_JUMP', 'IOS_LOCATION_ATTRIBUTE_ANOMALY', 'SERVER_IMPOSSIBLE_LOCATION_JUMP'].includes(flag))) {
+    return '检测到模拟定位或开发者模拟定位环境'
+  }
+  return risk.riskReason || flags.join('、') || '定位环境异常'
 }
 
 const updateMonthlyReportRow = (row) => {
@@ -598,6 +675,8 @@ const getDailyStatusTagType = (status) => {
   switch (status) {
     case 'normal':
       return 'success'
+    case 'makeup':
+      return 'primary'
     case 'late':
     case 'early':
       return 'warning'
@@ -605,6 +684,7 @@ const getDailyStatusTagType = (status) => {
     case 'unpaidLeave':
     case 'dayoff':
     case 'dayoffHalf':
+    case 'legalPaidHoliday':
       return 'info'
     case 'rest':
       return ''
@@ -700,8 +780,9 @@ const initPieChart = async () => {
   const empList = companyStats.value.employeeStatistics || []
   const late = empList.reduce((sum, e) => sum + (e.lateCount || 0), 0)
   const absent = empList.reduce((sum, e) => sum + (e.absentCount || 0), 0)
+  const makeup = empList.reduce((sum, e) => sum + (e.makeupCount || 0), 0)
   const total = empList.reduce((sum, e) => sum + (e.totalRecords || 0), 0)
-  const normal = Math.max(total - late - absent, 0)
+  const normal = Math.max(total - late - absent - makeup, 0)
 
   const option = {
     tooltip: {
@@ -735,6 +816,7 @@ const initPieChart = async () => {
       },
       data: [
         { value: normal, name: '正常', itemStyle: { color: '#10B981' } },
+        { value: makeup, name: '补卡', itemStyle: { color: '#7C3AED' } },
         { value: late, name: '迟到', itemStyle: { color: '#F59E0B' } },
         { value: absent, name: '缺卡', itemStyle: { color: '#EF4444' } }
       ]
@@ -801,10 +883,11 @@ const initAbnormalChart = async () => {
   const names = list.map(e => e.employeeName).reverse()
   const lateCounts = list.map(e => e.lateCount || 0).reverse()
   const absentCounts = list.map(e => e.absentCount || 0).reverse()
+  const locationRiskCounts = list.map(e => e.locationRiskCount || 0).reverse()
 
   const option = {
     tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
-    legend: { data: ['迟到', '缺卡'], top: 0 },
+    legend: { data: ['迟到', '缺卡', '定位异常'], top: 0 },
     grid: { left: '3%', right: '6%', bottom: '3%', top: '12%', containLabel: true },
     xAxis: { type: 'value' },
     yAxis: {
@@ -821,7 +904,12 @@ const initAbnormalChart = async () => {
       {
         name: '缺卡', type: 'bar', stack: 'total',
         data: absentCounts.length ? absentCounts : [0],
-        itemStyle: { color: '#EF4444', borderRadius: [0, 4, 4, 0] }
+        itemStyle: { color: '#EF4444', borderRadius: [0, 0, 0, 0] }
+      },
+      {
+        name: '定位异常', type: 'bar', stack: 'total',
+        data: locationRiskCounts.length ? locationRiskCounts : [0],
+        itemStyle: { color: '#B91C1C', borderRadius: [0, 4, 4, 0] }
       }
     ]
   }
@@ -1111,6 +1199,29 @@ onUnmounted(() => {
   font-weight: 600;
   color: #0F172A;
   cursor: pointer;
+  position: relative;
+}
+
+.day-cell.has-location-risk {
+  box-shadow: inset 0 0 0 1px #DC2626;
+}
+
+.location-risk-badge {
+  position: absolute;
+  bottom: -7px;
+  right: -7px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #DC2626;
+  color: #fff;
+  border: 1px solid #fff;
+  font-size: 10px;
+  font-style: normal;
+  line-height: 13px;
+  text-align: center;
+  box-sizing: border-box;
 }
 
 .day-cell.rest {
@@ -1122,8 +1233,13 @@ onUnmounted(() => {
   background: #DCFCE7;
 }
 
+.day-cell.makeup {
+  background: #EDE9FE;
+  color: #5B21B6;
+}
+
 .day-cell.paidLeave {
-  background: #FFEDD5;
+  background: #FBCFE8;
 }
 
 .day-cell.late {
@@ -1135,7 +1251,8 @@ onUnmounted(() => {
 }
 
 .day-cell.missing {
-  background: #FEF08A;
+  background: #BFDBFE;
+  color: #1E3A8A;
 }
 
 .day-cell.absent {
@@ -1143,7 +1260,11 @@ onUnmounted(() => {
 }
 
 .day-cell.unpaidLeave {
-  background: #FBCFE8;
+  background: #FEF08A;
+}
+
+.day-cell.legalPaidHoliday {
+  background: #FED7AA;
 }
 
 .day-cell.dayoff {
@@ -1185,8 +1306,12 @@ onUnmounted(() => {
   background: #DCFCE7;
 }
 
+.legend-dot.makeup {
+  background: #EDE9FE;
+}
+
 .legend-dot.paidLeave {
-  background: #FFEDD5;
+  background: #FBCFE8;
 }
 
 .legend-dot.late {
@@ -1198,7 +1323,7 @@ onUnmounted(() => {
 }
 
 .legend-dot.missing {
-  background: #FEF08A;
+  background: #BFDBFE;
 }
 
 .legend-dot.absent {
@@ -1206,7 +1331,11 @@ onUnmounted(() => {
 }
 
 .legend-dot.unpaidLeave {
-  background: #FBCFE8;
+  background: #FEF08A;
+}
+
+.legend-dot.legalPaidHoliday {
+  background: #FED7AA;
 }
 
 .legend-dot.dayoff {
@@ -1233,6 +1362,58 @@ onUnmounted(() => {
   border-radius: 10px;
   margin-bottom: 12px;
   background: #F8FAFC;
+}
+
+.location-risk-list {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid #FCA5A5;
+  border-radius: 10px;
+  background: #FEF2F2;
+}
+
+.risk-list-title {
+  margin-bottom: 10px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #991B1B;
+}
+
+.risk-item {
+  padding: 10px 0;
+  border-top: 1px solid #FECACA;
+}
+
+.risk-item:first-of-type {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.risk-main,
+.risk-sub {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.risk-main {
+  font-size: 13px;
+  color: #7F1D1D;
+}
+
+.risk-sub {
+  margin-top: 6px;
+  font-size: 12px;
+  color: #64748B;
+}
+
+.risk-time {
+  color: #475569;
+}
+
+.risk-reason {
+  font-weight: 600;
 }
 
 .segment-header {

@@ -398,3 +398,44 @@ function handleScroll() {
   }
 }
 </style>
+
+<style lang="scss" scoped>
+.tags-view-container {
+  height: 34px;
+  border-bottom: 1px solid #edf0f5;
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: none;
+
+  .tags-view-wrapper .tags-view-item {
+    height: 24px;
+    margin-top: 5px;
+    margin-left: 6px;
+    padding: 0 9px;
+    border: 0;
+    border-radius: 7px;
+    color: #69758a;
+    background: #f5f6f9;
+    font-size: 11px;
+    line-height: 24px;
+
+    &:first-of-type { margin-left: 14px; }
+
+    &.active {
+      color: #7146f5;
+      background: #f0ebff !important;
+
+      &::before { display: none; }
+    }
+  }
+}
+
+html.dark .tags-view-container {
+  border-bottom-color: #2c3548;
+  background: rgba(19, 26, 40, 0.96);
+
+  .tags-view-wrapper .tags-view-item {
+    color: #a9b4c7;
+    background: #242d40;
+  }
+}
+</style>

@@ -253,7 +253,7 @@
                     <div class="score-panel__value">{{ aiAnalysis.aiScore ?? '-' }}</div>
                     <div class="score-panel__meta">
                       <el-tag size="large">{{ aiAnalysis.aiLevel || '-' }}级</el-tag>
-                      <span v-if="aiAnalysis.currentLevelDays != null">当前等级已持续 {{ aiAnalysis.currentLevelDays }} 天</span>
+                      <span v-if="currentLevelDays != null">当前等级已持续 {{ currentLevelDays }} 天</span>
                     </div>
                   </div>
                   <div v-if="getAiTags().length" class="chip-wrap"><el-tag v-for="(tag, idx) in getAiTags()" :key="idx" size="small">{{ tag }}</el-tag></div>
@@ -294,7 +294,10 @@
 
         <el-tab-pane label="通话洞察" name="calls">
           <div class="calls-toolbar">
-            <el-upload :action="uploadUrl" :headers="uploadHeaders" :data="{ customerId: currentCustomer?.id }" :show-file-list="false" :on-success="handleUploadSuccess">
+            <el-select v-model="uploadAsrLanguage" class="asr-language-select" size="default" placeholder="识别语言">
+              <el-option v-for="item in asrLanguageOptions" :key="item.value" :label="item.label" :value="item.value" />
+            </el-select>
+            <el-upload :action="uploadUrl" :headers="uploadHeaders" :data="uploadData" :show-file-list="false" :on-success="handleUploadSuccess">
               <el-button type="primary">上传录音</el-button>
             </el-upload>
           </div>
@@ -348,6 +351,21 @@
       <el-input v-model="editContent" type="textarea" :rows="6" placeholder="请输入通话录音内容" />
       <template #footer><el-button @click="editDialogOpen = false">取消</el-button><el-button type="primary" :loading="editSaving" @click="saveEdit">保存</el-button></template>
     </el-dialog>
+
+    <el-dialog v-model="syncPreviewDialogOpen" title="同步跟进预览" width="700px" append-to-body>
+      <div class="sync-preview">
+        <el-alert type="warning" show-icon :closable="false" title="确认后才会把该通话内容写入正式跟进记录，请先核对内容。" />
+        <template v-if="syncPreviewRecord">
+          <div class="draft-source">来源通话：{{ formatTime(syncPreviewRecord.createTime) }} ｜ 状态：{{ getStatusText(syncPreviewRecord.status) }}</div>
+          <div class="section-block"><div class="section-title">将同步的跟进内容</div><div class="long-text draft-content">{{ getSyncPreviewContent(syncPreviewRecord) }}</div></div>
+          <div v-if="getCallAnalysis(syncPreviewRecord)?.suggestion" class="section-block"><div class="section-title">AI建议</div><div class="long-text">{{ getCallAnalysis(syncPreviewRecord).suggestion }}</div></div>
+        </template>
+      </div>
+      <template #footer>
+        <el-button @click="syncPreviewDialogOpen = false">取消</el-button>
+        <el-button type="primary" :loading="syncPreviewLoading" @click="confirmSyncToFollow">确认同步为跟进</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -395,8 +413,19 @@ const editDialogOpen = ref(false)
 const editContent = ref('')
 const editRecordId = ref(null)
 const editSaving = ref(false)
+const syncPreviewDialogOpen = ref(false)
+const syncPreviewLoading = ref(false)
+const syncPreviewRecord = ref(null)
 const uploadUrl = ref(import.meta.env.VITE_APP_BASE_API + '/system/audioAnalysis/upload')
 const uploadHeaders = ref({ Authorization: 'Bearer ' + getToken() })
+const uploadAsrLanguage = ref('mandarin')
+const asrLanguageOptions = [
+  { label: '普通话/中文', value: 'mandarin' },
+  { label: '方言/口音中文', value: 'dialect' },
+  { label: '粤语', value: 'cantonese' },
+  { label: '英语', value: 'english' }
+]
+const uploadData = computed(() => ({ customerId: currentCustomer.value?.id, asrLanguage: uploadAsrLanguage.value }))
 const ANALYSIS_PROGRESS_STAGES = [
   { key: 'profile', label: '档案装载', cap: 24, message: '正在整理客户档案、基础画像与历史资料...' },
   { key: 'follow', label: '记录整理', cap: 48, message: '正在汇总跟进记录、通话摘要与关键线索...' },
@@ -440,7 +469,7 @@ const portraitTags = computed(() => {
 const portraitMetricCards = computed(() => ([
   { label: 'AI等级', value: aiAnalysis.value?.aiLevel ? `${aiAnalysis.value.aiLevel}级` : '-', accent: getLevelTagType(aiAnalysis.value?.aiLevel) },
   { label: '风险等级', value: getRiskText(aiAnalysis.value?.riskLevel), accent: getRiskTagType(aiAnalysis.value?.riskLevel) },
-  { label: '当前等级天数', value: aiAnalysis.value?.currentLevelDays != null ? `${aiAnalysis.value.currentLevelDays}天` : '-', accent: 'primary' },
+  { label: '当前等级天数', value: currentLevelDays.value != null ? `${currentLevelDays.value}天` : '-', accent: 'primary' },
   { label: '跟进记录', value: `${followList.value.length || 0}`, accent: 'success' },
   { label: '通话记录', value: `${callRecords.value.length || 0}`, accent: 'warning' },
   { label: '最近分析', value: formatShortTime(aiAnalysis.value?.analyzedAt), accent: 'info' }
@@ -460,8 +489,15 @@ const portraitSummaryText = computed(() => {
   if (!aiAnalysis.value) return '系统正在汇总客户基础资料、历史跟进和通话洞察，建议先查看跟进与通话记录补齐证据。'
   const levelText = aiAnalysis.value.aiLevel ? `${aiAnalysis.value.aiLevel}级` : '待判定'
   const riskText = getRiskText(aiAnalysis.value.riskLevel)
-  const dayText = aiAnalysis.value.currentLevelDays != null ? `已连续保持 ${aiAnalysis.value.currentLevelDays} 天` : '持续时间待补充'
+  const dayText = currentLevelDays.value != null ? `已连续保持 ${currentLevelDays.value} 天` : '持续时间待补充'
   return `当前客户处于 ${levelText}，风险等级为${riskText}，${dayText}。建议优先结合下方画像建议和产业链位置判断推进节奏。`
+})
+const currentLevelDays = computed(() => {
+  const latest = levelHistoryDisplay.value[0]
+  if (latest && latest.aiLevel === aiAnalysis.value?.aiLevel && latest.daysInLevel != null) {
+    return latest.daysInLevel
+  }
+  return aiAnalysis.value?.currentLevelDays ?? null
 })
 const portraitLevelHistory = computed(() => levelHistoryDisplay.value.slice(0, 6))
 watch(activeTab, value => {
@@ -616,11 +652,18 @@ function handleDeleteCall(item) {
   })
 }
 function handleSyncToFollow(item) {
-  proxy.$modal.confirm('确认将这条通话记录同步为跟进记录吗？').then(() => syncToFollow(item.id)).then(() => {
+  syncPreviewRecord.value = item
+  syncPreviewDialogOpen.value = true
+}
+function confirmSyncToFollow() {
+  if (!syncPreviewRecord.value?.id || syncPreviewLoading.value) return
+  syncPreviewLoading.value = true
+  syncToFollow(syncPreviewRecord.value.id).then(() => {
     proxy.$modal.msgSuccess('同步成功')
+    syncPreviewDialogOpen.value = false
     loadCallRecords()
     loadFollowData()
-  })
+  }).finally(() => { syncPreviewLoading.value = false })
 }
 function openEditDialog(item) {
   editRecordId.value = item.id
@@ -766,6 +809,7 @@ function getCallProgressStatus(status) { if (status === 'completed') return 'suc
 function getFollowPriorityText(priority) { if (priority === 'high') return '高'; if (priority === 'medium') return '中'; if (priority === 'low') return '低'; return '-' }
 function getCallPriorityText(priority) { return getFollowPriorityText(priority) }
 function canSync(item) { const hasContent = !!(item.summary || item.transcriptText); const synced = item.syncedToFollow === true || item.syncedToFollow === 1; return hasContent && !synced }
+function getSyncPreviewContent(item) { return item?.summary || item?.transcriptText || '暂无可同步内容' }
 function formatTime(value) { if (!value) return '-'; return proxy.parseTime(value, '{y}-{m}-{d} {h}:{i}') }
 function formatShortTime(value) { if (!value) return '-'; return proxy.parseTime(value, '{y}-{m}-{d}') }
 function toDateOnly(value) { if (!value) return ''; if (typeof value === 'string') return value.slice(0, 10); return proxy.parseTime(value, '{y}-{m}-{d}') }
@@ -1188,6 +1232,27 @@ function deleteChain() { if (!currentCustomer.value?.id) return; proxy.$modal.co
   line-height: 1.7;
 }
 
+.audio-draft-preview {
+  min-height: 180px;
+}
+
+.draft-source {
+  margin: 14px 0;
+  color: #6b7280;
+  font-size: 13px;
+}
+
+.draft-descriptions {
+  margin-bottom: 14px;
+}
+
+.draft-content {
+  padding: 12px;
+  border-radius: 10px;
+  background: #f8fafc;
+  border: 1px solid #e5e7eb;
+}
+
 .progress-card {
   margin-bottom: 16px;
   padding: 16px 18px;
@@ -1338,6 +1403,16 @@ function deleteChain() { if (!currentCustomer.value?.id) return; proxy.$modal.co
 .calls-toolbar,
 .chain-editor-toolbar {
   margin-bottom: 16px;
+}
+
+.calls-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.asr-language-select {
+  width: 160px;
 }
 
 .chain-editor-toolbar {

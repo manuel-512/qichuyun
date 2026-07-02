@@ -117,14 +117,14 @@
           <el-tag v-if="scope.row.leaveType === 3" type="warning" size="small" style="margin-left: 8px;">带薪</el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="请假开始时间" align="center" prop="startTime" width="120">
+      <el-table-column label="请假开始时间" align="center" prop="startTime" width="150">
         <template #default="scope">
-          <span>{{ parseTime(scope.row.startTime, '{y}-{m}-{d}') }}</span>
+          <span>{{ parseTime(scope.row.startTime, '{y}-{m}-{d}') }} {{ periodLabel(scope.row.startPeriod) }}</span>
         </template>
       </el-table-column>
-      <el-table-column label="请假结束时间" align="center" prop="endTime" width="120">
+      <el-table-column label="请假结束时间" align="center" prop="endTime" width="150">
         <template #default="scope">
-          <span>{{ parseTime(scope.row.endTime, '{y}-{m}-{d}') }}</span>
+          <span>{{ parseTime(scope.row.endTime, '{y}-{m}-{d}') }} {{ periodLabel(scope.row.endPeriod) }}</span>
         </template>
       </el-table-column>
       <el-table-column label="请假天数" align="center" prop="leaveDays" />
@@ -145,16 +145,16 @@
       </el-table-column>
       <el-table-column label="审批级别" align="center" prop="approvalLevel">
         <template #default="scope">
-          <el-tag v-if="scope.row.approvalLevel === 0" type="warning">待部门主管审批</el-tag>
-          <el-tag v-else-if="scope.row.approvalLevel === 1" type="primary">待总经理审批</el-tag>
-          <el-tag v-else-if="scope.row.approvalLevel === 2" type="success">审批完成</el-tag>
+          <el-tag v-if="scope.row.status == 0 && needsGeneralManagerApproval(scope.row)" type="primary">待总经理审批</el-tag>
+          <el-tag v-else-if="scope.row.status == 0" type="warning">待行政部审批</el-tag>
+          <el-tag v-else type="success">审批完成</el-tag>
         </template>
       </el-table-column>
       <el-table-column label="操作" align="center" class-name="small-padding fixed-width" width="280">
         <template #default="scope">
           <el-button link type="primary" icon="Edit" @click="handleUpdate(scope.row)" v-hasPermi="['system:leave:edit']" v-if="scope.row.status == 0">修改</el-button>
-          <el-button link type="success" icon="Check" @click="handleApprove(scope.row)" v-hasPermi="['system:leave:approve']" v-if="scope.row.status == 0">通过</el-button>
-          <el-button link type="danger" icon="Close" @click="handleReject(scope.row)" v-hasPermi="['system:leave:approve']" v-if="scope.row.status == 0">拒绝</el-button>
+          <el-button link type="success" icon="Check" @click="handleApprove(scope.row)" v-hasPermi="['system:leave:approve']" v-if="scope.row.status == 0 && canApproveLeave(scope.row)">通过</el-button>
+          <el-button link type="danger" icon="Close" @click="handleReject(scope.row)" v-hasPermi="['system:leave:approve']" v-if="scope.row.status == 0 && canApproveLeave(scope.row)">拒绝</el-button>
           <el-button link type="warning" icon="RefreshLeft" @click="handleCancel(scope.row)" v-hasPermi="['system:leave:cancel']" v-if="scope.row.status == 0">撤销</el-button>
           <el-button link type="primary" icon="Delete" @click="handleDelete(scope.row)" v-hasPermi="['system:leave:remove']">删除</el-button>
         </template>
@@ -170,7 +170,7 @@
     />
 
     <!-- 添加或修改请假申请对话框 -->
-    <el-dialog :title="title" v-model="open" width="500px" append-to-body>
+    <el-dialog :title="title" v-model="open" width="560px" append-to-body>
       <el-form ref="leaveRef" :model="form" :rules="rules" label-width="100px">
         <el-form-item label="请假类型" prop="leaveType">
           <el-radio-group v-model="form.leaveType" @change="handleLeaveTypeChange">
@@ -192,10 +192,16 @@
             type="date"
             value-format="YYYY-MM-DD"
             placeholder="请选择请假开始时间"
+            style="width: 180px"
             :key="'start-' + datePickerKey"
             :disabled-date="disabledDate"
             @change="calculateLeaveDays">
           </el-date-picker>
+          <el-select v-model="form.startPeriod" style="width: 92px; margin-left: 8px" @change="calculateLeaveDays">
+            <el-option label="上午" :value="1" />
+            <el-option label="下午" :value="2" />
+            <el-option label="全天" :value="3" />
+          </el-select>
         </el-form-item>
         <el-form-item label="请假结束时间" prop="endTime">
           <el-date-picker clearable
@@ -203,10 +209,16 @@
             type="date"
             value-format="YYYY-MM-DD"
             placeholder="请选择请假结束时间"
+            style="width: 180px"
             :key="'end-' + datePickerKey"
             :disabled-date="disabledEndDate"
             @change="calculateLeaveDays">
           </el-date-picker>
+          <el-select v-model="form.endPeriod" style="width: 92px; margin-left: 8px" @change="calculateLeaveDays">
+            <el-option label="上午" :value="1" />
+            <el-option label="下午" :value="2" />
+            <el-option label="全天" :value="3" />
+          </el-select>
         </el-form-item>
         <el-form-item label="请假天数" prop="leaveDays">
           <el-input v-model="form.leaveDays" placeholder="自动计算" readonly />
@@ -292,6 +304,28 @@ const occupiedDates = ref([])
 const occupiedDateSet = computed(() => new Set(occupiedDates.value))
 // 用于强制日历组件在禁用日期数据变化时重新渲染
 const datePickerKey = computed(() => occupiedDates.value.slice().sort().join('|'))
+
+function canApproveLeave(row) {
+  const roles = Array.isArray(userStore.roles) ? userStore.roles : []
+  if (needsGeneralManagerApproval(row)) {
+    return roles.includes('admin') || roles.includes('general_manager')
+  }
+  return roles.includes('admin') || roles.includes('admin_manager')
+}
+
+function needsGeneralManagerApproval(row) {
+  const value = row?.needGeneralManagerApproval
+  if (value === true || value === 'true' || value === 1 || value === '1') return true
+  if (value === false || value === 'false' || value === 0 || value === '0') return false
+  const days = Number(row?.leaveDays)
+  return Number.isFinite(days) && days >= 3
+}
+
+function periodLabel(period) {
+  if (Number(period) === 1) return '上午'
+  if (Number(period) === 2) return '下午'
+  return '全天'
+}
 
 const approveForm = ref({
   id: null,
@@ -385,6 +419,8 @@ function reset() {
     startTime: null,
     endTime: null,
     leaveDays: null,
+    startPeriod: 3,
+    endPeriod: 3,
     reason: null,
     attachmentUrl: null,
     applyTime: null,
@@ -486,8 +522,20 @@ function calculateLeaveDays() {
   if (form.value.startTime && form.value.endTime) {
     const start = new Date(form.value.startTime)
     const end = new Date(form.value.endTime)
-    const diff = Math.ceil((end - start) / (1000 * 60 * 60 * 24)) + 1
-    form.value.leaveDays = diff > 0 ? diff : 0
+    const sp = form.value.startPeriod || 3
+    const ep = form.value.endPeriod || 3
+    const periodVal = (period) => period === 3 ? 1 : 0.5
+    const totalDays = Math.floor((end - start) / (1000 * 60 * 60 * 24)) + 1
+    if (totalDays <= 0) {
+      form.value.leaveDays = 0
+      return
+    }
+    if (totalDays === 1) {
+      form.value.leaveDays = sp === ep ? periodVal(sp) : Math.min(periodVal(sp) + periodVal(ep), 1)
+      return
+    }
+    const days = periodVal(sp) + periodVal(ep) + (totalDays - 2)
+    form.value.leaveDays = days > 0 ? days : 0
   } else {
     form.value.leaveDays = null
   }
@@ -539,20 +587,21 @@ async function handleUpdate(row) {
   const _id = row.id || ids.value
   const response = await getLeave(_id)
   form.value = response.data
+  form.value.startPeriod = form.value.startPeriod || 3
+  form.value.endPeriod = form.value.endPeriod || 3
+  calculateLeaveDays()
   // excludeId 传入当前记录ID，避免自身日期被禁用
   await loadOccupiedDates(response.data.employeeId, response.data.id)
   open.value = true
   title.value = "修改请假申请"
 }
 
-/** 检查是否超过申请时间限制 */
-function checkLeaveDeadline(startTime) {
+/** 检查提交时刻是否达到当天17:30审批分流线 */
+function checkSubmitDeadline() {
   const now = new Date()
-  const start = new Date(startTime)
-  const deadline = new Date(start)
-  deadline.setDate(deadline.getDate() - 1)
+  const deadline = new Date(now)
   deadline.setHours(17, 30, 0, 0)
-  return now > deadline
+  return now >= deadline
 }
 
 /** 提交按钮 */
@@ -571,12 +620,11 @@ function submitForm() {
         }
       }
 
-      // 检查是否超过申请时间限制
-      const isOverdue = checkLeaveDeadline(form.value.startTime)
+      // 17:30按提交申请的当前时间判断，和请假天数>=3天的规则独立并行
+      const isAfterSubmitDeadline = checkSubmitDeadline()
 
-      if (isOverdue && form.value.id == null) {
-        // 超过时间限制，弹窗确认
-        proxy.$modal.confirm('当天请假申请已超过截止时间（前一天17:30），需要总经理特批。是否确认提交？').then(() => {
+      if (isAfterSubmitDeadline && form.value.id == null) {
+        proxy.$modal.confirm('当前提交时间已达到当天17:30，本次请假申请将提交给总经理审批。是否确认提交？').then(() => {
           submitLeaveApplication()
         }).catch(() => {})
       } else {

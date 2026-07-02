@@ -67,6 +67,25 @@
           />
         </el-select>
       </el-form-item>
+      <el-form-item label="考勤手机" prop="deviceRiskType">
+        <el-select v-model="queryParams.deviceRiskType" placeholder="请选择手机异常" clearable>
+          <el-option
+            v-for="item in deviceRiskOptions"
+            :key="item.value"
+            :label="item.label"
+            :value="item.value"
+          />
+        </el-select>
+      </el-form-item>
+      <el-form-item label="处理状态" prop="abnormalProcessStatus">
+        <el-select v-model="queryParams.abnormalProcessStatus" placeholder="请选择处理状态" clearable>
+          <el-option label="无异常" value="none" />
+          <el-option label="待确认" value="pending" />
+          <el-option label="已确认有效" value="confirmed" />
+          <el-option label="已标记异常" value="rejected" />
+          <el-option label="已忽略" value="ignored" />
+        </el-select>
+      </el-form-item>
       <el-form-item label="是否已申诉" prop="isAppealed">
         <el-select v-model="queryParams.isAppealed" placeholder="请选择是否已申诉" clearable>
           <el-option
@@ -170,6 +189,39 @@
           <dict-tag :options="attendance_record_status" :value="scope.row.status"/>
         </template>
       </el-table-column>
+      <el-table-column label="手机异常" align="center" prop="deviceRiskType" width="180">
+        <template #default="scope">
+          <el-tag v-if="scope.row.deviceRiskType" type="warning">{{ formatDeviceRisk(scope.row) }}</el-tag>
+          <span v-else>-</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="手机归属" align="center" prop="deviceOwnerName" width="120">
+        <template #default="scope">
+          <span>{{ scope.row.deviceOwnerName || '-' }}</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="继续原因" align="center" prop="abnormalRemark" width="180" show-overflow-tooltip />
+      <el-table-column label="现场照片" align="center" width="100">
+        <template #default="scope">
+          <el-image
+            v-if="scope.row.abnormalScenePhoto || scope.row.scenePhoto"
+            :src="resolveFileUrl(scope.row.abnormalScenePhoto || scope.row.scenePhoto)"
+            :preview-src-list="[resolveFileUrl(scope.row.abnormalScenePhoto || scope.row.scenePhoto)]"
+            preview-teleported
+            fit="cover"
+            style="width: 42px; height: 42px; border-radius: 4px"
+          />
+          <span v-else>-</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="处理状态" align="center" prop="abnormalProcessStatus" width="110">
+        <template #default="scope">
+          <el-tag v-if="scope.row.abnormalProcessStatus && scope.row.abnormalProcessStatus !== 'none'" type="info">
+            {{ formatProcessStatus(scope.row.abnormalProcessStatus) }}
+          </el-tag>
+          <span v-else>-</span>
+        </template>
+      </el-table-column>
       <el-table-column label="是否已申诉" align="center" prop="isAppealed">
         <template #default="scope">
           <dict-tag :options="sys_yes_no" :value="scope.row.isAppealed"/>
@@ -188,6 +240,27 @@
       <el-table-column label="操作" align="center" class-name="small-padding fixed-width">
         <template #default="scope">
           <el-button link type="primary" icon="Edit" @click="handleUpdate(scope.row)" v-hasPermi="['system:record:edit']">修改</el-button>
+          <el-button
+            v-if="scope.row.deviceRiskType && scope.row.abnormalProcessStatus === 'pending'"
+            link
+            type="success"
+            @click="handleProcessAbnormal(scope.row, 'confirmed')"
+            v-hasPermi="['system:record:edit']"
+          >确认正常</el-button>
+          <el-button
+            v-if="scope.row.deviceRiskType && scope.row.abnormalProcessStatus === 'pending'"
+            link
+            type="warning"
+            @click="handleProcessAbnormal(scope.row, 'rejected')"
+            v-hasPermi="['system:record:edit']"
+          >标记异常</el-button>
+          <el-button
+            v-if="scope.row.deviceRiskType && scope.row.abnormalProcessStatus === 'pending'"
+            link
+            type="info"
+            @click="handleProcessAbnormal(scope.row, 'ignored')"
+            v-hasPermi="['system:record:edit']"
+          >已知晓</el-button>
           <el-button link type="primary" icon="Delete" @click="handleDelete(scope.row)" v-hasPermi="['system:record:remove']">删除</el-button>
         </template>
       </el-table-column>
@@ -322,7 +395,12 @@
 </template>
 
 <script setup name="Record">
-import { listRecord, getRecord, delRecord, addRecord, updateRecord } from "@/api/system/record"
+import { listRecord, getRecord, delRecord, addRecord, updateRecord, processAbnormalRecord } from "@/api/system/record"
+import {
+  deviceRiskOptions,
+  formatAbnormalProcessStatus,
+  formatDeviceRisk
+} from "@/utils/attendanceRiskText"
 
 const { proxy } = getCurrentInstance()
 const { attendance_type, attendance_record_status, appeal_status, sys_yes_no, attendance_clock_type } = proxy.useDict('attendance_type', 'attendance_record_status', 'appeal_status', 'sys_yes_no', 'attendance_clock_type')
@@ -338,6 +416,7 @@ const total = ref(0)
 const title = ref("")
 const daterangeClockTime = ref([])
 const daterangeCreateTime = ref([])
+const baseUrl = import.meta.env.VITE_APP_BASE_API
 
 const data = reactive({
   form: {},
@@ -355,6 +434,9 @@ const data = reactive({
     status: null,
     isAppealed: null,
     appealStatus: null,
+    deviceRiskType: null,
+    abnormalProcessStatus: null,
+    deviceOwnerId: null,
     createTime: null,
   },
   rules: {
@@ -449,6 +531,19 @@ function reset() {
     isFieldWork: null,
     fieldLocationName: null,
     fieldReason: null,
+    clockRequestId: null,
+    riskLevel: null,
+    riskTypes: null,
+    deviceRiskType: null,
+    deviceRiskConfirmed: null,
+    deviceOwnerId: null,
+    deviceOwnerName: null,
+    abnormalScenePhoto: null,
+    abnormalRemark: null,
+    abnormalProcessStatus: null,
+    abnormalProcessBy: null,
+    abnormalProcessTime: null,
+    abnormalProcessRemark: null,
     status: null,
     isAppealed: null,
     appealStatus: null,
@@ -460,6 +555,16 @@ function reset() {
     updateTime: null
   }
   proxy.resetForm("recordRef")
+}
+
+function formatProcessStatus(value) {
+  return formatAbnormalProcessStatus(value)
+}
+
+function resolveFileUrl(url) {
+  if (!url) return ''
+  if (/^https?:\/\//i.test(url)) return url
+  return baseUrl + url
 }
 
 /** 搜索按钮操作 */
@@ -530,6 +635,20 @@ function handleDelete(row) {
   }).then(() => {
     getList()
     proxy.$modal.msgSuccess("删除成功")
+  }).catch(() => {})
+}
+
+function handleProcessAbnormal(row, status) {
+  const label = formatProcessStatus(status)
+  proxy.$modal.prompt(`请输入处理意见（${label}）`).then(({ value }) => {
+    return processAbnormalRecord({
+      id: row.id,
+      abnormalProcessStatus: status,
+      abnormalProcessRemark: value || label
+    })
+  }).then(() => {
+    proxy.$modal.msgSuccess("处理成功")
+    getList()
   }).catch(() => {})
 }
 

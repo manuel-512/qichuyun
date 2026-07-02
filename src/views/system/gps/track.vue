@@ -152,8 +152,8 @@
 <script setup>
 import { ref, reactive, onMounted, onUnmounted, nextTick } from 'vue'
 import { useRoute } from 'vue-router'
-import { getTrackList, getWorkTime } from '@/api/system/gps'
-import { listUser } from '@/api/system/user'
+import { getTrackList, getWorkTime, listGpsEmployees } from '@/api/system/gps'
+import useUserStore from '@/store/modules/user'
 import AMapLoader from '@amap/amap-jsapi-loader'
 import { getXlsx } from '@/utils/lazy-loaders'
 
@@ -162,6 +162,7 @@ const AMAP_REST_KEY = import.meta.env.VITE_APP_AMAP_WEB_KEY || import.meta.env.V
 const EXPORT_CLUSTER_DISTANCE_METERS = 35
 
 const route = useRoute()
+const userStore = useUserStore()
 const loading = ref(false)
 const exporting = ref(false)
 const selectedEmployee = ref(undefined)
@@ -699,9 +700,31 @@ async function buildExportRow(tracks, meta = {}, index = 1) {
 
 /* ---- 数据加载 ---- */
 function loadEmployeeList() {
-  listUser({ pageNum: 1, pageSize: 200 }).then(res => {
-    employeeList.value = res.rows || []
-  })
+  listGpsEmployees({ pageNum: 1, pageSize: 200 })
+    .then(res => {
+      employeeList.value = res.rows || []
+    })
+    .catch(() => {
+      employeeList.value = []
+      if (!canViewAllGps() && userStore.id) {
+        employeeList.value = [{
+          userId: userStore.id,
+          nickName: userStore.nickName || userStore.name || '本人',
+          dept: { deptName: '' }
+        }]
+        if (!selectedEmployee.value) {
+          selectedEmployee.value = userStore.id
+        }
+      }
+    })
+}
+
+function canViewAllGps() {
+  const roles = userStore.roles || []
+  return roles.includes('admin') ||
+    roles.includes('general_manager') ||
+    roles.includes('admin_manager') ||
+    Number(userStore.deptId) === 101
 }
 
 function loadWorkTimeConfig() {

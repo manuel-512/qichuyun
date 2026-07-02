@@ -52,7 +52,7 @@ export function exportFollow(query) {
   })
 }
 
-// 查询最新跟进记录列�?每个客户的最新一�?
+// 查询最新跟进记录列表，每个客户的最新一条
 export function listLatestFollow(query) {
   return request({
     url: '/system/follow/latestList',
@@ -61,7 +61,7 @@ export function listLatestFollow(query) {
   })
 }
 
-// 根据客户ID查询所有跟进记�?
+// 根据客户ID查询所有跟进记录
 export function listCustomerFollow(customerId) {
   return request({
     url: '/system/follow/customer/' + customerId,

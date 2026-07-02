@@ -7,23 +7,9 @@
         <div class="date-display">{{ currentDate }}</div>
       </div>
       <div class="clock-action-section">
-        <div
-          v-if="clockWindow.show"
-          class="clock-btn-wrapper"
-          @click="handleClock"
-        >
-          <button
-            :class="['clock-btn', clockWindow.type === 'clockIn' ? 'btn-clockin' : 'btn-clockout']"
-            :disabled="clockWindow.disabled || clockLoading"
-          >
-            <div class="btn-ripple"></div>
-            <el-icon v-if="clockLoading" class="is-loading" :size="28"><Loading /></el-icon>
-            <span v-else class="btn-text">{{ clockWindow.text }}</span>
-          </button>
-        </div>
-        <div v-else class="clock-status-tip">
+        <div class="clock-status-tip web-readonly-tip">
           <el-icon :size="18"><InfoFilled /></el-icon>
-          <span>{{ clockWindow.text }}</span>
+          <span>Web端仅支持查看考勤记录，请使用APP打卡</span>
         </div>
       </div>
     </div>
@@ -35,10 +21,10 @@
           <div class="detail-header clock-map-header">
             <div class="header-left">
               <el-icon :size="18" color="#2563EB"><Location /></el-icon>
-              <span>当前位置</span>
-              <span class="header-hint">地图上蓝点为实时位置，点击标记查看详情</span>
+              <span>考勤位置</span>
+              <span class="header-hint">默认显示公司位置；当天已在APP打卡时显示APP上传的位置</span>
             </div>
-            <el-button size="small" :loading="locationLoading" @click="relocate">重新定位</el-button>
+            <el-button size="small" :loading="locationLoading" @click="relocate">刷新记录</el-button>
           </div>
           <div class="clock-map-wrap">
             <div
@@ -51,15 +37,6 @@
           <div v-if="locationError" class="clock-map-error">{{ locationError }}</div>
           <div v-if="locationInfo.gpsWarning" class="clock-map-error" style="background: #FEF3C7; color: #92400E; border: 1px solid #F59E0B;">
             ⚠️ {{ locationInfo.gpsWarning }}
-          </div>
-          <div v-if="showManualConfirm" class="clock-manual-confirm">
-            <div class="confirm-warning">
-              <el-icon :size="16"><WarningFilled /></el-icon>
-              <span>定位距离公司{{ displayDistance || '—' }}，可能不准确</span>
-            </div>
-            <el-button type="primary" size="small" @click="confirmInOffice">
-              📍 我确认在公司内
-            </el-button>
           </div>
         </div>
       </el-col>
@@ -168,15 +145,88 @@
         </el-button>
       </template>
     </el-dialog>
+
+    <el-dialog
+      v-model="lateClockVisible"
+      :title="lateClockTitle"
+      width="420px"
+      append-to-body
+      class="field-clock-dialog"
+      @closed="resetLateForm"
+    >
+      <div class="field-clock-body">
+        <div class="field-section late-tip-section">
+          <div class="field-label">当前位置</div>
+          <div class="field-value">{{ displayAddress }}</div>
+          <div class="field-meta">{{ lateClockTip }}</div>
+        </div>
+        <div class="field-section">
+          <div class="field-label">现场照片</div>
+          <image-upload v-model="lateForm.scenePhoto" :limit="1" :is-show-tip="false" />
+        </div>
+        <div class="field-section">
+          <div class="field-label">迟到原因</div>
+          <el-input
+            v-model="lateForm.reason"
+            type="textarea"
+            :maxlength="200"
+            show-word-limit
+            placeholder="请填写迟到原因"
+          />
+        </div>
+        <div v-if="isFieldLateClock" class="field-section">
+          <div class="field-label">外勤备注</div>
+          <el-input
+            v-model="lateForm.fieldReason"
+            type="textarea"
+            :maxlength="200"
+            show-word-limit
+            placeholder="请填写外勤说明"
+          />
+        </div>
+      </div>
+      <template #footer>
+        <el-button @click="lateClockVisible = false">取消</el-button>
+        <el-button type="danger" :loading="lateClockLoading" @click="submitLateClock">
+          {{ currentTime }} 确认迟到打卡
+        </el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog
+      v-model="deviceProofVisible"
+      :title="deviceProofTexts.title"
+      width="420px"
+      append-to-body
+      class="field-clock-dialog"
+      @closed="resetDeviceProofForm"
+    >
+      <div class="field-clock-body">
+        <div class="field-section late-tip-section">
+          <div class="field-label">{{ deviceProofTexts.tipTitle }}</div>
+          <div class="field-value">{{ deviceProofMessage }}</div>
+        </div>
+        <div class="field-section">
+          <div class="field-label">{{ deviceProofTexts.photo }}</div>
+          <image-upload v-model="deviceProofForm.scenePhoto" :limit="1" :is-show-tip="false" />
+        </div>
+      </div>
+      <template #footer>
+        <el-button @click="deviceProofVisible = false">{{ deviceProofTexts.cancel }}</el-button>
+        <el-button type="warning" :loading="deviceProofLoading" @click="submitDeviceProofClock">
+          {{ deviceProofTexts.confirm }}
+        </el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup name="Clock">
 import { ref, onMounted, onUnmounted, computed, getCurrentInstance, nextTick } from 'vue'
-import { clock, myTodayRecords, myMonthRecords } from '@/api/system/record'
+import { ElMessageBox } from 'element-plus'
+import { clock, checkClockDevice, myTodayRecords, myMonthRecords } from '@/api/system/record'
 import { getActiveLocation } from '@/api/system/location'
 import { getConfigForClock } from '@/api/system/attendanceConfig'
-import { getCurrentUserLocation } from '@/api/system/userLocation'
 import { Loading, InfoFilled, Location, Clock, ArrowLeft, ArrowRight, WarningFilled } from '@element-plus/icons-vue'
 import AMapLoader from '@amap/amap-jsapi-loader'
 
@@ -187,7 +237,10 @@ const { attendance_clock_type, attendance_record_status } = proxy.useDict('atten
  * 前端地图瓦片必须用「Web 端(JS API)」类型 Key（与 gps/track 一致）。
  * 若误用仅开通「Web 服务」的 Key 加载 JSAPI，会出现底图灰白、仅有网格与控件的现象。
  */
-const AMAP_JS_KEY = import.meta.env.VITE_APP_AMAP_KEY || import.meta.env.VITE_APP_AMAP_WEB_KEY
+const AMAP_JS_KEYS = [
+  import.meta.env.VITE_APP_AMAP_KEY,
+  import.meta.env.VITE_APP_AMAP_WEB_KEY
+].filter((key, index, list) => key && list.indexOf(key) === index)
 /** REST geocode/regeo 须用「Web 服务」Key */
 const AMAP_REST_KEY = import.meta.env.VITE_APP_AMAP_WEB_KEY || import.meta.env.VITE_APP_AMAP_KEY
 
@@ -204,7 +257,8 @@ const attendanceConfig = ref({
   morningEndTime: '',
   afternoonStartTime: '',
   afternoonCheckinStart: '',
-  afternoonCheckinEnd: ''
+  afternoonCheckinEnd: '',
+  lateGraceMinutes: 0
 })
 
 const locationInfo = ref({
@@ -226,6 +280,27 @@ const fieldForm = ref({
   reason: '',
   scenePhoto: ''
 })
+const lateClockVisible = ref(false)
+const lateClockLoading = ref(false)
+const lateForm = ref({
+  reason: '',
+  fieldReason: '',
+  scenePhoto: ''
+})
+const deviceProofVisible = ref(false)
+const deviceProofLoading = ref(false)
+const deviceProofMessage = ref('')
+const deviceProofPendingData = ref(null)
+const deviceProofForm = ref({
+  scenePhoto: ''
+})
+const deviceProofTexts = {
+  title: '\u8bbe\u5907\u786e\u8ba4',
+  tipTitle: '\u5f02\u8bbe\u5907\u6253\u5361',
+  photo: '\u73b0\u573a\u7167\u7247',
+  cancel: '\u53d6\u6d88',
+  confirm: '\u786e\u8ba4\u6253\u5361'
+}
 
 const coordinateTextPattern = /^-?\d+(\.\d+)?\s*,\s*-?\d+(\.\d+)?$/
 
@@ -252,17 +327,30 @@ const displayDistance = computed(() => {
   return /米$/.test(dist) ? dist : ''
 })
 
+const isFieldLateClock = computed(() => {
+  return !locationInfo.value.inRange && isPredictedLateClock()
+})
+
+const lateClockTitle = computed(() => {
+  return isFieldLateClock.value ? '外勤迟到打卡说明' : '迟到打卡说明'
+})
+
+const lateClockTip = computed(() => {
+  return isFieldLateClock.value ? '当前为外勤迟到打卡，请补充迟到原因和外勤说明' : '请上传公司现场照片，证明已到达公司'
+})
+
 /** 公司围栏（地图圆圈 + 算距） */
 const companySite = ref({
   gpsLat: null,
   gpsLng: null,
   checkRadius: 1000,
-  shortName: '公司'
+  shortName: '公司',
+  address: ''
 })
 
 const locationLoading = ref(true)
 const locationLoadingText = ref(
-  '正在融合定位，请尽量靠近窗户或室外并允许定位权限…'
+  '正在加载公司位置与今日APP打卡位置...'
 )
 const locationError = ref('')
 
@@ -319,327 +407,6 @@ function destroyClockMap() {
     console.warn('destroy map', e)
   }
   clockAMap = null
-}
-
-function sleep(ms) {
-  return new Promise(res => setTimeout(res, ms))
-}
-
-/** 单次定位 Promise（高德 AMap.Geolocation） */
-function geolocationOnce(geolocation) {
-  return new Promise((resolve, reject) => {
-    geolocation.getCurrentPosition((status, result) => {
-      if (status === 'complete') resolve(result)
-      else reject(result)
-    })
-  })
-}
-
-/**
- * 浏览器端提高可信度：短时间多次采样，取 accuracy 最优（参见高德 Geolocation / 浏览器定位特性）
- */
-async function sampleBestPosition(geolocation, attempts = 3, gapMs = 800) {
-  const samples = []
-  for (let i = 0; i < attempts; i++) {
-    try {
-      const r = await geolocationOnce(geolocation)
-      samples.push(r)
-    } catch (_) {
-      /* 单次失败继续 */
-    }
-    if (i < attempts - 1) {
-      await sleep(gapMs)
-    }
-  }
-  if (!samples.length) {
-    throw new Error('定位失败')
-  }
-  samples.sort((a, b) => (a.accuracy || 999999) - (b.accuracy || 999999))
-  return samples[0]
-}
-
-/**
- * 原生GPS定位：使用多次getCurrentPosition主动获取GPS点
- * 策略：并行多次调用，等待所有结果返回，取精度最好的点
- */
-function nativeWatchCollect(durationMs = 8000, minGapMs = 600, targetAccuracy = 50) {
-  return new Promise(resolve => {
-    if (!navigator.geolocation) {
-      resolve([])
-      return
-    }
-
-    const MAX_ATTEMPTS = 5  // 最多尝试5次
-    const TIMEOUT_PER_CALL = 5000  // 每次调用超时5秒
-    const buf = []
-    let completed = 0
-
-    const checkDone = () => {
-      completed++
-      console.log('[GPS] 第', completed, '次完成，当前收集到', buf.length, '个点')
-      if (completed >= MAX_ATTEMPTS || buf.length >= 3) {
-        console.log('[GPS] 采样完成，返回', buf.length, '个点')
-        resolve(buf)
-      }
-    }
-
-    for (let i = 0; i < MAX_ATTEMPTS; i++) {
-      const delay = i * 1500 // 每次间隔1.5秒
-      setTimeout(() => {
-        console.log('[GPS] 开始第', i + 1, '次定位请求')
-        navigator.geolocation.getCurrentPosition(
-          pos => {
-            const accuracy = pos.coords.accuracy
-            const lat = pos.coords.latitude
-            const lng = pos.coords.longitude
-            buf.push({ lat, lng, accuracy })
-            console.log('[GPS] 第', i + 1, '次结果:', { lat: lat.toFixed(6), lng: lng.toFixed(6), accuracy })
-            checkDone()
-          },
-          err => {
-            console.warn('[GPS] 第', i + 1, '次失败:', err.message)
-            checkDone()
-          },
-          { enableHighAccuracy: true, maximumAge: 0, timeout: TIMEOUT_PER_CALL }
-        )
-      }, delay)
-    }
-
-    // 总超时保护
-    setTimeout(() => {
-      console.log('[GPS] 总超时，返回', buf.length, '个点')
-      resolve(buf)
-    }, durationMs)
-  })
-}
-
-/** WGS84 → GCJ-02（高德），与地图/围栏一致 */
-function convertGpsBatchToGcj02(AMap, samples) {
-  return new Promise(resolve => {
-    if (!samples.length) {
-      resolve([])
-      return
-    }
-    const path = samples.map(s => [s.lng, s.lat])
-    console.log('[CONVERT] 调用高德坐标转换，原始点:', path)
-    AMap.convertFrom(path, 'gps', (status, result) => {
-      console.log('[CONVERT] 转换结果:', status, result)
-      if (status === 'complete' && result.info === 'ok' && result.locations && result.locations.length > 0) {
-        const out = result.locations.map((loc, i) => {
-          const lat = typeof loc.getLat === 'function' ? loc.getLat() : loc.lat
-          const lng = typeof loc.getLng === 'function' ? loc.getLng() : loc.lng
-          return {
-            lat,
-            lng,
-            accuracy: samples[i] != null ? samples[i].accuracy : undefined
-          }
-        })
-        resolve(out)
-      } else {
-        // 转换失败，返回原始坐标
-        console.log('[CONVERT] 转换失败，返回原始坐标')
-        resolve(samples.map(s => ({ lat: s.lat, lng: s.lng, accuracy: s.accuracy })))
-      }
-    })
-  })
-}
-
-/**
- * GPS定位：直接取精度最好的点，不做加权平均
- * GPS信号是围绕真值分布的，最好的点最接近真值，多点平均反而会叠加噪声
- */
-function bestLocationGcj(points, companyLat = null, companyLng = null) {
-  if (!points?.length) return null
-  let valid = points.filter(p => p && Number.isFinite(p.lat) && Number.isFinite(p.lng))
-  if (!valid.length) return null
-
-  // 计算所有点的中心位置，用于判断GPS是否漂移
-  let sumLat = 0, sumLng = 0
-  for (const p of valid) {
-    sumLat += p.lat
-    sumLng += p.lng
-  }
-  const centerLat = sumLat / valid.length
-  const centerLng = sumLng / valid.length
-
-  // 计算所有点到中心的平均距离（衡量GPS稳定性）
-  let avgDistToCenter = 0
-  for (const p of valid) {
-    avgDistToCenter += calculateDistance(p.lat, p.lng, centerLat, centerLng)
-  }
-  avgDistToCenter /= valid.length
-
-// 按精度排序，取最好的那个点
-  valid.sort((a, b) => (a.accuracy ?? 9999) - (b.accuracy ?? 9999))
-  const best = valid[0]
-
-  let bestDistToCompany = null
-  if (Number.isFinite(companyLat) && Number.isFinite(companyLng)) {
-    bestDistToCompany = calculateDistance(best.lat, best.lng, companyLat, companyLng)
-    console.log('[bestLocationGcj] 最佳点距离公司:', bestDistToCompany.toFixed(1), '米', 'GPS稳定性:', avgDistToCenter.toFixed(1), '米')
-  }
-
-  // 检测GPS异常：如果GPS很稳定（<50米）但距离公司很远（>300米），说明GPS可能有整体偏移
-  if (avgDistToCenter < 50 && bestDistToCompany !== null && bestDistToCompany > 300) {
-    // GPS稳定但偏移很大，返回中心点并标记警告
-    console.warn('[bestLocationGcj] GPS稳定但偏移过大，avgDist:', avgDistToCenter, 'distToCompany:', bestDistToCompany)
-    return {
-      lat: centerLat,
-      lng: centerLng,
-      accuracy: best.accuracy,
-      _warning: 'gps_offset_detected',
-      _offsetMeters: bestDistToCompany
-    }
-  }
-
-  return {
-    lat: best.lat,
-    lng: best.lng,
-    accuracy: best.accuracy
-  }
-}
-
-function chooseBetterFused(nativePt, amapPt, companyLat = null, companyLng = null) {
-  if (nativePt && !amapPt) return { ...nativePt, _source: 'device_gps' }
-  if (!nativePt && amapPt) return { ...amapPt, _source: 'amap_geoloc' }
-  if (!nativePt && !amapPt) return null
-
-  const nativeAcc = Number.isFinite(nativePt?.accuracy) ? nativePt.accuracy : 999999
-  const amapAcc = Number.isFinite(amapPt?.accuracy) ? amapPt.accuracy : 999999
-
-  if (nativeAcc <= 80) {
-    return { ...nativePt, _source: 'device_gps' }
-  }
-
-  if (nativeAcc >= 300 && amapAcc <= 120) {
-    return { ...amapPt, _source: 'amap_geoloc' }
-  }
-
-  if (Number.isFinite(companyLat) && Number.isFinite(companyLng)) {
-    const nativeDist = calculateDistance(nativePt.lat, nativePt.lng, companyLat, companyLng)
-    const amapDist = calculateDistance(amapPt.lat, amapPt.lng, companyLat, companyLng)
-    if (nativeAcc >= 150 && amapAcc <= nativeAcc && nativeDist - amapDist >= 150) {
-      return { ...amapPt, _source: 'amap_geoloc' }
-    }
-  }
-
-  if (nativeAcc <= amapAcc) {
-    return { ...nativePt, _source: 'device_gps' }
-  }
-  if (amapPt) return { ...amapPt, _source: 'amap_geoloc' }
-  return null
-}
-
-/**
- * 并行：原生持续采样（转 GCJ‑02） + 高德插件多次采样（不触发逆地理以加快轮询），再按精度优选
- * 优化：GPS精度达标则提前返回，不再傻等所有任务完成
- */
-async function acquireBestLocation(AMap, companyLat = null, companyLng = null) {
-  const MIN_ACCURACY = 50  // 精度达标阈值
-
-  const geoFast = new AMap.Geolocation({
-    enableHighAccuracy: true,
-    timeout: 10000,  // 优化：从22000减少到10000
-    maximumAge: 0,
-    convert: true,
-    showButton: false,
-    showMarker: false,
-    showCircle: false,
-    needAddress: false,
-    extensions: 'all'
-  })
-
-  // 原生GPS任务 - 已内置提前退出机制
-  const nativeTask = (async () => {
-    const raw = await nativeWatchCollect(8000, 500, MIN_ACCURACY)
-    console.log('[GPS] 原生采样原始数据:', raw.length, '个点', raw.map(p => ({a: p.accuracy, lat: p.lat.toFixed(6), lng: p.lng.toFixed(6)})))
-    if (!raw.length) return null
-    const gcj = await convertGpsBatchToGcj02(AMap, raw)
-    console.log('[GPS] 转换GCJ-02后:', gcj.length, '个点')
-    if (!gcj.length) return null
-    const result = bestLocationGcj(gcj, companyLat, companyLng)
-    console.log('[GPS] 原生GPS最终结果:', result ? {lat: result.lat.toFixed(6), lng: result.lng.toFixed(6), accuracy: result.accuracy, warning: result._warning} : null)
-    return result
-  })()
-
-  // 高德定位任务 - 优化采样参数
-  const amapTask = (async () => {
-    const samples = []
-    for (let i = 0; i < 3; i++) {  // 优化：从6次减少到3次
-      if (i > 0) await sleep(1000)  // 优化：从2100ms减少到1000ms
-      try {
-        const r = await geolocationOnce(geoFast)
-        if (r?.position) {
-          samples.push({
-            lat: r.position.lat,
-            lng: r.position.lng,
-            accuracy: r.accuracy
-          })
-        }
-      } catch (_) {}
-    }
-    console.log('[AMAP] 高德采样:', samples.length, '个点', samples.map(p => ({a: p.accuracy, lat: p.lat.toFixed(6), lng: p.lng.toFixed(6)})))
-    const result = bestLocationGcj(samples, companyLat, companyLng)
-    console.log('[AMAP] 高德最终结果:', result ? {lat: result.lat.toFixed(6), lng: result.lng.toFixed(6), accuracy: result.accuracy, warning: result._warning} : null)
-    return result
-  })()
-
-  // 优化：3秒快速检查，如果GPS精度已达标则提前返回
-  const fastCheck = new Promise(resolve => {
-    setTimeout(() => resolve(null), 3000)
-  })
-
-  // 等待任一任务完成且精度达标
-  const racePromise = Promise.race([
-    nativeTask.then(p => {
-      if (p?.accuracy && p.accuracy <= MIN_ACCURACY) {
-        return { ...p, _source: 'device_gps' }
-      }
-      return null
-    }),
-    fastCheck
-  ])
-
-  const raceResult = await racePromise
-  if (raceResult) {
-    return {
-      position: { lat: raceResult.lat, lng: raceResult.lng },
-      accuracy: raceResult.accuracy,
-      _source: raceResult._source,
-      _warning: raceResult._warning,
-      _offsetMeters: raceResult._offsetMeters
-    }
-  }
-
-  // 否则等待两个任务都完成
-  const [nativeResult, amapResult] = await Promise.all([nativeTask, amapTask])
-  console.log('[FUSION] 原生GPS结果:', nativeResult ? {lat: nativeResult.lat.toFixed(6), lng: nativeResult.lng.toFixed(6), accuracy: nativeResult.accuracy, warning: nativeResult._warning} : null)
-  console.log('[FUSION] 高德定位结果:', amapResult ? {lat: amapResult.lat.toFixed(6), lng: amapResult.lng.toFixed(6), accuracy: amapResult.accuracy, warning: amapResult._warning} : null)
-  const fused = chooseBetterFused(nativeResult, amapResult, companyLat, companyLng)
-  console.log('[FUSION] 融合选择:', fused ? {lat: fused.lat.toFixed(6), lng: fused.lng.toFixed(6), accuracy: fused.accuracy, source: fused._source, warning: fused._warning} : '无结果')
-  if (fused) {
-    return {
-      position: { lat: fused.lat, lng: fused.lng },
-      accuracy: fused.accuracy,
-      _source: fused._source,
-      _warning: fused._warning,
-      _offsetMeters: fused._offsetMeters
-    }
-  }
-
-  const geoAddr = new AMap.Geolocation({
-    enableHighAccuracy: true,
-    timeout: 22000,
-    maximumAge: 0,
-    convert: true,
-    showButton: false,
-    showMarker: false,
-    showCircle: false,
-    needAddress: true,
-    extensions: 'all'
-  })
-  const fb = await sampleBestPosition(geoAddr, 4, 900)
-  return { ...fb, _source: 'plugin_only' }
 }
 
 /** 直辖市等场景 city 可能为数组 */
@@ -766,6 +533,27 @@ function fitClockMapBounds() {
   }
 }
 
+async function loadClockAmap(plugins = []) {
+  if (!AMAP_JS_KEYS.length) {
+    throw new Error('未配置高德 JS 地图 Key，无法加载底图')
+  }
+
+  let lastError = null
+  for (const key of AMAP_JS_KEYS) {
+    try {
+      return await AMapLoader.load({
+        key,
+        version: '2.0',
+        plugins
+      })
+    } catch (e) {
+      lastError = e
+      console.warn('[打卡地图] JSAPI Key 加载失败，尝试下一个 Key', e)
+    }
+  }
+  throw lastError || new Error('高德地图加载失败')
+}
+
 function buildMarkerInfoHtml() {
   const lat = locationInfo.value.lat
   const lng = locationInfo.value.lng
@@ -784,6 +572,8 @@ function buildMarkerInfoHtml() {
   } else if (src === 'plugin_only') {
     modeHint = '基站/WiFi定位'
     suggestion = '<div class="iw-tip">⚠️ 室内GPS信号弱，定位可能不准确</div>'
+  } else if (src === 'app_clock') {
+    modeHint = 'APP打卡上传位置'
   }
 
   const inRange = locationInfo.value.inRange
@@ -792,7 +582,7 @@ function buildMarkerInfoHtml() {
 
   return `
     <div class="clock-amap-infowin">
-      <div class="iw-title">当前位置</div>
+      <div class="iw-title">${src === 'app_clock' ? 'APP打卡位置' : '当前位置'}</div>
       <div class="iw-row"><span class="iw-k">地址</span><span class="iw-v">${addr}</span></div>
       <div class="iw-row"><span class="iw-k">距公司</span><span class="iw-v">${dist}</span></div>
       <div class="iw-row"><span class="iw-k">定位方式</span><span class="iw-v">${modeHint}</span></div>
@@ -835,7 +625,7 @@ function applyPositionToState(AMap, lat, lng, accuracy, formattedAddress, locSou
       position: pos,
       content: createPinHtml('#2563EB', 28),
       offset: new AMap.Pixel(-14, -36),
-      title: '我的位置',
+      title: locSource === 'app_clock' ? 'APP打卡位置' : '我的位置',
       zIndex: 120
     })
     userMarker.on('click', () => openUserInfoWindow())
@@ -843,7 +633,58 @@ function applyPositionToState(AMap, lat, lng, accuracy, formattedAddress, locSou
   } else {
     userMarker.setPosition(pos)
   }
-  applyMarkerLabel(userMarker, '我的位置')
+  userMarker.setTitle(locSource === 'app_clock' ? 'APP打卡位置' : '我的位置')
+  applyMarkerLabel(userMarker, locSource === 'app_clock' ? 'APP打卡位置' : '我的位置')
+}
+
+function getLatestLocatedTodayRecord() {
+  const records = Array.isArray(todayRecords.value) ? todayRecords.value : []
+  return records
+    .filter(record => !isWebClockRecord(record))
+    .filter(isSuccessfulClockRecord)
+    .filter(record => Number.isFinite(Number(record.gpsLat)) && Number.isFinite(Number(record.gpsLng)))
+    .sort((a, b) => new Date(b.clockTime || b.createTime || 0) - new Date(a.clockTime || a.createTime || 0))[0]
+}
+
+function isWebClockRecord(record) {
+  const deviceType = String(record?.deviceType || '').trim().toLowerCase()
+  if (deviceType === 'web') return true
+  const deviceToken = String(record?.deviceToken || '').trim().toLowerCase()
+  return deviceToken.startsWith('web-')
+}
+
+function isSuccessfulClockRecord(record) {
+  const status = Number(record?.status)
+  return ![3, 4, 5, 6].includes(status)
+}
+
+function applyTodayRecordLocationToMap(AMap) {
+  const record = getLatestLocatedTodayRecord()
+  if (!record) {
+    locationInfo.value = {
+      address: companySite.value.address || '',
+      coordinates: Number.isFinite(companySite.value.gpsLat) && Number.isFinite(companySite.value.gpsLng)
+        ? `${companySite.value.gpsLat.toFixed(6)}, ${companySite.value.gpsLng.toFixed(6)}`
+        : '',
+      distance: '今日暂无APP打卡位置',
+      inRange: false,
+      lat: null,
+      lng: null,
+      accuracy: null,
+      locSource: '',
+      gpsWarning: ''
+    }
+    if (clockMap && userMarker) {
+      clockMap.remove(userMarker)
+      userMarker = null
+    }
+    return
+  }
+
+  const lat = Number(record.gpsLat)
+  const lng = Number(record.gpsLng)
+  const address = record.address || record.fieldLocationName || `${lat.toFixed(6)}, ${lng.toFixed(6)}`
+  applyPositionToState(AMap, lat, lng, null, address, 'app_clock', '')
 }
 
 async function initOrRefreshLocationMap() {
@@ -861,13 +702,14 @@ async function initOrRefreshLocationMap() {
           gpsLat: plat,
           gpsLng: plng,
           checkRadius: Number(row.checkRadius) || 1200,
-          shortName: row.shortName || row.name || '公司'
+          shortName: row.shortName || row.locationName || row.name || '公司',
+          address: row.address || ''
         }
       } else {
-        companySite.value = { gpsLat: null, gpsLng: null, checkRadius: 1200, shortName: '公司' }
+        companySite.value = { gpsLat: null, gpsLng: null, checkRadius: 1200, shortName: '公司', address: '' }
       }
     } else {
-      companySite.value = { gpsLat: null, gpsLng: null, checkRadius: 1200, shortName: '公司' }
+      companySite.value = { gpsLat: null, gpsLng: null, checkRadius: 1200, shortName: '公司', address: '' }
     }
 
     const sec = import.meta.env.VITE_APP_AMAP_SECURITY_CODE
@@ -880,23 +722,14 @@ async function initOrRefreshLocationMap() {
       )
     }
 
-    if (!AMAP_JS_KEY) {
-      throw new Error('未配置 VITE_APP_AMAP_KEY（JS 地图 Key），无法加载底图')
-    }
-
-    const AMap = await AMapLoader.load({
-      key: AMAP_JS_KEY,
-      version: '2.0',
-      plugins: [
-        'AMap.Geolocation',
+    const AMap = await loadClockAmap([
         'AMap.Geocoder',
         'AMap.Marker',
         'AMap.Circle',
         'AMap.InfoWindow',
         'AMap.Scale',
         'AMap.ToolBar'
-      ]
-    })
+      ])
     clockAMap = AMap
 
     await nextTick()
@@ -962,63 +795,15 @@ async function initOrRefreshLocationMap() {
       applyMarkerLabel(companyMarker, companyLabel)
     }
 
-    // 优先尝试从服务器获取App上传的精准位置
-    let serverLocation = null
-    try {
-      const serverRes = await getCurrentUserLocation()
-      if (serverRes?.data) {
-        const sl = serverRes.data
-        const uploadTime = new Date(sl.uploadTime)
-        const now = new Date()
-        const diffMinutes = (now - uploadTime) / 1000 / 60
-        console.log('[Web定位] 服务器位置: 精度', sl.accuracy, '米, 上传于', diffMinutes.toFixed(1), '分钟前')
-        if (diffMinutes <= 10) {
-          serverLocation = {
-            position: { lat: Number(sl.latitude), lng: Number(sl.longitude) },
-            accuracy: sl.accuracy || 10,
-            _source: 'app_upload',
-            _isServerLocation: true
-          }
-          console.log('[Web定位] 使用服务器精准位置')
-        } else {
-          console.log('[Web定位] 服务器位置已超时(', diffMinutes.toFixed(1), '分钟), 将使用高德定位')
-        }
-      }
-    } catch (e) {
-      console.warn('[Web定位] 获取服务器位置失败:', e)
-    }
-
-    if (!serverLocation && !window.isSecureContext) {
-      locationError.value = '当前站点未使用 HTTPS 安全访问，浏览器会阻止精确定位。请改用 HTTPS 域名访问；若已打开 App，可先上传位置后再刷新本页。'
-      if (clockMap && Number.isFinite(c.gpsLat) && Number.isFinite(c.gpsLng)) {
-        clockMap.setCenter([c.gpsLng, c.gpsLat])
-        clockMap.setZoom(17)
-      }
-      proxy.$modal.msgWarning(locationError.value)
-      return
-    }
-
-    const result = serverLocation || await acquireBestLocation(AMap, c.gpsLat, c.gpsLng)
-    const lat = result.position.lat
-    const lng = result.position.lng
-    const accuracy = result.accuracy
-    const locSrc = result._source || ''
-    const gpsWarning = result._warning || (result._offsetMeters ? `GPS可能存在约${Math.round(result._offsetMeters)}米的偏移，请检查是否使用了虚拟定位` : '')
-
-    let formatted = await fetchDetailAddressByRest(lng, lat)
-    if (!formatted && result.formattedAddress) {
-      formatted = result.formattedAddress
-    }
-    if (!formatted) {
-      formatted = await fetchDetailAddressByJs(AMap, lng, lat)
-    }
-
-    applyPositionToState(AMap, lat, lng, accuracy, formatted, locSrc, gpsWarning)
+    await getTodayRecords().catch(e => {
+      console.warn('[打卡地图] 今日打卡记录加载失败，仅显示公司位置', e)
+      todayRecords.value = []
+    })
+    applyTodayRecordLocationToMap(AMap)
     fitClockMapBounds()
-    openUserInfoWindow()
   } catch (e) {
     console.error(e)
-    locationError.value = '定位失败：请允许浏览器位置权限，或在窗口/室外重试。'
+    locationError.value = '地图加载失败，请稍后刷新页面。'
     proxy.$modal.msgError(locationError.value)
   } finally {
     locationLoading.value = false
@@ -1303,9 +1088,19 @@ function calculateDistance(lat1, lng1, lat2, lng2) {
 }
 
 function getTodayRecords() {
-  myTodayRecords().then(response => {
-    todayRecords.value = response.rows || []
+  return myTodayRecords().then(response => {
+    todayRecords.value = normalizeRecordRows(response)
+    if (clockAMap) {
+      applyTodayRecordLocationToMap(clockAMap)
+      fitClockMapBounds()
+    }
   })
+}
+
+function normalizeRecordRows(response) {
+  if (Array.isArray(response?.rows)) return response.rows
+  if (Array.isArray(response?.data)) return response.data
+  return []
 }
 
 // 日历函数
@@ -1354,6 +1149,9 @@ function loadAttendanceConfig() {
         attendanceConfig.value.afternoonCheckinStart = item.configValue ? item.configValue.replace(/"/g, '') : ''
       } else if (item.configKey === 'pm_checkin_latest') {
         attendanceConfig.value.afternoonCheckinEnd = item.configValue ? item.configValue.replace(/"/g, '') : ''
+      } else if (item.configKey === 'late_grace_minutes') {
+        const value = item.configValue ? item.configValue.replace(/"/g, '') : '0'
+        attendanceConfig.value.lateGraceMinutes = parseInt(value) || 0
       }
     })
   }).catch(error => {
@@ -1372,8 +1170,112 @@ function resetFieldForm() {
   fieldForm.value.scenePhoto = ''
 }
 
+function resetLateForm() {
+  lateForm.value.reason = ''
+  lateForm.value.fieldReason = ''
+  lateForm.value.scenePhoto = ''
+}
+
 function openFieldClock() {
   fieldClockVisible.value = true
+}
+
+function openLateClock() {
+  lateClockVisible.value = true
+}
+
+function isPredictedLateClock() {
+  const type = clockWindow.value.type
+  if (type !== 'clockIn') return false
+  const now = new Date()
+  const currentMinutes = now.getHours() * 60 + now.getMinutes()
+  const segment = getCurrentClockSegment()
+  const grace = Number(attendanceConfig.value.lateGraceMinutes) || 0
+  if (segment === 'morning') {
+    const startMinutes = parseTimeToMinutes(attendanceConfig.value.workStartTime)
+    return currentMinutes > startMinutes + grace
+  }
+  if (segment === 'afternoon') {
+    const afternoonStartMinutes = parseTimeToMinutes(attendanceConfig.value.afternoonStartTime)
+    return currentMinutes > afternoonStartMinutes + grace
+  }
+  return false
+}
+
+function buildClockAuditRemark() {
+  const parts = []
+  if (locationInfo.value.accuracy != null) {
+    parts.push(`gpsAccuracy=${Math.round(Number(locationInfo.value.accuracy))}m`)
+  }
+  if (locationInfo.value.locSource) {
+    parts.push(`locSource=${locationInfo.value.locSource}`)
+  }
+  return parts.join(', ')
+}
+
+function getClockDeviceInfo() {
+  let token = window.localStorage.getItem('clock_device_token')
+  if (!token) {
+    token = `web-${Date.now()}-${Math.random().toString(36).slice(2)}`
+    window.localStorage.setItem('clock_device_token', token)
+  }
+  return {
+    deviceToken: token,
+    deviceType: 'web',
+    deviceModel: [navigator.platform, navigator.userAgent].filter(Boolean).join(' ').slice(0, 100)
+  }
+}
+
+async function applyDeviceApproval(data) {
+  Object.assign(data, getClockDeviceInfo())
+  const res = await checkClockDevice(data)
+  const check = res.data || {}
+  if (!check.mismatch) return true
+  const message = check.message || '\u5f53\u524d\u8bbe\u5907\u5df2\u7ed1\u5b9a\u5176\u4ed6\u540c\u4e8b\uff0c\u786e\u5b9a\u8981\u7ee7\u7eed\u6253\u5361\u5417\uff1f'
+  try {
+    await ElMessageBox.confirm(message, '\u8bbe\u5907\u786e\u8ba4', {
+      confirmButtonText: '\u7ee7\u7eed\u6253\u5361',
+      cancelButtonText: '\u53d6\u6d88',
+      type: 'warning'
+    })
+  } catch (e) {
+    return false
+  }
+  data.deviceMismatchConfirmed = 1
+  data.remark = [data.remark, `deviceMismatchOwner=${check.ownerName || check.ownerId || ''}`].filter(Boolean).join(', ')
+  if (data.scenePhoto) return true
+  deviceProofMessage.value = message
+  deviceProofPendingData.value = { ...data }
+  deviceProofVisible.value = true
+  return false
+}
+
+function resetDeviceProofForm() {
+  deviceProofForm.value.scenePhoto = ''
+  deviceProofPendingData.value = null
+  deviceProofMessage.value = ''
+}
+
+async function submitDeviceProofClock() {
+  if (!deviceProofForm.value.scenePhoto) {
+    proxy.$modal.msgError('\u8bf7\u4e0a\u4f20\u73b0\u573a\u7167\u7247')
+    return
+  }
+  const data = {
+    ...(deviceProofPendingData.value || {}),
+    scenePhoto: deviceProofForm.value.scenePhoto,
+    deviceMismatchConfirmed: 1
+  }
+  deviceProofLoading.value = true
+  clock(data).then(() => {
+    proxy.$modal.msgSuccess('\u6253\u5361\u6210\u529f')
+    deviceProofVisible.value = false
+    resetDeviceProofForm()
+    getTodayRecords()
+    getMonthRecords()
+  }).finally(() => {
+    deviceProofLoading.value = false
+  })
 }
 
 async function submitFieldClock() {
@@ -1393,7 +1295,7 @@ async function submitFieldClock() {
   if (!allowOverride) return
   fieldClockLoading.value = true
   const fieldLocationName = locationInfo.value.address || locationInfo.value.coordinates || ''
-  clock({
+  const data = {
     gpsLat: locationInfo.value.lat,
     gpsLng: locationInfo.value.lng,
     address: locationInfo.value.address,
@@ -1402,8 +1304,15 @@ async function submitFieldClock() {
     fieldLocationName: fieldLocationName,
     fieldReason: fieldForm.value.reason.trim(),
     scenePhoto: fieldForm.value.scenePhoto,
+    remark: buildClockAuditRemark(),
     isHalfDay: clockWindow.value.type === 'clockIn' && getCurrentClockSegment() === 'afternoon' ? 1 : 0
-  }).then(() => {
+  }
+  const deviceApproved = await applyDeviceApproval(data)
+  if (!deviceApproved) {
+    fieldClockLoading.value = false
+    return
+  }
+  clock(data).then(() => {
     const msg = clockWindow.value.type === 'clockIn' ? '外勤上班打卡成功' : '外勤下班打卡成功'
     proxy.$modal.msgSuccess(msg)
     fieldClockVisible.value = false
@@ -1415,9 +1324,67 @@ async function submitFieldClock() {
   })
 }
 
+async function submitLateClock() {
+  if (!locationInfo.value.lat || !locationInfo.value.lng) {
+    proxy.$modal.msgError('正在获取位置信息，请稍后再试')
+    return
+  }
+  if (!lateForm.value.scenePhoto) {
+    proxy.$modal.msgError('请上传现场照片')
+    return
+  }
+  if (!lateForm.value.reason || !lateForm.value.reason.trim()) {
+    proxy.$modal.msgError('请填写迟到原因')
+    return
+  }
+  const fieldLate = isFieldLateClock.value
+  if (fieldLate && (!lateForm.value.fieldReason || !lateForm.value.fieldReason.trim())) {
+    proxy.$modal.msgError('请填写外勤说明')
+    return
+  }
+  const allowOverride = await confirmOverrideIfNeeded()
+  if (!allowOverride) return
+  lateClockLoading.value = true
+  const fieldLocationName = locationInfo.value.address || locationInfo.value.coordinates || ''
+  const data = {
+    gpsLat: locationInfo.value.lat,
+    gpsLng: locationInfo.value.lng,
+    address: locationInfo.value.address,
+    lateReason: lateForm.value.reason.trim(),
+    lateScenePhoto: lateForm.value.scenePhoto,
+    ...(fieldLate ? {
+      isFieldWork: 1,
+      attendanceType: 2,
+      fieldLocationName: fieldLocationName,
+      fieldReason: lateForm.value.fieldReason.trim(),
+      scenePhoto: lateForm.value.scenePhoto
+    } : {}),
+    remark: buildClockAuditRemark(),
+    isHalfDay: clockWindow.value.type === 'clockIn' && getCurrentClockSegment() === 'afternoon' ? 1 : 0
+  }
+  const deviceApproved = await applyDeviceApproval(data)
+  if (!deviceApproved) {
+    lateClockLoading.value = false
+    return
+  }
+  clock(data).then(() => {
+    proxy.$modal.msgSuccess(fieldLate ? '外勤迟到打卡成功' : '上班打卡成功')
+    lateClockVisible.value = false
+    resetLateForm()
+    getTodayRecords()
+    getMonthRecords()
+  }).finally(() => {
+    lateClockLoading.value = false
+  })
+}
+
 async function handleClock() {
   if (!locationInfo.value.lat || !locationInfo.value.lng) {
     proxy.$modal.msgError('正在获取位置信息，请稍后再试')
+    return
+  }
+  if (isPredictedLateClock()) {
+    openLateClock()
     return
   }
   if (!locationInfo.value.inRange) {
@@ -1427,12 +1394,19 @@ async function handleClock() {
   const allowOverride = await confirmOverrideIfNeeded()
   if (!allowOverride) return
   clockLoading.value = true
-  clock({
+  const data = {
     gpsLat: locationInfo.value.lat,
     gpsLng: locationInfo.value.lng,
     address: locationInfo.value.address,
+    remark: buildClockAuditRemark(),
     isHalfDay: clockWindow.value.type === 'clockIn' && getCurrentClockSegment() === 'afternoon' ? 1 : 0
-  }).then(() => {
+  }
+  const deviceApproved = await applyDeviceApproval(data)
+  if (!deviceApproved) {
+    clockLoading.value = false
+    return
+  }
+  clock(data).then(() => {
     const msg = clockWindow.value.type === 'clockIn' ? '上班打卡成功' : '下班打卡成功'
     proxy.$modal.msgSuccess(msg)
     getTodayRecords()

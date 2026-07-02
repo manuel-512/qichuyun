@@ -19,7 +19,62 @@ export function login(username, password, code, uuid) {
   })
 }
 
+export function sendSmsLoginCode(phonenumber) {
+  return request({
+    url: '/sms/code/login',
+    headers: {
+      isToken: false
+    },
+    method: 'post',
+    data: { phonenumber }
+  })
+}
+
+export function sendSmsRegisterCode(phonenumber) {
+  return request({
+    url: '/sms/code/register',
+    headers: {
+      isToken: false
+    },
+    method: 'post',
+    data: { phonenumber }
+  })
+}
+
+export function smsLogin(phonenumber, smsCode, rememberMe) {
+  return request({
+    url: '/sms/login',
+    headers: {
+      isToken: false,
+      repeatSubmit: false
+    },
+    method: 'post',
+    data: {
+      phonenumber,
+      smsCode,
+      rememberMe
+    }
+  })
+}
+
 // 注册方法
+export function smsBindFirst(ticket, username, password, rememberMe) {
+  return request({
+    url: '/sms/bind-first',
+    headers: {
+      isToken: false,
+      repeatSubmit: false
+    },
+    method: 'post',
+    data: {
+      ticket,
+      username,
+      password,
+      rememberMe
+    }
+  })
+}
+
 export function register(data) {
   return request({
     url: '/register',

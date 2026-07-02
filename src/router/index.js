@@ -48,6 +48,24 @@ export const constantRoutes = [
     hidden: true
   },
   {
+    path: '/wechat/callback',
+    component: () => import('@/views/wechat/callback'),
+    hidden: true
+  },
+  {
+    path: '/douyin-ai-test',
+    component: Layout,
+    hidden: true,
+    children: [
+      {
+        path: '',
+        component: () => import('@/views/test/douyinAiTest'),
+        name: 'DouyinAiTest',
+        meta: { title: '抖音AI测试页', noCache: true }
+      }
+    ]
+  },
+  {
     path: '/profile/complete',
     redirect: '/login',
     hidden: true
@@ -72,6 +90,18 @@ export const constantRoutes = [
         component: () => import('@/views/index'),
         name: 'Index',
         meta: { title: '首页', icon: 'dashboard', affix: true }
+      }
+    ]
+  },
+  {
+    path: '/agent/factory-leads',
+    component: Layout,
+    children: [
+      {
+        path: '',
+        component: () => import('@/views/agent/factoryLeads/index'),
+        name: 'FactoryLeads',
+        meta: { title: 'AI厂房获客', icon: 'skill' }
       }
     ]
   },

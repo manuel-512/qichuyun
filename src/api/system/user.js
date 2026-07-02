@@ -87,6 +87,15 @@ export function updateUserProfile(data) {
   })
 }
 
+// 发送个人中心手机号变更验证码
+export function sendProfilePhoneCode(phonenumber) {
+  return request({
+    url: '/system/user/profile/phone/code',
+    method: 'post',
+    data: { phonenumber }
+  })
+}
+
 // 用户密码重置
 export function updateUserPwd(oldPassword, newPassword) {
   const data = {

@@ -1,6 +1,6 @@
 import router from '@/router'
 import { ElMessageBox, } from 'element-plus'
-import { login, logout, getInfo } from '@/api/login'
+import { login, smsLogin, smsBindFirst, logout, getInfo } from '@/api/login'
 import { getToken, setToken, removeToken } from '@/utils/auth'
 import { isHttp, isEmpty } from "@/utils/validate"
 import defAva from '@/assets/images/profile.jpg'
@@ -14,6 +14,10 @@ function normalizeAvatarUrl(avatar) {
   }
   const normalizedAvatar = avatar.startsWith("/") ? avatar : `/${avatar}`
   return `${import.meta.env.VITE_APP_BASE_API}${normalizedAvatar}`
+}
+
+function hasTokenResult(res) {
+  return res && res.token
 }
 
 const useUserStore = defineStore(
@@ -46,6 +50,49 @@ const useUserStore = defineStore(
           login(username, password, code, uuid).then(res => {
             setToken(res.token)
             this.token = res.token
+            resolve()
+          }).catch(error => {
+            reject(error)
+          })
+        })
+      },
+      // 短信验证码登录
+      smsLogin(userInfo) {
+        const phonenumber = userInfo.phonenumber.trim()
+        const smsCode = userInfo.smsCode
+        const rememberMe = !!userInfo.rememberMe
+        return new Promise((resolve, reject) => {
+          smsLogin(phonenumber, smsCode, rememberMe).then(res => {
+            if (res.bindRequired) {
+              resolve({
+                bindRequired: true,
+                bindTicket: res.bindTicket,
+                phonenumber: res.phonenumber || phonenumber
+              })
+              return
+            }
+            if (hasTokenResult(res)) {
+              setToken(res.token)
+              this.token = res.token
+            }
+            resolve({ bindRequired: false })
+          }).catch(error => {
+            reject(error)
+          })
+        })
+      },
+      // 首次短信登录绑定员工账号
+      smsBindFirst(userInfo) {
+        const ticket = userInfo.ticket
+        const username = userInfo.username.trim()
+        const password = userInfo.password
+        const rememberMe = !!userInfo.rememberMe
+        return new Promise((resolve, reject) => {
+          smsBindFirst(ticket, username, password, rememberMe).then(res => {
+            if (hasTokenResult(res)) {
+              setToken(res.token)
+              this.token = res.token
+            }
             resolve()
           }).catch(error => {
             reject(error)

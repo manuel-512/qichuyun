@@ -6,6 +6,7 @@ import { tansParams, blobValidate } from '@/utils/ruoyi'
 import cache from '@/plugins/cache'
 import { saveAs } from 'file-saver'
 import useUserStore from '@/store/modules/user'
+import { sanitizeBackendMessage } from '@/utils/attendanceRiskText'
 
 let downloadLoadingInstance
 // 是否显示重新登录
@@ -82,7 +83,7 @@ service.interceptors.response.use(res => {
     // 未设置状态码则默认成功状态
     const code = res.data.code || 200
     // 获取错误信息
-    const msg = errorCode[code] || res.data.msg || errorCode['default']
+    const msg = sanitizeBackendMessage(errorCode[code] || res.data.msg || errorCode['default'], errorCode['default'])
     // 二进制数据则直接返回
     if (res.request.responseType ===  'blob' || res.request.responseType ===  'arraybuffer') {
       return res.data
@@ -123,7 +124,7 @@ service.interceptors.response.use(res => {
     } else if (message.includes("Request failed with status code")) {
       message = "系统接口" + message.slice(-3) + "异常"
     }
-    ElMessage({ message: message, type: 'error', duration: 5 * 1000 })
+    ElMessage({ message: sanitizeBackendMessage(message, '系统接口请求异常'), type: 'error', duration: 5 * 1000 })
     return Promise.reject(error)
   }
 )
@@ -144,7 +145,7 @@ export function download(url, params, filename, config) {
     } else {
       const resText = await data.text()
       const rspObj = JSON.parse(resText)
-      const errMsg = errorCode[rspObj.code] || rspObj.msg || errorCode['default']
+      const errMsg = sanitizeBackendMessage(errorCode[rspObj.code] || rspObj.msg || errorCode['default'], errorCode['default'])
       ElMessage.error(errMsg)
     }
     downloadLoadingInstance.close()

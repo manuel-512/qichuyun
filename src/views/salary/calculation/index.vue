@@ -10,6 +10,9 @@
         value-format="YYYY-MM"
         style="width: 160px;"
       />
+      <el-tag class="realtime-tag" :type="realtimeConnected ? 'success' : 'info'" effect="plain">
+        {{ realtimeConnected ? '实时同步中' : '实时同步重连中' }}
+      </el-tag>
       <el-button type="primary" @click="handleQuery">查询</el-button>
       <el-button type="success" @click="handleBatchCalculate">批量计算工资</el-button>
       <el-button type="danger" plain :disabled="!selectedIds.length" @click="handleDelete">删除</el-button>
@@ -66,7 +69,8 @@
 
 <script setup name="SalaryCalculation">
 import { listSalary, batchCalculate, recalculateSalary, delSalary } from '@/api/salary/calculation'
-import { ElMessageBox } from 'element-plus'
+import { createSseClient } from '@/utils/sse'
+import { ElMessage, ElMessageBox } from 'element-plus'
 
 const { proxy } = getCurrentInstance()
 
@@ -76,11 +80,13 @@ const salaryList = ref([])
 const total = ref(0)
 const selectedIds = ref([])
 const queryParams = reactive({ pageNum: 1, pageSize: 20 })
+const realtimeConnected = ref(false)
+let realtimeClient = null
+let realtimeRefreshTimer = null
 
 /** 初始化默认月份 */
 function initMonth() {
   const now = new Date()
-  now.setMonth(now.getMonth() - 1)
   queryMonth.value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
 }
 
@@ -94,6 +100,7 @@ function formatMoney(val) {
 function handleQuery() {
   queryParams.pageNum = 1
   getList()
+  connectSalaryRealtime()
 }
 
 /** 获取列表 */
@@ -104,6 +111,41 @@ function getList() {
     total.value = res.total
   }).finally(() => {
     loading.value = false
+  })
+}
+
+function scheduleRealtimeRefresh(payload) {
+  if (payload?.month && payload.month !== queryMonth.value) {
+    return
+  }
+  if (realtimeRefreshTimer) {
+    window.clearTimeout(realtimeRefreshTimer)
+  }
+  realtimeRefreshTimer = window.setTimeout(() => {
+    getList()
+    ElMessage.success('工资数据已根据最新考勤自动更新')
+  }, 300)
+}
+
+function connectSalaryRealtime() {
+  if (realtimeClient) {
+    realtimeClient.close()
+    realtimeClient = null
+  }
+  realtimeConnected.value = false
+  realtimeClient = createSseClient('/salary/calculation/events', {
+    params: { month: queryMonth.value },
+    onOpen: () => {
+      realtimeConnected.value = true
+    },
+    onEvent: ({ event, data }) => {
+      if (event === 'salary-updated') {
+        scheduleRealtimeRefresh(data)
+      }
+    },
+    onError: () => {
+      realtimeConnected.value = false
+    }
   })
 }
 
@@ -155,6 +197,16 @@ function handleExport() {
 onMounted(() => {
   initMonth()
   getList()
+  connectSalaryRealtime()
+})
+
+onBeforeUnmount(() => {
+  if (realtimeRefreshTimer) {
+    window.clearTimeout(realtimeRefreshTimer)
+  }
+  if (realtimeClient) {
+    realtimeClient.close()
+  }
 })
 </script>
 
@@ -170,5 +222,8 @@ onMounted(() => {
   border-radius: 8px;
   padding: 20px;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06);
+}
+.realtime-tag {
+  flex-shrink: 0;
 }
 </style>

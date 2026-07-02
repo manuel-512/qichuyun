@@ -47,11 +47,11 @@ export default {
   /**
    * 是否显示底部版权
    */
-  footerVisible: false,
+  footerVisible: true,
 
   /**
    * 底部版权文本内容
    */
-  footerContent: 'Copyright © 2026 起初云-你的好伙伴. All Rights Reserved.'
+  footerContent: '浙江起初园区运营管理有限公司'
 }
 

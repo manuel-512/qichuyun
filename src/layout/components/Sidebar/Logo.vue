@@ -7,7 +7,7 @@
       </router-link>
       <router-link v-else key="expand" class="sidebar-logo-link" to="/">
         <img v-if="logo" :src="logo" class="sidebar-logo" />
-        <h1 class="sidebar-title">{{ title }}</h1>
+        <h1 class="sidebar-title">{{ displayTitle }}</h1>
       </router-link>
     </transition>
   </div>
@@ -26,6 +26,7 @@ defineProps({
 })
 
 const title = import.meta.env.VITE_APP_TITLE
+const displayTitle = computed(() => String(title || '起初云').split('-')[0].trim())
 const settingsStore = useSettingsStore()
 const sideTheme = computed(() => settingsStore.sideTheme)
 
@@ -94,6 +95,42 @@ const getLogoTextColor = computed(() => {
     .sidebar-logo {
       margin-right: 0px;
     }
+  }
+}
+</style>
+
+<style lang="scss" scoped>
+.sidebar-logo-container {
+  height: 64px;
+  line-height: 64px;
+  border-bottom: 1px solid rgba(233, 237, 245, 0.75);
+  background: transparent;
+  text-align: left;
+
+  .sidebar-logo-link {
+    display: flex;
+    align-items: center;
+    padding: 0 22px;
+
+    .sidebar-logo {
+      width: 30px;
+      height: 30px;
+      margin-right: 10px;
+      object-fit: contain;
+    }
+
+    .sidebar-title {
+      color: #7146f5;
+      font-size: 16px;
+      font-weight: 750;
+      line-height: 64px;
+      letter-spacing: -0.02em;
+    }
+  }
+
+  &.collapse .sidebar-logo-link {
+    justify-content: center;
+    padding: 0;
   }
 }
 </style>

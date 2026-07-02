@@ -11,7 +11,7 @@
           value-format="YYYY-MM-DD"
         />
       </el-form-item>
-      <el-form-item label="员工姓名" v-hasRole="['general_manager','admin_manager','admin_staff','finance_manager','finance_staff']">
+      <el-form-item label="员工姓名" v-hasRole="['general_manager','admin_manager','finance_manager']">
         <el-input v-model="queryParams.employeeName" placeholder="请输入员工姓名" clearable />
       </el-form-item>
       <el-form-item label="考勤状态">
@@ -23,6 +23,25 @@
           <el-option label="缺勤" :value="4" />
           <el-option label="请假" :value="5" />
           <el-option label="调休" :value="6" />
+        </el-select>
+      </el-form-item>
+      <el-form-item label="设备风险">
+        <el-select v-model="queryParams.deviceRiskType" placeholder="请选择手机异常" clearable>
+          <el-option
+            v-for="item in deviceRiskOptions"
+            :key="item.value"
+            :label="item.label"
+            :value="item.value"
+          />
+        </el-select>
+      </el-form-item>
+      <el-form-item label="处理状态">
+        <el-select v-model="queryParams.abnormalProcessStatus" placeholder="请选择处理状态" clearable>
+          <el-option label="无异常" value="none" />
+          <el-option label="待确认" value="pending" />
+          <el-option label="已确认有效" value="confirmed" />
+          <el-option label="已标记异常" value="rejected" />
+          <el-option label="已忽略" value="ignored" />
         </el-select>
       </el-form-item>
       <el-form-item>
@@ -64,13 +83,9 @@
       </el-table-column>
       <el-table-column label="考勤状态" prop="status">
         <template #default="scope">
-          <el-tag v-if="scope.row.status === 0" type="success">正常</el-tag>
-          <el-tag v-else-if="scope.row.status === 1" type="warning">迟到</el-tag>
-          <el-tag v-else-if="scope.row.status === 2" type="warning">早退</el-tag>
-          <el-tag v-else-if="scope.row.status === 3" type="danger">缺卡</el-tag>
-          <el-tag v-else-if="scope.row.status === 4" type="danger">缺勤</el-tag>
-          <el-tag v-else-if="scope.row.status === 5" type="info">请假</el-tag>
-          <el-tag v-else-if="scope.row.status === 6" type="primary">调休</el-tag>
+          <el-tag :type="getAttendanceStatusTagType(scope.row)">
+            {{ getAttendanceStatusText(scope.row) }}
+          </el-tag>
         </template>
       </el-table-column>
       <el-table-column label="地址" prop="address" show-overflow-tooltip />
@@ -80,9 +95,75 @@
           <span v-else>-</span>
         </template>
       </el-table-column>
-      <el-table-column label="操作" align="center" width="150" class-name="small-padding fixed-width">
+      <el-table-column label="手机异常" align="center" min-width="180">
+        <template #default="scope">
+          <el-tag v-if="scope.row.deviceRiskType" type="warning">{{ formatDeviceRisk(scope.row) }}</el-tag>
+          <span v-else>-</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="手机归属" prop="deviceOwnerName" min-width="120">
+        <template #default="scope">
+          <span>{{ scope.row.deviceOwnerName || '-' }}</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="异常备注" prop="abnormalRemark" min-width="180" show-overflow-tooltip />
+      <el-table-column label="异常照片" align="center" min-width="120">
+        <template #default="scope">
+          <image-preview v-if="scope.row.abnormalScenePhoto" :src="scope.row.abnormalScenePhoto" :width="60" :height="60" />
+          <span v-else>-</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="处理状态" align="center" min-width="110">
+        <template #default="scope">
+          <el-tag v-if="scope.row.abnormalProcessStatus && scope.row.abnormalProcessStatus !== 'none'" type="info">
+            {{ formatProcessStatus(scope.row.abnormalProcessStatus) }}
+          </el-tag>
+          <span v-else>-</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="处理意见" prop="abnormalProcessRemark" min-width="180" show-overflow-tooltip />
+      <el-table-column label="处理时间" prop="abnormalProcessTime" min-width="170">
+        <template #default="scope">
+          <span>{{ scope.row.abnormalProcessTime || '-' }}</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="迟到原因" prop="lateReason" min-width="160" show-overflow-tooltip>
+        <template #default="scope">
+          <span v-if="scope.row.status === 1">{{ scope.row.lateReason || '历史记录未填写' }}</span>
+          <span v-else>-</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="迟到现场照片" align="center" min-width="120">
+        <template #default="scope">
+          <image-preview v-if="scope.row.status === 1 && scope.row.lateScenePhoto" :src="scope.row.lateScenePhoto" :width="60" :height="60" />
+          <span v-else-if="scope.row.status === 1">历史记录未填写</span>
+          <span v-else>-</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="操作" align="center" width="300" class-name="small-padding fixed-width">
         <template #default="scope">
           <el-button link type="primary" icon="Edit" @click="handleUpdate(scope.row)" v-hasPermi="['system:record:edit']">修改</el-button>
+          <el-button
+            v-if="scope.row.deviceRiskType && scope.row.abnormalProcessStatus === 'pending'"
+            link
+            type="success"
+            @click="handleProcessAbnormal(scope.row, 'confirmed')"
+            v-hasPermi="['system:record:edit']"
+          >确认有效</el-button>
+          <el-button
+            v-if="scope.row.deviceRiskType && scope.row.abnormalProcessStatus === 'pending'"
+            link
+            type="warning"
+            @click="handleProcessAbnormal(scope.row, 'rejected')"
+            v-hasPermi="['system:record:edit']"
+          >标记异常</el-button>
+          <el-button
+            v-if="scope.row.deviceRiskType && scope.row.abnormalProcessStatus === 'pending'"
+            link
+            type="info"
+            @click="handleProcessAbnormal(scope.row, 'ignored')"
+            v-hasPermi="['system:record:edit']"
+          >忽略</el-button>
           <el-button link type="primary" icon="Delete" @click="handleDelete(scope.row)" v-hasPermi="['system:record:remove']">删除</el-button>
         </template>
       </el-table-column>
@@ -130,7 +211,12 @@
 
 <script setup name="AttendanceRecord">
 import { ref, onMounted, getCurrentInstance } from 'vue'
-import { listRecord, getRecord, updateRecord, delRecord } from '@/api/attendance/record'
+import { listRecord, getRecord, updateRecord, delRecord, processAbnormalRecord } from '@/api/attendance/record'
+import {
+  deviceRiskOptions,
+  formatAbnormalProcessStatus,
+  formatDeviceRisk
+} from '@/utils/attendanceRiskText'
 
 const { proxy } = getCurrentInstance()
 
@@ -151,7 +237,9 @@ const queryParams = ref({
   pageNum: 1,
   pageSize: 10,
   employeeName: undefined,
-  status: undefined
+  status: undefined,
+  deviceRiskType: undefined,
+  abnormalProcessStatus: undefined
 })
 
 function getClockModeText(row) {
@@ -174,6 +262,36 @@ function getClockModeTagType(row) {
     return 'info'
   }
   return 'success'
+}
+
+function formatProcessStatus(value) {
+  return formatAbnormalProcessStatus(value)
+}
+
+function getAttendanceStatusText(row) {
+  if (!row) return '-'
+  if (row.makeupCorrected || row.displayStatus === 'makeup') return row.displayStatusText || '补卡'
+  if (Number(row.status) === 6 && Number(row.quotaType || 1) === 2) return '法定带薪假期'
+  return row.displayStatusText || {
+    0: '正常',
+    1: '迟到',
+    2: '早退',
+    3: '缺卡',
+    4: '缺勤',
+    5: '请假',
+    6: '调休'
+  }[Number(row.status)] || '-'
+}
+
+function getAttendanceStatusTagType(row) {
+  if (!row) return 'info'
+  if (row.makeupCorrected || row.displayStatus === 'makeup') return 'primary'
+  if (Number(row.status) === 0) return 'success'
+  if (Number(row.status) === 1 || Number(row.status) === 2 || (Number(row.status) === 6 && Number(row.quotaType || 1) === 2)) return 'warning'
+  if (Number(row.status) === 3 || Number(row.status) === 4) return 'danger'
+  if (Number(row.status) === 5) return 'info'
+  if (Number(row.status) === 6) return 'primary'
+  return 'info'
 }
 
 function getList() {
@@ -230,6 +348,20 @@ function handleDelete(row) {
   }).then(() => {
     getList()
     proxy.$modal.msgSuccess('删除成功')
+  }).catch(() => {})
+}
+
+function handleProcessAbnormal(row, status) {
+  const label = formatProcessStatus(status)
+  proxy.$modal.prompt(`请输入处理意见（${label}）`).then(({ value }) => {
+    return processAbnormalRecord({
+      id: row.id,
+      abnormalProcessStatus: status,
+      abnormalProcessRemark: value || label
+    })
+  }).then(() => {
+    proxy.$modal.msgSuccess('处理成功')
+    getList()
   }).catch(() => {})
 }
 

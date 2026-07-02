@@ -163,14 +163,15 @@ async function toggleTheme(event) {
 }
 
 .navbar {
-  height: 56px;
+  height: 64px;
   overflow: hidden;
   position: relative;
-  background: var(--navbar-bg, rgba(255, 255, 255, 0.85));
-  backdrop-filter: blur(var(--navbar-blur, 12px));
-  -webkit-backdrop-filter: blur(var(--navbar-blur, 12px));
-  border-bottom: 1px solid var(--card-border, rgba(226, 232, 240, 0.6));
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  padding: 0 18px 0 10px;
+  background: var(--navbar-bg, rgba(255, 255, 255, 0.96));
+  backdrop-filter: blur(var(--navbar-blur, 16px));
+  -webkit-backdrop-filter: blur(var(--navbar-blur, 16px));
+  border-bottom: 1px solid var(--card-border, #E9EDF5);
+  box-shadow: none;
   display: flex;
   align-items: center;
   box-sizing: border-box;
@@ -231,7 +232,7 @@ async function toggleTheme(event) {
       display: flex;
       align-items: center;
       justify-content: center;
-      padding: 0 8px;
+      padding: 0 7px;
       height: 40px;
       font-size: 18px;
       color: var(--text-secondary, #64748B);
@@ -239,11 +240,11 @@ async function toggleTheme(event) {
       &.hover-effect {
         cursor: pointer;
         transition: all 0.25s ease;
-        border-radius: 8px;
+        border-radius: 10px;
 
         &:hover {
-          background: rgba(37, 99, 235, 0.06);
-          color: var(--brand-primary, #2563EB);
+          background: rgba(113, 70, 245, 0.07);
+          color: #7146F5;
         }
       }
 

@@ -63,9 +63,17 @@ export function delDayOff(id) {
 
 // 获取当前用户调休额度（月度汇总）
 export function getDayOffQuota(month) {
+  const params = typeof month === 'object' && month !== null ? month : { month }
   return request({
     url: '/system/dayoff/quota',
     method: 'get',
-    params: { month }
+    params
+  })
+}
+
+export function getDayOffEmployeeList() {
+  return request({
+    url: '/system/dayoff/employees',
+    method: 'get'
   })
 }

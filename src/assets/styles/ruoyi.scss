@@ -335,3 +335,113 @@
   overflow: hidden;
 }
 
+/* Shared list-page composition. It only affects layout and appearance. */
+.app-container > .el-form--inline {
+  padding: 18px 18px 6px;
+  border: 1px solid var(--card-border);
+  border-radius: var(--card-radius);
+  background: var(--card-bg);
+  box-shadow: var(--card-shadow);
+}
+
+.app-container > .el-form--inline .el-form-item {
+  margin-right: 16px;
+  margin-bottom: 12px;
+}
+
+.app-container > .el-form--inline .el-form-item__label {
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.app-container > .mb8 {
+  min-height: 58px;
+  padding: 11px 16px;
+  border: 1px solid var(--card-border);
+  border-radius: var(--card-radius);
+  background: var(--card-bg);
+  box-shadow: var(--card-shadow);
+}
+
+.app-container > .el-table {
+  border: 1px solid var(--card-border);
+  border-radius: var(--card-radius) !important;
+  box-shadow: var(--card-shadow);
+}
+
+.pagination-container {
+  margin-top: 0 !important;
+  padding: 18px 16px !important;
+  border: 1px solid var(--card-border);
+  border-top: 0;
+  border-radius: 0 0 var(--card-radius) var(--card-radius);
+  background: var(--card-bg);
+}
+
+.app-container > .el-table + .pagination-container {
+  margin-top: -12px !important;
+}
+
+.el-form-item__label {
+  color: var(--text-regular);
+  font-weight: 600;
+}
+
+.el-descriptions {
+  --el-descriptions-table-border: 1px solid var(--divider-color);
+}
+
+.el-descriptions__label.el-descriptions__cell.is-bordered-label {
+  background: #FAF9FC;
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.el-tree-node__content {
+  min-height: 36px;
+  border-radius: 8px;
+}
+
+.el-tree-node__content:hover,
+.el-tree-node.is-current > .el-tree-node__content {
+  background: #F3F0FE;
+}
+
+.el-dropdown-menu,
+.el-select-dropdown,
+.el-picker-panel {
+  border: 1px solid var(--card-border) !important;
+  border-radius: 12px !important;
+  box-shadow: 0 14px 38px rgba(34, 27, 56, .12) !important;
+}
+
+.el-dropdown-menu__item,
+.el-select-dropdown__item {
+  border-radius: 7px;
+}
+
+@media screen and (max-width: 768px) {
+  .app-container > .el-form--inline,
+  .app-container > .mb8 {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+
+  .app-container > .el-form--inline .el-form-item {
+    width: 100%;
+    margin-right: 0;
+  }
+
+  .app-container > .el-form--inline .el-form-item__content,
+  .app-container > .el-form--inline .el-input,
+  .app-container > .el-form--inline .el-select,
+  .app-container > .el-form--inline .el-date-editor {
+    width: 100% !important;
+  }
+
+  .el-dialog {
+    width: calc(100vw - 24px) !important;
+    margin-top: 5vh !important;
+  }
+}
+

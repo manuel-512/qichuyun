@@ -138,8 +138,7 @@
 <script setup>
 import { ref, onMounted, onUnmounted, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
-import { getRealtimeLocations, getWorkTime } from '@/api/system/gps'
-import { listDept } from '@/api/system/dept'
+import { getRealtimeLocations, getWorkTime, listGpsDepts } from '@/api/system/gps'
 import AMapLoader from '@amap/amap-jsapi-loader'
 
 const router = useRouter()
@@ -194,7 +193,9 @@ function checkWorkingTime() {
 
 /* ---- 数据加载 ---- */
 function loadDeptList() {
-  listDept().then(res => { deptList.value = res.data || [] })
+  listGpsDepts()
+    .then(res => { deptList.value = res.data || [] })
+    .catch(() => { deptList.value = [] })
 }
 
 function loadLocations() {

@@ -1,94 +1,110 @@
 <template>
-  <div class="login-page" :class="{ 'reduce-motion': !motionEnabled }" @mousemove="handleMouseMove" @mouseleave="handleMouseLeave">
-    <!-- 背景汽车图案 -->
-    <div class="bg-pattern" :style="motionEnabled ? { transform: `translate(${bgTransform.x}px, ${bgTransform.y}px)` } : { transform: 'none' }"></div>
-
-    <!-- 顶部导航栏 -->
-    <nav class="top-nav">
-      <div class="nav-left">
-        <div class="nav-icon">
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M3 21V5a2 2 0 0 1 2-2h6l2 2h6a2 2 0 0 1 2 2v2" />
-            <path d="M13 13h8l-4 8-4-8z" />
-          </svg>
-        </div>
-      </div>
-      <div class="nav-right">
-        <svg class="nav-icon-item" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22" />
-        </svg>
-      </div>
-    </nav>
-
-    <!-- 主内容卡片 -->
+  <div class="login-page">
     <div class="login-container">
       <div
         class="login-card"
-        :class="{ flipped: isFlipped }"
-        :style="motionEnabled
-          ? {
-            transform: `perspective(1200px) rotateX(${cardTransform.rotateX}deg) rotateY(${cardTransform.rotateY}deg) translateX(${cardTransform.x}px) translateY(${cardTransform.y}px)`,
-            transformStyle: 'preserve-3d'
-          }
-          : {
-            transform: 'none',
-            transformStyle: 'preserve-3d'
-          }"
+        :class="{
+          'mode-register': pageMode === 'register',
+          'mode-forgot': pageMode === 'forgot',
+          'mode-sms-bind': pageMode === 'smsBind',
+          'app-panel-open': showAppDownloadPanel
+        }"
       >
         <!-- 左侧表单区 -->
         <div class="form-section">
+          <div class="brand-lockup" aria-label="起初云">
+            <img src="../assets/logo/logo.png" alt="" width="34" height="34" />
+            <div>
+              <strong>起初云</strong>
+              <span>轻松开始，专注今天</span>
+            </div>
+          </div>
+
           <!-- 登录表单 -->
           <div v-show="pageMode === 'login'" class="form-content" :class="{ 'fade-out': formFading && pageMode === 'login' }">
             <div class="form-header">
-              <h2 class="welcome-tag">Hi, 欢迎来到</h2>
-              <h1 class="main-title">
-                起初云<br/>
-              </h1>
-              <p class="typewriter-text">{{ currentTypewriterText }}<span class="cursor">|</span></p>
+              <p class="welcome-tag">轻松开始，专注今天</p>
+              <h1 class="main-title">欢迎回来</h1>
+              <p class="typewriter-text">登录起初云，开启高效的一天</p>
             </div>
 
             <el-form ref="loginRef" :model="loginForm" :rules="loginRules" class="login-form" @submit.prevent="handleLogin">
-            <!-- 用户名 -->
-            <el-form-item prop="username">
-              <el-input
-                v-model="loginForm.username"
-                type="text"
-                size="large"
-                auto-complete="off"
-                placeholder="用户名 / 手机号 / 真实姓名"
-                class="custom-input"
-              />
-            </el-form-item>
+            <div class="login-mode-tabs">
+              <button type="button" :class="{ active: loginType === 'password' }" @click="switchLoginType('password')">密码登录</button>
+              <button type="button" :class="{ active: loginType === 'sms' }" @click="switchLoginType('sms')">短信登录</button>
+            </div>
 
-            <!-- 密码 -->
-            <el-form-item prop="password">
-              <el-input
-                v-model="loginForm.password"
-                type="password"
-                size="large"
-                auto-complete="off"
-                placeholder="密码"
-                class="custom-input"
-                @keyup.enter="handleLogin"
-              />
-            </el-form-item>
-
-            <!-- 验证码 -->
-            <el-form-item prop="code" v-if="captchaEnabled">
-              <div class="captcha-row">
+            <template v-if="loginType === 'password'">
+              <el-form-item prop="username">
                 <el-input
-                  v-model="loginForm.code"
+                  v-model="loginForm.username"
+                  type="text"
                   size="large"
                   auto-complete="off"
-                  placeholder="验证码"
-                  class="custom-input captcha-input"
+                  placeholder="用户名 / 手机号 / 真实姓名"
+                  class="custom-input"
+                />
+              </el-form-item>
+
+              <el-form-item prop="password">
+                <el-input
+                  v-model="loginForm.password"
+                  type="password"
+                  size="large"
+                  auto-complete="off"
+                  placeholder="密码"
+                  class="custom-input"
+                  show-password
                   @keyup.enter="handleLogin"
                 />
-                <img :src="codeUrl" @click="getCode" class="captcha-img" alt="验证码" width="128" height="48" decoding="async" />
-              </div>
-            </el-form-item>
+              </el-form-item>
 
-            <!-- 记住密码 -->
+              <el-form-item prop="code" v-if="captchaEnabled">
+                <div class="captcha-row">
+                  <el-input
+                    v-model="loginForm.code"
+                    size="large"
+                    auto-complete="off"
+                    placeholder="验证码"
+                    class="custom-input captcha-input"
+                    @keyup.enter="handleLogin"
+                  />
+                  <img :src="codeUrl" @click="getCode" class="captcha-img" alt="验证码" width="128" height="48" decoding="async" />
+                </div>
+              </el-form-item>
+            </template>
+
+            <template v-else>
+              <el-form-item prop="phonenumber">
+                <el-input
+                  v-model="loginForm.phonenumber"
+                  type="tel"
+                  size="large"
+                  auto-complete="off"
+                  placeholder="请输入已绑定员工账号的手机号"
+                  maxlength="11"
+                  class="custom-input"
+                />
+              </el-form-item>
+
+              <el-form-item prop="smsCode">
+                <div class="sms-code-row">
+                  <el-input
+                    v-model="loginForm.smsCode"
+                    size="large"
+                    auto-complete="off"
+                    placeholder="短信验证码"
+                    maxlength="6"
+                    class="custom-input sms-code-input"
+                    @keyup.enter="handleLogin"
+                  />
+                  <button type="button" class="sms-code-btn" :disabled="smsSending || smsCountdown > 0" @click="handleSendSmsCode">
+                    {{ smsCountdown > 0 ? `${smsCountdown}s` : '获取验证码' }}
+                  </button>
+                </div>
+              </el-form-item>
+            </template>
+
             <div class="form-options">
               <label class="remember-label">
                 <input type="checkbox" v-model="loginForm.rememberMe" class="remember-checkbox" />
@@ -97,18 +113,13 @@
               <a @click="switchMode('forgot')" class="forgot-link">忘记密码？</a>
             </div>
 
-            <!-- 按钮组 -->
             <div class="button-group">
               <button type="button" class="register-btn" v-if="register" @click="switchMode('register')">
                 注册账号
               </button>
               <button type="button" class="login-btn" :disabled="loading" @click="handleLogin">
                 <span v-if="!loading">
-                  立即登录
-                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" class="arrow-icon">
-                    <line x1="5" y1="12" x2="19" y2="12" />
-                    <polyline points="12 5 19 12 12 19" />
-                  </svg>
+                  {{ loginType === 'sms' ? '短信登录' : '登录' }}
                 </span>
                 <div v-else class="spinner"></div>
               </button>
@@ -117,6 +128,59 @@
           </div>
 
           <!-- 注册表单 -->
+          <div v-show="pageMode === 'smsBind'" class="form-content" :class="{ 'fade-out': formFading && pageMode === 'smsBind' }">
+            <div class="form-header">
+              <p class="welcome-tag">首次绑定</p>
+              <h1 class="main-title">绑定员工账号</h1>
+              <p class="typewriter-text">该手机号已通过验证，请输入员工账号和密码完成绑定。</p>
+            </div>
+
+            <el-form ref="smsBindRef" :model="smsBindForm" :rules="smsBindRules" class="login-form" @submit.prevent="handleSmsBindFirst">
+              <el-form-item>
+                <el-input
+                  :model-value="maskedBindPhone"
+                  size="large"
+                  disabled
+                  class="custom-input"
+                />
+              </el-form-item>
+
+              <el-form-item prop="username">
+                <el-input
+                  v-model="smsBindForm.username"
+                  type="text"
+                  size="large"
+                  auto-complete="off"
+                  placeholder="员工账号"
+                  class="custom-input"
+                />
+              </el-form-item>
+
+              <el-form-item prop="password">
+                <el-input
+                  v-model="smsBindForm.password"
+                  type="password"
+                  size="large"
+                  auto-complete="off"
+                  placeholder="密码"
+                  class="custom-input"
+                  show-password
+                  @keyup.enter="handleSmsBindFirst"
+                />
+              </el-form-item>
+
+              <div class="button-group">
+                <button type="button" class="register-btn" @click="switchMode('login')">
+                  返回登录
+                </button>
+                <button type="button" class="login-btn" :disabled="loading" @click="handleSmsBindFirst">
+                  <span v-if="!loading">绑定并登录</span>
+                  <div v-else class="spinner"></div>
+                </button>
+              </div>
+            </el-form>
+          </div>
+
           <div v-show="pageMode === 'register'" class="form-content" :class="{ 'fade-out': formFading && pageMode === 'register' }">
             <div class="form-header">
               <h2 class="welcome-tag">创建账号</h2>
@@ -144,6 +208,7 @@
                   auto-complete="off"
                   placeholder="密码"
                   class="custom-input"
+                  show-password
                 />
               </el-form-item>
 
@@ -155,6 +220,7 @@
                   auto-complete="off"
                   placeholder="确认密码"
                   class="custom-input"
+                  show-password
                 />
               </el-form-item>
 
@@ -204,7 +270,7 @@
               <el-form-item prop="roleId">
                 <el-select v-model="registerForm.roleId" placeholder="请选择角色" style="width: 100%" class="custom-input">
                   <el-option
-                    v-for="role in roleOptions"
+                    v-for="role in filteredRoleOptions"
                     :key="role.roleId"
                     :label="role.roleName"
                     :value="role.roleId"
@@ -234,16 +300,19 @@
                 />
               </el-form-item>
 
-              <el-form-item prop="code" v-if="captchaEnabled">
-                <div class="captcha-row">
+              <el-form-item prop="code">
+                <div class="sms-code-row">
                   <el-input
                     v-model="registerForm.code"
                     size="large"
                     auto-complete="off"
-                    placeholder="验证码"
-                    class="custom-input captcha-input"
+                    placeholder="短信验证码"
+                    maxlength="6"
+                    class="custom-input sms-code-input"
                   />
-                  <img :src="codeUrl" @click="getCode" class="captcha-img" alt="验证码" width="128" height="48" decoding="async" />
+                  <button type="button" class="sms-code-btn" :disabled="registerSmsSending || registerSmsCountdown > 0" @click="handleSendRegisterSmsCode">
+                    {{ registerSmsCountdown > 0 ? `${registerSmsCountdown}s` : '获取验证码' }}
+                  </button>
                 </div>
               </el-form-item>
 
@@ -305,67 +374,93 @@
 
           <!-- 第三方登录 -->
           <div class="social-login">
-            <div class="social-icon github-icon">
-              <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
-                <path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22" />
-              </svg>
-            </div>
-            <div class="social-icon twitter-icon">
-              <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
-                <path d="M23 3a10.9 10.9 0 01-3.14 1.53 4.48 4.48 0 00-7.86 3v1A10.66 10.66 0 013 4s-4 9 5 13a11.64 11.64 0 01-7 2c9 5 20 0 20-11.5a4.5 4.5 0 00-.08-.83A7.72 7.72 0 0023 3z" />
-              </svg>
-            </div>
-            <div class="social-icon wechat-icon" @click="openWechatLogin" title="微信登录">
-              <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
-                <path d="M8.64 10.96a1.44 1.44 0 1 1 0-2.88 1.44 1.44 0 0 1 0 2.88zm6.72 0a1.44 1.44 0 1 1 0-2.88 1.44 1.44 0 0 1 0 2.88zM12 4.8c-4.42 0-8 3.13-8 7 0 2.18 1.15 4.14 2.96 5.42L6 19.2l2.35-1.18c1.12.33 2.34.52 3.65.52 4.42 0 8-3.13 8-7s-3.58-7-8-7z" />
-              </svg>
-            </div>
+            <button type="button" class="social-entry wechat-entry" :disabled="wechatLoginLoading" @click="openWechatLogin">
+              <span class="social-icon wechat-icon">
+                <svg-icon icon-class="wechat" />
+              </span>
+              <span class="social-entry-text">{{ wechatLoginLoading ? '正在跳转微信...' : '微信登录' }}</span>
+            </button>
+            <button type="button" class="social-entry app-entry" :aria-expanded="showAppDownloadPanel" @click="handleAppDownload">
+              <span class="social-icon app-icon">
+                <svg-icon icon-class="phone" />
+              </span>
+              <span class="social-entry-text">下载APP</span>
+            </button>
           </div>
 
-          <!-- 微信登录弹窗 -->
-          <WechatLogin 
-            v-model:visible="wechatLoginVisible" 
-            @loginSuccess="handleWechatLoginSuccess"
-            @needBind="handleWechatNeedBind"
-          />
+          <div v-if="showAppDownloadPanel" class="app-download-panel">
+            <button type="button" class="download-option android-option" @click="downloadAndroidApp">
+              <span>安卓</span>
+              <small>下载起初云 APK 安装包</small>
+            </button>
+            <button type="button" class="download-option ios-option" @click="openIosAppStore">
+              <span>苹果</span>
+              <small>前往 App Store 下载</small>
+            </button>
+            <button type="button" class="download-option harmony-option" @click="downloadHarmonyApp">
+              <span>鸿蒙</span>
+              <small>下载起初云 HarmonyOS 安装包</small>
+            </button>
+          </div>
+
         </div>
 
-        <!-- 右侧插图区（可选） -->
-        <div class="illustration-section" :style="motionEnabled ? { transform: `translateX(${charTransform.x}px) translateY(${charTransform.y}px)` } : { transform: 'none' }">
-          <div class="character-container">
-            <picture>
-              <source srcset="../assets/images/naruto.webp" type="image/webp" />
-              <img
-                src="../assets/images/naruto.png"
-                alt="角色"
-                class="character-img"
-                width="1280"
-                height="3268"
-                decoding="async"
-                fetchpriority="high"
-                loading="eager"
-              />
-            </picture>
-            <div class="floating-emoji emoji-1">🚗</div>
-            <div class="floating-emoji emoji-2">✨</div>
+        <!-- 右侧产品价值区：使用真实图标组件与语义内容，避免大图和持续动画 -->
+        <section class="illustration-section" aria-label="起初云产品能力">
+          <div class="experience-orbit" aria-hidden="true"></div>
+          <div class="experience-mark" aria-hidden="true">
+            <img src="../assets/logo/logo.png" alt="" width="42" height="42" />
           </div>
-        </div>
+
+          <article class="feature-card feature-card-customer">
+            <span class="feature-icon feature-icon-violet"><svg-icon icon-class="peoples" /></span>
+            <div>
+              <h2>客户协同</h2>
+              <p>统一客户视图，协作跟进更顺畅。</p>
+            </div>
+          </article>
+
+          <article class="feature-card feature-card-park">
+            <span class="feature-icon feature-icon-coral"><svg-icon icon-class="build" /></span>
+            <div>
+              <h2>园区运营</h2>
+              <p>运营管理提效，园区服务更贴心。</p>
+            </div>
+          </article>
+
+          <article class="feature-card feature-card-ai">
+            <span class="feature-icon feature-icon-mint"><svg-icon icon-class="skill" /></span>
+            <div>
+              <h2>AI 助理</h2>
+              <p>智能建议与提醒，让每一步更高效。</p>
+            </div>
+          </article>
+
+          <div class="experience-copy">
+            <h2>连接客户、园区与智能</h2>
+            <span></span>
+            <p>让工作在一个平台上自然流转，专注创造价值。</p>
+          </div>
+        </section>
       </div>
     </div>
 
+    <div class="el-login-footer">
+      <span>{{ footerContent }}</span>
+    </div>
   </div>
 </template>
 
 <script setup>
-import { ref, watch, onMounted, onUnmounted, getCurrentInstance } from 'vue'
-import { getCodeImg, register as registerApi, registerDeptTree, registerRoleList } from "@/api/login"
+import { computed, ref, watch, onMounted, onUnmounted, getCurrentInstance, nextTick } from 'vue'
+import { getCodeImg, sendSmsLoginCode, sendSmsRegisterCode, register as registerApi, registerDeptTree, registerRoleList } from "@/api/login"
 import { validateIdCard, parseIdCard } from '@/utils/idcard'
 import Cookies from "js-cookie"
 import { encrypt, decrypt } from "@/utils/jsencrypt"
 import useUserStore from '@/store/modules/user'
 import defaultSettings from '@/settings'
 import { useRoute, useRouter } from 'vue-router'
-import WechatLogin from '@/components/WechatLogin/index.vue'
+import { getWechatWebLoginUrl } from '@/api/wechat'
 
 const title = import.meta.env.VITE_APP_TITLE
 const footerContent = defaultSettings.footerContent
@@ -373,34 +468,45 @@ const userStore = useUserStore()
 const route = useRoute()
 const router = useRouter()
 const { proxy } = getCurrentInstance()
+const wechatLoginLoading = ref(false)
+const showAppDownloadPanel = ref(false)
+const androidApkUrl = import.meta.env.VITE_APP_ANDROID_APK_URL || '/downloads/qichuyun.apk'
+const harmonyAppUrl = import.meta.env.VITE_APP_HARMONY_APP_URL || '/downloads/qichuyun-harmony.app'
+const iosAppStoreUrl = import.meta.env.VITE_APP_IOS_APP_STORE_URL || 'https://apps.apple.com/us/app/%E8%B5%B7%E5%88%9D%E4%BA%91/id6762712067'
 
-// 微信登录弹窗显示状态
-const wechatLoginVisible = ref(false)
-
-// 打开微信登录弹窗
-const openWechatLogin = () => {
-  wechatLoginVisible.value = true
+function handleAppDownload() {
+  showAppDownloadPanel.value = !showAppDownloadPanel.value
 }
 
-// 微信登录成功处理
-const handleWechatLoginSuccess = (token) => {
-  // 设置token并登录
-  userStore.setToken(token)
-  userStore.getInfo().then(() => {
-    router.push({ path: redirect.value || "/" })
-  })
+function downloadAndroidApp() {
+  window.location.href = androidApkUrl
 }
 
-// 微信需要绑定处理
-const handleWechatNeedBind = (openid) => {
-  // 显示提示信息，引导用户使用账号密码登录后绑定
-  proxy.$modal.msgInfo("请使用账号密码登录后，在个人中心绑定微信")
-  wechatLoginVisible.value = false
+function openIosAppStore() {
+  window.location.href = iosAppStoreUrl
+}
+
+function downloadHarmonyApp() {
+  window.location.href = harmonyAppUrl
+}
+
+const openWechatLogin = async () => {
+  if (wechatLoginLoading.value) return
+  wechatLoginLoading.value = true
+  try {
+    const res = await getWechatWebLoginUrl({
+      mode: 'login',
+      redirect: redirect.value || '/'
+    })
+    window.location.href = res.data
+  } catch (e) {
+    proxy.$modal.msgError(e?.msg || '微信登录暂不可用')
+    wechatLoginLoading.value = false
+  }
 }
 
 // 页面模式状态
-const pageMode = ref('login') // 'login' | 'register' | 'forgot'
-const isFlipped = ref(false)
+const pageMode = ref('login') // 'login' | 'register' | 'forgot' | 'smsBind'
 const formFading = ref(false)
 
 const loginForm = ref({
@@ -408,16 +514,44 @@ const loginForm = ref({
   password: "",
   rememberMe: false,
   code: "",
-  uuid: ""
+  uuid: "",
+  phonenumber: "",
+  smsCode: ""
+})
+
+const loginType = ref('password')
+const smsBindTicket = ref('')
+const smsBindPhone = ref('')
+const smsBindForm = ref({
+  username: "",
+  password: ""
+})
+
+const maskedBindPhone = computed(() => {
+  const phone = smsBindPhone.value || loginForm.value.phonenumber || ''
+  if (!/^1[3-9]\d{9}$/.test(phone)) {
+    return phone ? `手机号：${phone}` : '手机号已通过短信验证'
+  }
+  return `手机号：${phone.slice(0, 3)}****${phone.slice(7)}`
 })
 
 const loginRules = {
   username: [{ required: true, trigger: "blur", message: "请输入您的账号" }],
   password: [{ required: true, trigger: "blur", message: "请输入您的密码" }],
-  code: [{ required: true, trigger: "change", message: "请输入验证码" }]
+  code: [{ required: true, trigger: "change", message: "请输入验证码" }],
+  phonenumber: [
+    { required: true, trigger: "blur", message: "请输入手机号" },
+    { pattern: /^1[3-9]\d{9}$/, message: "请输入正确的手机号码", trigger: "blur" }
+  ],
+  smsCode: [{ required: true, trigger: "change", message: "请输入短信验证码" }]
 }
 
 // 注册表单
+const smsBindRules = {
+  username: [{ required: true, trigger: "blur", message: "请输入员工账号" }],
+  password: [{ required: true, trigger: "blur", message: "请输入密码" }]
+}
+
 const registerForm = ref({
   username: "",
   password: "",
@@ -436,6 +570,34 @@ const deptTreeData = ref([])
 const roleOptions = ref([])
 const registerMetaLoaded = ref(false)
 const registerIdCardInfo = ref(null)
+
+const deptRoleKeyMap = {
+  100: 'general_manager',
+  101: 'admin_manager',
+  102: 'sales_manager',
+  103: 'finance_manager',
+  104: 'promo_manager'
+}
+
+function isEmployeeRole(role) {
+  const roleKey = (role?.roleKey || '').trim()
+  return roleKey === 'employee' || roleKey.endsWith('_staff')
+}
+
+function roleOptionsForDept(deptId) {
+  const roleKey = deptRoleKeyMap[Number(deptId)]
+  if (!roleKey) return roleOptions.value
+  return roleOptions.value.filter(role => role.roleKey === roleKey)
+}
+
+const filteredRoleOptions = computed(() => roleOptionsForDept(registerForm.value.deptId))
+
+function syncRoleForDept() {
+  const options = roleOptionsForDept(registerForm.value.deptId)
+  if (!options.some(role => role.roleId === registerForm.value.roleId)) {
+    registerForm.value.roleId = options.length === 1 ? options[0].roleId : null
+  }
+}
 
 const equalToPassword = (rule, value, callback) => {
   if (registerForm.value.password !== value) {
@@ -484,7 +646,7 @@ const registerRules = {
     { pattern: /^1[3-9]\d{9}$/, message: '请输入正确的手机号码', trigger: 'blur' }
   ],
   email: [{ type: 'email', message: '请输入正确的邮箱地址', trigger: 'blur' }],
-  code: [{ required: true, trigger: "change", message: "请输入验证码" }]
+  code: [{ required: true, trigger: "change", message: "请输入短信验证码" }]
 }
 
 // 忘记密码表单
@@ -501,154 +663,21 @@ const forgotRules = {
 
 const codeUrl = ref("")
 const loading = ref(false)
+const smsSending = ref(false)
+const smsCountdown = ref(0)
+let smsCountdownTimer = null
+const registerSmsSending = ref(false)
+const registerSmsCountdown = ref(0)
+let registerSmsCountdownTimer = null
 const captchaEnabled = ref(true)
 const register = ref(true) // 开启注册功能
 const redirect = ref(undefined)
 
-// 打字机效果
-const typewriterTexts = [
-  "我不宅，只是缺少一个陪我探索世界的人",
-  "在这里，发现更多有趣的灵魂",
-  "用代码编织梦想，用设计点亮生活"
-]
-const currentTypewriterText = ref("")
-const currentTextIndex = ref(0)
-const isDeleting = ref(false)
-const typewriterCharIndex = ref(0)
-let typewriterTimer = null
-
-function clearTypewriterTimer() {
-  if (typewriterTimer != null) {
-    clearTimeout(typewriterTimer)
-    typewriterTimer = null
-  }
-}
-
-function scheduleTypewriter(step) {
-  clearTypewriterTimer()
-  typewriterTimer = setTimeout(runTypewriterStep, step)
-}
-
-function runTypewriterStep() {
-  typewriterTimer = null
-  const fullText = typewriterTexts[currentTextIndex.value]
-
-  if (!isDeleting.value) {
-    if (typewriterCharIndex.value < fullText.length) {
-      typewriterCharIndex.value += 1
-      currentTypewriterText.value = fullText.slice(0, typewriterCharIndex.value)
-      scheduleTypewriter(100)
-    } else {
-      clearTypewriterTimer()
-      typewriterTimer = setTimeout(() => {
-        typewriterTimer = null
-        isDeleting.value = true
-        runTypewriterStep()
-      }, 2000)
-    }
-  } else {
-    if (typewriterCharIndex.value > 0) {
-      typewriterCharIndex.value -= 1
-      currentTypewriterText.value = fullText.slice(0, typewriterCharIndex.value)
-      scheduleTypewriter(50)
-    } else {
-      isDeleting.value = false
-      currentTextIndex.value = (currentTextIndex.value + 1) % typewriterTexts.length
-      scheduleTypewriter(100)
-    }
-  }
-}
-
-function startTypewriter() {
-  clearTypewriterTimer()
-  currentTypewriterText.value = ""
-  currentTextIndex.value = 0
-  typewriterCharIndex.value = 0
-  isDeleting.value = false
-  runTypewriterStep()
-}
-
-// 鼠标位置和3D效果
-const mouseX = ref(0)
-const mouseY = ref(0)
-const bgTransform = ref({ x: 0, y: 0 })
-const cardTransform = ref({ rotateX: 0, rotateY: 0, x: 0, y: 0 })
-const charTransform = ref({ x: 0, y: 0 })
-const motionEnabled = ref(true)
-let motionMql
-let pointerMql
-let widthMql
-
-const resetMotionTransforms = () => {
-  bgTransform.value = { x: 0, y: 0 }
-  cardTransform.value = { rotateX: 0, rotateY: 0, x: 0, y: 0 }
-  charTransform.value = { x: 0, y: 0 }
-}
-
-const updateMotionSetting = () => {
-  const enabled = !(
-    (motionMql && motionMql.matches) ||
-    (pointerMql && pointerMql.matches) ||
-    (widthMql && widthMql.matches)
-  )
-  if (motionEnabled.value && !enabled) {
-    resetMotionTransforms()
-  }
-  motionEnabled.value = enabled
-}
-
-const bindMql = (mql) => {
-  if (!mql) return
-  if (mql.addEventListener) {
-    mql.addEventListener('change', updateMotionSetting)
-  } else if (mql.addListener) {
-    mql.addListener(updateMotionSetting)
-  }
-}
-
-const unbindMql = (mql) => {
-  if (!mql) return
-  if (mql.removeEventListener) {
-    mql.removeEventListener('change', updateMotionSetting)
-  } else if (mql.removeListener) {
-    mql.removeListener(updateMotionSetting)
-  }
-}
-
-// 鼠标移动处理（3D视差效果）
-const handleMouseMove = (e) => {
-  if (!motionEnabled.value) {
-    return
-  }
-  const x = (e.clientX / window.innerWidth - 0.5)
-  const y = (e.clientY / window.innerHeight - 0.5)
-
-  mouseX.value = x
-  mouseY.value = y
-
-  // 背景反向移动
-  bgTransform.value = { x: x * 30, y: y * 30 }
-
-  // 卡片3D倾斜
-  cardTransform.value = {
-    rotateX: -y * 10,
-    rotateY: x * 10,
-    x: x * 20,
-    y: y * 20
-  }
-
-  // 角色深度移动
-  charTransform.value = { x: x * 60, y: y * 60 }
-}
-
-// 鼠标离开重置
-const handleMouseLeave = () => {
-  resetMotionTransforms()
-}
-
 watch(route, (newRoute) => {
   redirect.value = newRoute.query && newRoute.query.redirect
 }, { immediate: true })
+
+watch(() => registerForm.value.deptId, syncRoleForDept)
 
 // 模式切换函数
 const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms))
@@ -657,35 +686,32 @@ async function switchMode(newMode) {
   if (formFading.value) return
 
   formFading.value = true
-  await sleep(200)
+  await sleep(100)
 
   pageMode.value = newMode
-  isFlipped.value = (newMode !== 'login')
-
-  await sleep(400)
+  await sleep(120)
   formFading.value = false
 
   if (newMode === 'register' && !registerMetaLoaded.value) {
     try {
       const [deptRes, roleRes] = await Promise.all([registerDeptTree(), registerRoleList()])
       deptTreeData.value = deptRes.data || []
-      roleOptions.value = roleRes.data || []
+      roleOptions.value = (roleRes.data || []).filter(role => !isEmployeeRole(role))
+      syncRoleForDept()
       registerMetaLoaded.value = true
     } catch (e) {
       proxy.$modal.msgError('加载部门或角色失败，请稍后重试')
     }
   }
 
-  // 切换模式时刷新验证码并同步uuid
-  if (captchaEnabled.value) {
+  // 注册使用短信验证码；只有登录/忘记密码仍需要图形验证码
+  if ((newMode === 'login' || newMode === 'forgot') && captchaEnabled.value) {
     getCodeImg().then(res => {
       captchaEnabled.value = res.captchaEnabled === undefined ? true : res.captchaEnabled
       if (captchaEnabled.value) {
         codeUrl.value = "data:image/gif;base64," + res.img
         const uuid = res.uuid
-        // 同步更新所有表单的uuid
         loginForm.value.uuid = uuid
-        registerForm.value.uuid = uuid
         forgotForm.value.uuid = uuid
       }
     })
@@ -729,9 +755,6 @@ function handleRegister() {
         }, 1500)
       }).catch(() => {
         loading.value = false
-        if (captchaEnabled.value) {
-          getCode()
-        }
       })
     }
   })
@@ -747,55 +770,163 @@ function handleForgot() {
   })
 }
 
+function switchLoginType(type) {
+  loginType.value = type
+  proxy.$refs.loginRef?.clearValidate()
+}
+
+function startSmsCountdown() {
+  smsCountdown.value = 60
+  if (smsCountdownTimer) {
+    clearInterval(smsCountdownTimer)
+  }
+  smsCountdownTimer = setInterval(() => {
+    smsCountdown.value -= 1
+    if (smsCountdown.value <= 0) {
+      clearInterval(smsCountdownTimer)
+      smsCountdownTimer = null
+    }
+  }, 1000)
+}
+
+function startRegisterSmsCountdown() {
+  registerSmsCountdown.value = 60
+  if (registerSmsCountdownTimer) {
+    clearInterval(registerSmsCountdownTimer)
+  }
+  registerSmsCountdownTimer = setInterval(() => {
+    registerSmsCountdown.value -= 1
+    if (registerSmsCountdown.value <= 0) {
+      clearInterval(registerSmsCountdownTimer)
+      registerSmsCountdownTimer = null
+    }
+  }, 1000)
+}
+
+function handleSendSmsCode() {
+  proxy.$refs.loginRef.validateField('phonenumber', valid => {
+    if (!valid) {
+      return
+    }
+    smsSending.value = true
+    sendSmsLoginCode(loginForm.value.phonenumber).then(() => {
+      proxy.$modal.msgSuccess("短信验证码已发送")
+      startSmsCountdown()
+    }).finally(() => {
+      smsSending.value = false
+    })
+  })
+}
+
+function handleSendRegisterSmsCode() {
+  proxy.$refs.registerRef.validateField('phonenumber', valid => {
+    if (!valid) {
+      return
+    }
+    registerSmsSending.value = true
+    sendSmsRegisterCode(registerForm.value.phonenumber).then(() => {
+      proxy.$modal.msgSuccess("短信验证码已发送")
+      startRegisterSmsCountdown()
+    }).finally(() => {
+      registerSmsSending.value = false
+    })
+  })
+}
+
+function afterLoginSuccess() {
+  userStore.getInfo().then(() => {
+    loading.value = false
+
+    // 清空 roles，让路由守卫重新生成路由
+    userStore.roles = []
+    const query = route.query
+    const otherQueryParams = Object.keys(query).reduce((acc, cur) => {
+      if (cur !== "redirect") {
+        acc[cur] = query[cur]
+      }
+      return acc
+    }, {})
+    router.push({ path: redirect.value || "/", query: otherQueryParams })
+  }).catch(() => {
+    loading.value = false
+  })
+}
+
+function enterSmsBind(result) {
+  smsBindTicket.value = result.bindTicket || ''
+  smsBindPhone.value = result.phonenumber || loginForm.value.phonenumber
+  smsBindForm.value = {
+    username: "",
+    password: ""
+  }
+  loading.value = false
+  pageMode.value = 'smsBind'
+  nextTick(() => {
+    proxy.$refs.smsBindRef?.clearValidate()
+  })
+}
+
+function handleSmsBindFirst() {
+  proxy.$refs.smsBindRef.validate(valid => {
+    if (!valid) {
+      return
+    }
+    if (!smsBindTicket.value) {
+      proxy.$modal.msgError("绑定票据已失效，请重新短信验证")
+      switchMode('login')
+      return
+    }
+    loading.value = true
+    userStore.smsBindFirst({
+      ticket: smsBindTicket.value,
+      username: smsBindForm.value.username,
+      password: smsBindForm.value.password,
+      rememberMe: loginForm.value.rememberMe
+    }).then(() => {
+      proxy.$modal.msgSuccess("绑定成功")
+      afterLoginSuccess()
+    }).catch(() => {
+      loading.value = false
+    })
+  })
+}
+
 function handleLogin() {
   proxy.$refs.loginRef.validate(valid => {
     if (valid) {
       loading.value = true
-      if (loginForm.value.rememberMe) {
+      if (loginType.value === 'password' && loginForm.value.rememberMe) {
         Cookies.set("username", loginForm.value.username, { expires: 30 })
         Cookies.set("password", encrypt(loginForm.value.password), { expires: 30 })
         Cookies.set("rememberMe", loginForm.value.rememberMe, { expires: 30 })
-      } else {
+      } else if (loginType.value === 'password') {
         Cookies.remove("username")
         Cookies.remove("password")
         Cookies.remove("rememberMe")
       }
-      userStore.login(loginForm.value).then(() => {
-        userStore.getInfo().then(() => {
-          loading.value = false
-
-          // 清空 roles，让路由守卫重新生成路由
-          userStore.roles = []
-          const query = route.query
-          const otherQueryParams = Object.keys(query).reduce((acc, cur) => {
-            if (cur !== "redirect") {
-              acc[cur] = query[cur]
-            }
-            return acc
-          }, {})
-          router.push({ path: redirect.value || "/", query: otherQueryParams })
-        }).catch(() => {
-          loading.value = false
-        })
+      const loginAction = loginType.value === 'sms' ? userStore.smsLogin(loginForm.value) : userStore.login(loginForm.value)
+      loginAction.then((result = {}) => {
+        if (loginType.value === 'sms' && result.bindRequired) {
+          enterSmsBind(result)
+          return
+        }
+        afterLoginSuccess()
       }).catch(() => {
         loading.value = false
-        if (captchaEnabled.value) {
+        if (loginType.value === 'password' && captchaEnabled.value) {
           getCode()
         }
       })
     }
   })
 }
-
 function getCode() {
   getCodeImg().then(res => {
     captchaEnabled.value = res.captchaEnabled === undefined ? true : res.captchaEnabled
     if (captchaEnabled.value) {
       codeUrl.value = "data:image/gif;base64," + res.img
       const uuid = res.uuid
-      // 同步更新所有表单的uuid
       loginForm.value.uuid = uuid
-      registerForm.value.uuid = uuid
       forgotForm.value.uuid = uuid
     }
   })
@@ -808,30 +939,26 @@ function getCookie() {
   loginForm.value = {
     username: username === undefined ? loginForm.value.username : username,
     password: password === undefined ? loginForm.value.password : decrypt(password),
-    rememberMe: rememberMe === undefined ? false : Boolean(rememberMe)
+    rememberMe: rememberMe === undefined ? false : Boolean(rememberMe),
+    code: loginForm.value.code,
+    uuid: loginForm.value.uuid,
+    phonenumber: loginForm.value.phonenumber,
+    smsCode: loginForm.value.smsCode
   }
 }
 
 onMounted(() => {
   getCode()
   getCookie()
-  startTypewriter()
-  if (typeof window !== 'undefined') {
-    motionMql = window.matchMedia('(prefers-reduced-motion: reduce)')
-    pointerMql = window.matchMedia('(pointer: coarse)')
-    widthMql = window.matchMedia('(max-width: 768px)')
-    updateMotionSetting()
-    bindMql(motionMql)
-    bindMql(pointerMql)
-    bindMql(widthMql)
-  }
 })
 
 onUnmounted(() => {
-  clearTypewriterTimer()
-  unbindMql(motionMql)
-  unbindMql(pointerMql)
-  unbindMql(widthMql)
+  if (smsCountdownTimer) {
+    clearInterval(smsCountdownTimer)
+  }
+  if (registerSmsCountdownTimer) {
+    clearInterval(registerSmsCountdownTimer)
+  }
 })
 </script>
 
@@ -1030,6 +1157,21 @@ onUnmounted(() => {
   }
 }
 
+.login-card.app-panel-open {
+  .form-header {
+    margin-bottom: 32px;
+  }
+
+  .button-group {
+    margin-bottom: 24px;
+  }
+
+  .download-option {
+    min-height: 66px;
+    padding: 8px 12px;
+  }
+}
+
 @keyframes cardFadeIn {
   from {
     opacity: 0;
@@ -1171,6 +1313,61 @@ onUnmounted(() => {
   }
 }
 
+.login-mode-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  margin-bottom: 16px;
+  padding: 4px;
+  background: #F7FAFC;
+  border: 1px solid #E2E8F0;
+  border-radius: 14px;
+}
+
+.login-mode-tabs button {
+  border: 0;
+  background: transparent;
+  color: #718096;
+  font-weight: 700;
+  padding: 10px 12px;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.login-mode-tabs button.active {
+  background: #fff;
+  color: #8B5CF6;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.08);
+}
+
+.sms-code-row {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.sms-code-input {
+  flex: 1;
+}
+
+.sms-code-btn {
+  width: 112px;
+  height: 48px;
+  border: 0;
+  border-radius: 12px;
+  background: #2D3748;
+  color: #fff;
+  font-weight: 700;
+  cursor: pointer;
+  transition: opacity 0.2s;
+}
+
+.sms-code-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 // ========== 验证码 ==========
 .captcha-row {
   display: flex;
@@ -1277,6 +1474,7 @@ onUnmounted(() => {
   box-shadow: 0 8px 16px rgba(139, 92, 246, 0.3);
   display: flex;
   align-items: center;
+  flex-direction: column;
   justify-content: center;
   gap: 8px;
 
@@ -1329,8 +1527,25 @@ onUnmounted(() => {
 // ========== 第三方登录 ==========
 .social-login {
   display: flex;
-  gap: 24px;
+  gap: 16px;
+  align-items: center;
   animation: fadeIn 0.6s cubic-bezier(0.16, 1, 0.3, 1) 0.7s both;
+}
+
+.social-entry {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  border: none;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+  color: inherit;
+
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.7;
+  }
 }
 
 .social-icon {
@@ -1346,29 +1561,99 @@ onUnmounted(() => {
   transition: all 0.3s;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
   color: #A0AEC0;
+}
+
+.social-entry:hover .social-icon {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+}
+
+.wechat-entry:hover .social-icon {
+  background: #07C160;
+  color: white;
+  border-color: #07C160;
+}
+
+.app-entry:hover .social-icon {
+  background: #2563eb;
+  color: white;
+  border-color: #2563eb;
+}
+
+.social-entry-text {
+  font-size: 14px;
+  font-weight: 700;
+  color: #475569;
+}
+
+.app-download-panel {
+  margin-top: 16px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  animation: fadeIn 0.2s ease both;
+}
+
+.download-option {
+  min-height: 92px;
+  border: 1px solid #E2E8F0;
+  border-radius: 14px;
+  background: #F8FAFC;
+  color: #1F2937;
+  text-align: left;
+  padding: 12px 14px;
+  cursor: pointer;
+  transition: all 0.2s;
+  overflow-wrap: anywhere;
+
+  span {
+    display: block;
+    font-size: 14px;
+    font-weight: 800;
+    margin-bottom: 6px;
+  }
+
+  small {
+    display: block;
+    color: #64748B;
+    font-size: 12px;
+    line-height: 1.35;
+  }
 
   &:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+    background: #fff;
+    border-color: #93C5FD;
+    box-shadow: 0 8px 18px rgba(37, 99, 235, 0.12);
+    transform: translateY(-1px);
   }
+}
 
-  &.github-icon:hover {
-    background: #2D3748;
-    color: white;
-    border-color: #2D3748;
-  }
+.android-option:hover {
+  border-color: #86EFAC;
+  box-shadow: 0 8px 18px rgba(22, 163, 74, 0.12);
+}
 
-  &.twitter-icon:hover {
-    background: #1DA1F2;
-    color: white;
-    border-color: #1DA1F2;
-  }
+.ios-option:hover {
+  border-color: #93C5FD;
+  box-shadow: 0 8px 18px rgba(37, 99, 235, 0.12);
+}
 
-  &.wechat-icon:hover {
-    background: #07C160;
-    color: white;
-    border-color: #07C160;
-  }
+.harmony-option:hover {
+  border-color: #F0ABFC;
+  box-shadow: 0 8px 18px rgba(192, 38, 211, 0.12);
+}
+
+.el-login-footer {
+  position: fixed;
+  left: 16px;
+  right: 16px;
+  bottom: 18px;
+  z-index: 3;
+  color: rgba(71, 85, 105, 0.72);
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: center;
+  pointer-events: none;
 }
 
 // ========== 插图区域 ==========
@@ -1459,7 +1744,7 @@ onUnmounted(() => {
     align-items: flex-start;
     overflow-y: auto;
     overflow-x: hidden;
-    padding: 24px 12px 32px;
+    padding: 24px 12px 56px;
     min-height: 100svh;
   }
 
@@ -1521,7 +1806,859 @@ onUnmounted(() => {
 
   .social-login {
     gap: 16px;
+    flex-wrap: wrap;
+  }
+
+  .app-download-panel {
+    grid-template-columns: 1fr;
   }
 }
 
+</style>
+
+<style lang="scss" scoped>
+/* 轻盈中庭：默认登录态单屏呈现，保留原有业务能力 */
+.login-page {
+  --login-violet: #7c4dff;
+  --login-violet-deep: #6d3df0;
+  --login-violet-soft: #f2edff;
+  --login-ink: #20263a;
+  --login-muted: #738096;
+  --login-line: #e4e7f0;
+  --login-coral: #ff7557;
+  --login-mint: #3bc6a4;
+  display: block;
+  width: 100vw;
+  height: 100svh;
+  min-height: 640px;
+  padding: 0;
+  overflow: hidden;
+  background: #fbfbfd;
+  color: var(--login-ink);
+  font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+}
+
+.login-container {
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  padding: 0;
+}
+
+.login-card {
+  display: grid;
+  grid-template-columns: minmax(470px, 42%) minmax(0, 58%);
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  transform: none !important;
+  transition: none;
+}
+
+.form-section {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  flex: none;
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+  height: 100%;
+  padding: clamp(92px, 11vh, 126px) clamp(52px, 6vw, 98px) 72px;
+  align-items: center;
+  flex-direction: column;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.96);
+}
+
+.brand-lockup {
+  position: absolute;
+  top: clamp(34px, 5vh, 56px);
+  left: clamp(42px, 5vw, 82px);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--login-ink);
+}
+
+.brand-lockup img {
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+}
+
+.brand-lockup strong,
+.brand-lockup span {
+  display: block;
+}
+
+.brand-lockup strong {
+  font-size: 21px;
+  line-height: 1.2;
+  letter-spacing: 0.02em;
+}
+
+.brand-lockup span {
+  margin-top: 5px;
+  color: #929bad;
+  font-size: 12px;
+  line-height: 1;
+}
+
+.form-content {
+  width: min(100%, 438px);
+  max-width: 438px;
+  transition: opacity 0.16s ease, transform 0.16s ease;
+}
+
+.form-content.fade-out {
+  opacity: 0;
+  transform: translateY(6px);
+}
+
+.form-header {
+  margin-bottom: 28px;
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.welcome-tag {
+  margin: 0 0 10px;
+  color: var(--login-violet);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.main-title {
+  margin: 0 0 10px;
+  color: var(--login-ink);
+  font-size: clamp(34px, 3vw, 44px);
+  font-weight: 750;
+  line-height: 1.16;
+  letter-spacing: -0.025em;
+}
+
+.typewriter-text {
+  min-height: 0;
+  margin: 0;
+  color: var(--login-muted);
+  font-size: 15px;
+  line-height: 1.65;
+}
+
+.login-mode-tabs {
+  display: flex;
+  height: 46px;
+  margin: 0 0 26px;
+  padding: 0;
+  gap: 34px;
+  border: 0;
+  border-bottom: 1px solid var(--login-line);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.login-mode-tabs button {
+  position: relative;
+  flex: none;
+  height: 46px;
+  padding: 0 3px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: #566176;
+  font-size: 15px;
+  font-weight: 650;
+  box-shadow: none;
+}
+
+.login-mode-tabs button::after {
+  position: absolute;
+  right: 0;
+  bottom: -1px;
+  left: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--login-violet);
+  content: "";
+  opacity: 0;
+  transform: scaleX(0.65);
+  transition: opacity 0.16s ease, transform 0.16s ease;
+}
+
+.login-mode-tabs button.active {
+  color: var(--login-violet);
+  background: transparent;
+  box-shadow: none;
+}
+
+.login-mode-tabs button.active::after {
+  opacity: 1;
+  transform: scaleX(1);
+}
+
+.login-form {
+  animation: none;
+}
+
+.login-form :deep(.el-form-item) {
+  margin-bottom: 16px;
+}
+
+.login-form :deep(.el-form-item__error) {
+  padding-top: 3px;
+  font-size: 12px;
+}
+
+.custom-input :deep(.el-input__wrapper),
+.custom-input :deep(.el-select__wrapper) {
+  min-height: 56px;
+  padding: 0 18px;
+  border: 1px solid var(--login-line);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: none;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.custom-input :deep(.el-input__wrapper:hover),
+.custom-input :deep(.el-select__wrapper:hover) {
+  border-color: #c9c2ea;
+}
+
+.custom-input :deep(.el-input__wrapper.is-focus),
+.custom-input :deep(.el-select__wrapper.is-focused) {
+  border-color: var(--login-violet);
+  box-shadow: 0 0 0 3px rgba(124, 77, 255, 0.1);
+}
+
+.custom-input :deep(.el-input__inner) {
+  color: var(--login-ink);
+  font-size: 15px;
+}
+
+.custom-input :deep(.el-input__inner::placeholder) {
+  color: #a6afbf;
+}
+
+.captcha-row,
+.sms-code-row {
+  width: 100%;
+  gap: 12px;
+}
+
+.captcha-img {
+  width: 132px;
+  height: 56px;
+  flex: 0 0 132px;
+  border: 1px solid var(--login-line);
+  border-radius: 10px;
+  background: #f6f7fb;
+  object-fit: cover;
+}
+
+.sms-code-btn {
+  width: 124px;
+  height: 56px;
+  border: 1px solid #d9d3f4;
+  border-radius: 10px;
+  background: #faf8ff;
+  color: var(--login-violet);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.form-options {
+  margin: 3px 0 24px;
+  padding: 0;
+}
+
+.remember-label,
+.forgot-link {
+  font-size: 13px;
+}
+
+.remember-checkbox {
+  accent-color: var(--login-violet);
+}
+
+.forgot-link {
+  color: #7d8799;
+}
+
+.forgot-link:hover {
+  color: var(--login-violet);
+}
+
+.button-group {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0 0 28px;
+}
+
+.login-btn,
+.register-btn {
+  width: 100%;
+  min-height: 56px;
+  flex: none;
+  padding: 0 22px;
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.login-btn {
+  order: 1;
+  border: 1px solid transparent;
+  background: linear-gradient(120deg, var(--login-violet), var(--login-violet-deep));
+  box-shadow: 0 10px 24px rgba(109, 61, 240, 0.18);
+}
+
+.login-btn:hover:not(:disabled) {
+  background: linear-gradient(120deg, #7040f0, #6534e7);
+  box-shadow: 0 12px 28px rgba(109, 61, 240, 0.24);
+  transform: translateY(-1px);
+}
+
+.register-btn {
+  order: 2;
+  border: 1px solid #dcd6f6;
+  background: #fff;
+  color: var(--login-violet);
+  box-shadow: none;
+}
+
+.register-btn:hover {
+  border-color: #bfb2f0;
+  color: var(--login-violet-deep);
+  background: #faf8ff;
+}
+
+.spinner {
+  width: 19px;
+  height: 19px;
+}
+
+.social-login {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  gap: 42px;
+  padding-top: 24px;
+  animation: none;
+}
+
+.social-login::before {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 1px;
+  background: var(--login-line);
+  content: "";
+}
+
+.social-entry {
+  gap: 8px;
+}
+
+.social-icon {
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--login-line);
+  background: #fff;
+  color: #7f899b;
+  box-shadow: none;
+}
+
+.social-icon .svg-icon {
+  width: 17px;
+  height: 17px;
+}
+
+.social-entry-text {
+  color: #4f5a6d;
+  font-size: 13px;
+}
+
+.wechat-entry:hover .social-icon {
+  border-color: #91d9b7;
+  background: #eefaf4;
+  color: #10a85f;
+}
+
+.app-entry:hover .social-icon {
+  border-color: #c9bff1;
+  background: #f6f3ff;
+  color: var(--login-violet);
+}
+
+.app-download-panel {
+  position: absolute;
+  z-index: 12;
+  right: clamp(28px, 5vw, 76px);
+  bottom: 84px;
+  left: clamp(28px, 5vw, 76px);
+  margin: 0;
+  padding: 14px;
+  gap: 10px;
+  border: 1px solid var(--login-line);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.98);
+  box-shadow: 0 18px 50px rgba(45, 39, 79, 0.14);
+}
+
+.download-option {
+  min-height: 82px;
+  border-color: #eceaf3;
+  border-radius: 10px;
+  background: #fafafd;
+}
+
+.illustration-section {
+  position: relative;
+  display: block !important;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  overflow: hidden;
+  pointer-events: auto;
+  transform: none !important;
+  transition: none;
+  background:
+    radial-gradient(circle at 80% 14%, rgba(139, 92, 246, 0.13), transparent 38%),
+    radial-gradient(circle at 18% 42%, rgba(255, 117, 87, 0.09), transparent 32%),
+    radial-gradient(circle at 80% 88%, rgba(139, 92, 246, 0.1), transparent 35%),
+    #fbfaff;
+  animation: none;
+}
+
+.experience-orbit {
+  position: absolute;
+  top: 21%;
+  left: 27%;
+  width: 58%;
+  height: 48%;
+  border: 1px solid rgba(124, 77, 255, 0.36);
+  border-radius: 50%;
+  transform: rotate(-11deg);
+}
+
+.experience-mark {
+  position: absolute;
+  top: 43%;
+  left: 61%;
+  display: grid;
+  width: 106px;
+  height: 106px;
+  place-items: center;
+  border: 1px dashed rgba(124, 77, 255, 0.24);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.78);
+  box-shadow: 0 16px 42px rgba(91, 67, 158, 0.1);
+}
+
+.experience-mark img {
+  width: 48px;
+  height: 48px;
+  object-fit: contain;
+}
+
+.feature-card {
+  position: absolute;
+  display: flex;
+  width: min(31%, 300px);
+  min-width: 234px;
+  min-height: 154px;
+  padding: 24px;
+  align-items: flex-start;
+  gap: 16px;
+  border: 1px solid rgba(160, 145, 213, 0.28);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.78);
+  box-shadow: 0 14px 36px rgba(77, 61, 128, 0.06);
+}
+
+.feature-card h2 {
+  margin: 2px 0 14px;
+  color: var(--login-ink);
+  font-size: 17px;
+  line-height: 1.35;
+}
+
+.feature-card p {
+  margin: 0;
+  color: var(--login-muted);
+  font-size: 13px;
+  line-height: 1.75;
+}
+
+.feature-card-customer {
+  top: 15%;
+  right: 13%;
+}
+
+.feature-card-park {
+  top: 38%;
+  left: 13%;
+  border-color: rgba(255, 117, 87, 0.22);
+}
+
+.feature-card-ai {
+  right: 8%;
+  bottom: 19%;
+  border-color: rgba(59, 198, 164, 0.25);
+}
+
+.feature-icon {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  flex: 0 0 38px;
+  place-items: center;
+  border-radius: 50%;
+}
+
+.feature-icon .svg-icon {
+  width: 18px;
+  height: 18px;
+}
+
+.feature-icon-violet {
+  background: #f0ebff;
+  color: var(--login-violet);
+}
+
+.feature-icon-coral {
+  background: #fff0eb;
+  color: var(--login-coral);
+}
+
+.feature-icon-mint {
+  background: #eaf9f4;
+  color: var(--login-mint);
+}
+
+.experience-copy {
+  position: absolute;
+  bottom: 8%;
+  left: 14%;
+  max-width: 470px;
+}
+
+.experience-copy h2 {
+  margin: 0;
+  color: var(--login-ink);
+  font-size: clamp(24px, 2.4vw, 34px);
+  line-height: 1.3;
+  letter-spacing: -0.02em;
+}
+
+.experience-copy span {
+  display: block;
+  width: 42px;
+  height: 3px;
+  margin: 16px 0;
+  border-radius: 3px;
+  background: var(--login-coral);
+}
+
+.experience-copy p {
+  margin: 0;
+  color: var(--login-muted);
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.el-login-footer {
+  right: auto;
+  bottom: 14px;
+  left: clamp(34px, 4vw, 64px);
+  width: calc(42% - clamp(68px, 8vw, 128px));
+  color: #9aa2b1;
+  font-size: 11px;
+  text-align: left;
+}
+
+.mode-register,
+.mode-forgot {
+  grid-template-columns: 1fr;
+  overflow-y: auto;
+  background: #fbfaff;
+}
+
+.mode-register .illustration-section,
+.mode-forgot .illustration-section,
+.mode-register .social-login,
+.mode-forgot .social-login,
+.mode-register .app-download-panel,
+.mode-forgot .app-download-panel {
+  display: none !important;
+}
+
+.mode-register .form-section,
+.mode-forgot .form-section {
+  width: min(100%, 980px);
+  height: auto;
+  min-height: 100%;
+  margin: 0 auto;
+  padding: 96px 48px 54px;
+  background: transparent;
+}
+
+.mode-register .brand-lockup,
+.mode-forgot .brand-lockup {
+  left: 48px;
+}
+
+.mode-register .form-content {
+  width: 100%;
+  max-width: 900px;
+}
+
+.mode-register .login-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 18px;
+}
+
+.mode-register .button-group {
+  grid-column: 1 / -1;
+  flex-direction: row;
+}
+
+.mode-register .login-btn,
+.mode-register .register-btn {
+  width: auto;
+  flex: 1;
+}
+
+.mode-forgot .form-content {
+  width: min(100%, 480px);
+  max-width: 480px;
+}
+
+@media (max-width: 1180px) {
+  .login-card {
+    grid-template-columns: minmax(440px, 46%) minmax(0, 54%);
+  }
+
+  .form-section {
+    padding-right: 58px;
+    padding-left: 58px;
+  }
+
+  .feature-card {
+    min-width: 210px;
+    padding: 20px;
+  }
+
+  .feature-card-park {
+    left: 8%;
+  }
+
+  .experience-copy {
+    left: 10%;
+  }
+
+  .el-login-footer {
+    width: calc(46% - 80px);
+  }
+}
+
+@media (max-width: 960px) {
+  .login-page {
+    min-height: 620px;
+    background:
+      radial-gradient(circle at 100% 0, rgba(139, 92, 246, 0.12), transparent 40%),
+      radial-gradient(circle at 0 100%, rgba(255, 117, 87, 0.08), transparent 34%),
+      #fff;
+  }
+
+  .login-card {
+    display: block;
+  }
+
+  .form-section {
+    width: min(100%, 580px);
+    margin: 0 auto;
+    padding-right: 54px;
+    padding-left: 54px;
+    background: transparent;
+  }
+
+  .illustration-section {
+    display: none !important;
+  }
+
+  .brand-lockup {
+    left: 54px;
+  }
+
+  .el-login-footer {
+    left: 50%;
+    width: min(90%, 480px);
+    text-align: center;
+    transform: translateX(-50%);
+  }
+}
+
+@media (max-width: 600px) {
+  .login-page {
+    min-height: 600px;
+  }
+
+  .form-section {
+    width: 100%;
+    padding: 74px 24px 40px;
+  }
+
+  .brand-lockup {
+    top: 24px;
+    left: 24px;
+  }
+
+  .brand-lockup span {
+    display: none;
+  }
+
+  .main-title {
+    font-size: 32px;
+  }
+
+  .form-header {
+    margin-bottom: 16px;
+  }
+
+  .login-mode-tabs {
+    height: 42px;
+    margin-bottom: 16px;
+  }
+
+  .login-mode-tabs button {
+    height: 42px;
+  }
+
+  .login-form :deep(.el-form-item) {
+    margin-bottom: 10px;
+  }
+
+  .custom-input :deep(.el-input__wrapper),
+  .custom-input :deep(.el-select__wrapper),
+  .captcha-img,
+  .sms-code-btn {
+    min-height: 50px;
+    height: 50px;
+  }
+
+  .captcha-img {
+    width: 116px;
+    flex-basis: 116px;
+  }
+
+  .social-login {
+    gap: 24px;
+    padding-top: 14px;
+  }
+
+  .button-group {
+    gap: 10px;
+    margin-bottom: 18px;
+  }
+
+  .login-btn,
+  .register-btn {
+    min-height: 50px;
+  }
+
+  .app-download-panel {
+    right: 16px;
+    bottom: 66px;
+    left: 16px;
+    grid-template-columns: 1fr;
+  }
+
+  .mode-register .form-section,
+  .mode-forgot .form-section {
+    padding: 84px 24px 48px;
+  }
+
+  .mode-register .brand-lockup,
+  .mode-forgot .brand-lockup {
+    left: 24px;
+  }
+
+  .mode-register .login-form {
+    grid-template-columns: 1fr;
+  }
+
+  .mode-register .button-group {
+    grid-column: 1;
+    flex-direction: column;
+  }
+}
+
+@media (max-height: 780px) and (min-width: 961px) {
+  .form-section {
+    padding-top: 74px;
+    padding-bottom: 42px;
+  }
+
+  .brand-lockup {
+    top: 24px;
+  }
+
+  .form-header {
+    margin-bottom: 18px;
+  }
+
+  .login-mode-tabs {
+    margin-bottom: 18px;
+  }
+
+  .login-form :deep(.el-form-item) {
+    margin-bottom: 12px;
+  }
+
+  .custom-input :deep(.el-input__wrapper),
+  .custom-input :deep(.el-select__wrapper),
+  .captcha-img,
+  .sms-code-btn {
+    min-height: 50px;
+    height: 50px;
+  }
+
+  .button-group {
+    margin-bottom: 18px;
+  }
+
+  .login-btn,
+  .register-btn {
+    min-height: 50px;
+  }
+
+  .social-login {
+    padding-top: 18px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .login-page *,
+  .login-page *::before,
+  .login-page *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
 </style>

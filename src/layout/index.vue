@@ -91,7 +91,7 @@ function setLayout() {
   inset: -10%;
   width: 120%;
   height: 120%;
-  opacity: 0.15;
+  display: none;
   pointer-events: none;
   background-image: url("data:image/svg+xml,%3Csvg width='56' height='100' viewBox='0 0 56 100' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M28 66L0 50L0 16L28 0L56 16L56 50L28 66L28 100' fill='none' stroke='%23000000' stroke-width='0.6'/%3E%3Cpath d='M28 0L28 34L0 50L0 84L28 100L56 84L56 50L28 34' fill='none' stroke='%23000000' stroke-width='0.6'/%3E%3C/svg%3E");
   background-size: 56px 100px;
@@ -119,23 +119,23 @@ html.dark .bg-pattern {
 
 .fixed-header {
   position: fixed;
-  top: 16px;
-  right: 16px;
+  top: 0;
+  right: 0;
   z-index: 9;
-  width: calc(100% - 260px - 32px); // 260px 是侧边栏占用空间
+  width: calc(100% - 240px);
   transition: width 0.28s;
 }
 
 .hideSidebar .fixed-header {
-  width: calc(100% - 90px - 32px); // 90px 是收起时侧边栏占用空间
+  width: calc(100% - 54px);
 }
 
 .sidebarHide .fixed-header {
-  width: calc(100% - 32px);
+  width: 100%;
 }
 
 .mobile .fixed-header {
-  width: calc(100% - 32px);
+  width: 100%;
 }
 
 @media (max-width: 768px) {

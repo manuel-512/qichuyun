@@ -37,21 +37,21 @@ function addIframe() {
 
 <style lang="scss" scoped>
 .app-main {
-  min-height: calc(100vh - 50px);
+  min-height: calc(100vh - 64px);
   width: 100%;
   position: relative;
   overflow: hidden;
   background: transparent;
-  margin-right: 16px;
-  padding: 24px;
+  margin-right: 0;
+  padding: 0;
 }
 
 .fixed-header + .app-main {
   overflow-y: auto;
   scrollbar-gutter: auto;
-  height: calc(100vh - 50px);
+  height: calc(100vh - 64px);
   min-height: 0px;
-  margin-top: 50px;
+  margin-top: 64px;
 }
 
 .app-main:has(.copyright) {
@@ -60,12 +60,12 @@ function addIframe() {
 
 .hasTagsView {
   .app-main {
-    min-height: calc(100vh - 84px);
+    min-height: calc(100vh - 98px);
   }
 
   .fixed-header + .app-main {
-    margin-top: 84px;
-    height: calc(100vh - 84px);
+    margin-top: 98px;
+    height: calc(100vh - 98px);
     min-height: 0px;
   }
 }
@@ -81,6 +81,15 @@ function addIframe() {
     padding-bottom: max(60px, calc(constant(safe-area-inset-bottom) + 40px));
     padding-bottom: max(60px, calc(env(safe-area-inset-bottom) + 40px));
     overscroll-behavior-y: none;
+  }
+}
+
+@media screen and (max-width: 768px) {
+  .fixed-header + .app-main,
+  .hasTagsView .fixed-header + .app-main {
+    height: auto;
+    min-height: calc(100vh - 88px);
+    margin-top: 0;
   }
 }
 

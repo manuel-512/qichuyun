@@ -318,7 +318,7 @@ const canApprove = computed(() => hasPerm('system:makeup:approve'))
 /** 导出仅分配给超管/总经理/行政部（system:makeup:export） */
 const showExport = computed(() => hasPerm('system:makeup:export'))
 
-/** 操作列：审批人一套；普通员工有改删权限时显示本人操作 */
+/** 操作列：审批人一套；其他角色有改删权限时显示本人操作 */
 const showOperationColumn = computed(() => {
   if (canApprove.value) {
     return true

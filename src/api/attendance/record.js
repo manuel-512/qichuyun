@@ -26,6 +26,15 @@ export function updateRecord(data) {
   })
 }
 
+// 处理异常打卡
+export function processAbnormalRecord(data) {
+  return request({
+    url: '/system/record/abnormal/process',
+    method: 'put',
+    data: data
+  })
+}
+
 // 删除打卡记录
 export function delRecord(id) {
   return request({

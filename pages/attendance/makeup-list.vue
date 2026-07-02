@@ -124,12 +124,14 @@
         <view class="end-line"></view>
       </view>
     </scroll-view>
+    <AppOverlayHost />
   </view>
 </template>
 
 <script setup>
 import { ref, onMounted, getCurrentInstance } from 'vue'
 import { listMakeup, delMakeup } from '@/api/makeup'
+import AppOverlayHost from '@/components/AppOverlayHost.vue'
 
 const { proxy } = getCurrentInstance()
 const list = ref([])

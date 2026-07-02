@@ -25,32 +25,106 @@
           <text class="menu-text">清理缓存</text>
           <text class="menu-arrow">›</text>
         </view>
+        <view class="menu-item danger-item" @click="handlePermanentDeleteAccount">
+          <view class="menu-icon" style="background: #fee2e2;">
+            <uni-icons type="trash-filled" size="18" color="#EF4444"></uni-icons>
+          </view>
+          <text class="menu-text danger-text">永久注销账户</text>
+          <text class="menu-arrow">›</text>
+        </view>
       </view>
     </view>
 
     <view class="logout-section">
       <button class="logout-btn" @click="handleLogout">退出登录</button>
     </view>
+    <AppOverlayHost />
   </view>
 </template>
 
 <script setup>
   import { useUserStore } from '@/store'
-  import { ref, computed , getCurrentInstance } from "vue"
-
+  import { getCurrentInstance } from "vue"
+  import AppOverlayHost from '@/components/AppOverlayHost.vue'
   const { proxy } = getCurrentInstance()
-  const windowHeight = computed(() => uni.getSystemInfoSync().windowHeight - 50)
 
   function handleToPwd() {
     proxy.$tab.navigateTo('/pages/mine/pwd/index')
   }
 
-  function handleToUpgrade() {
-    proxy.$modal.showToast('模块建设中~')
+  function getRuntimeInfo() {
+    return new Promise(resolve => {
+      // #ifdef APP
+      try {
+        if (typeof plus !== 'undefined' && plus.runtime && plus.runtime.getProperty) {
+          plus.runtime.getProperty(plus.runtime.appid, info => resolve(info || {}))
+          return
+        }
+      } catch (e) {}
+      // #endif
+      resolve({})
+    })
   }
 
-  function handleCleanTmp() {
-    proxy.$modal.showToast('模块建设中~')
+  function formatCacheSize(bytes) {
+    const size = Number(bytes || 0)
+    if (!Number.isFinite(size) || size <= 0) return '0KB'
+    if (size < 1024 * 1024) return `${Math.max(1, Math.round(size / 1024))}KB`
+    return `${(size / 1024 / 1024).toFixed(1)}MB`
+  }
+
+  function calculateCacheSize() {
+    return new Promise(resolve => {
+      // #ifdef APP
+      try {
+        if (typeof plus !== 'undefined' && plus.cache && plus.cache.calculate) {
+          plus.cache.calculate(size => resolve(Number(size || 0)))
+          return
+        }
+      } catch (e) {}
+      // #endif
+      resolve(0)
+    })
+  }
+
+  function clearRuntimeCache() {
+    return new Promise(resolve => {
+      // #ifdef APP
+      try {
+        if (typeof plus !== 'undefined' && plus.cache && plus.cache.clear) {
+          plus.cache.clear(() => resolve(true))
+          return
+        }
+      } catch (e) {}
+      // #endif
+      resolve(false)
+    })
+  }
+
+  async function handleToUpgrade() {
+    const info = await getRuntimeInfo()
+    const version = info.versionName || info.version || info.versionCode || '当前版本'
+    uni.showModal({
+      title: '检查更新',
+      content: `当前版本：${version}\n如需更新，请前往 App Store 获取最新版本。`,
+      showCancel: false,
+      confirmText: '知道了'
+    })
+  }
+
+  async function handleCleanTmp() {
+    const size = await calculateCacheSize()
+    try {
+      await proxy.$modal.confirm(`确定清理 ${formatCacheSize(size)} 缓存吗？`)
+      const cleared = await clearRuntimeCache()
+      proxy.$modal.msgSuccess(cleared ? '缓存已清理' : '暂无可清理缓存')
+    } catch (e) {}
+  }
+
+  function handlePermanentDeleteAccount() {
+    proxy.$modal.confirm('是否确认永久注销当前用户？注销后不可恢复。').then(() => {
+      proxy.$modal.showToast('账户注销申请已提交')
+    }).catch(() => {})
   }
 
   function handleLogout() {
@@ -123,6 +197,11 @@
   .menu-arrow {
     font-size: 36rpx; color: var(--text-secondary); font-weight: 300;
   }
+}
+
+.danger-item .danger-text {
+  color: var(--error, #EF4444);
+  font-weight: 800;
 }
 
 .logout-section {

@@ -62,7 +62,7 @@
 
     <!-- 4个模块 - 横向紧凑布局 -->
     <view class="modules-compact">
-      <view class="module-item" @click="navigateTo('/pages/customer/list')">
+      <view class="module-item" @click="navigateTo('/pages/sales/index')">
         <view class="module-icon module-icon-sales">
           <image src="/static/icons/dept-sales.svg" class="module-icon-img" mode="aspectFit" />
         </view>
@@ -80,7 +80,7 @@
         <view class="module-icon module-icon-admin">
           <image src="/static/icons/dept-admin.svg" class="module-icon-img" mode="aspectFit" />
         </view>
-        <text class="module-label">行政板块</text>
+        <text class="module-label">考勤板块</text>
       </view>
 
       <view class="module-item" @click="navigateTo('/pages/finance/index')">
@@ -99,7 +99,7 @@
           <text class="section-title-text">待办事项</text>
         </view>
         <view class="todo-content" v-if="todos.length > 0">
-          <view class="todo-item-simple" v-for="(todo, idx) in todos" :key="idx" @click="navigateTo('/pages/approval/detail?id=' + (todo.id || '') + '&type=' + (todo.type || 'todo') + '&source=approval')">
+          <view class="todo-item-simple" v-for="(todo, idx) in todos" :key="idx" @click="openTodo(todo)">
             <view class="todo-checkbox"></view>
             <text class="todo-text">{{ todo.title }}</text>
           </view>
@@ -235,6 +235,7 @@
         </view>
       </view>
     </view>
+    <AppOverlayHost />
   </view>
 </template>
 
@@ -246,9 +247,11 @@ import { useThemeStore } from '@/store/modules/theme'
 import { getDashboardData } from '@/api/dashboard'
 import { getDayoffQuota } from '@/api/dayoff'
 import { getDailyPlanList, addDailyPlan, updateDailyPlan, deleteDailyPlan } from '@/api/dailyPlan'
+import { getSalesDailyToday, getSalesDailyDashboard } from '@/api/salesDailyReport'
 import { hasApproveRole, hasGMRole } from '@/constants/roles'
 import { useNotificationStore } from '@/store/modules/notification'
 import CustomTabBar from '@/components/CustomTabBar.vue'
+import AppOverlayHost from '@/components/AppOverlayHost.vue'
 import PermissionGuide from '@/utils/PermissionGuide.js'
 
 const { proxy } = getCurrentInstance()
@@ -256,6 +259,7 @@ const userStore = useUserStore()
 const themeStore = useThemeStore()
 const notificationStore = useNotificationStore()
 const statusBarHeight = ref(20)
+const MARKETING_DEPT_ID = 102
 
 onShow(() => {
   uni.hideTabBar({ animation: false })
@@ -360,12 +364,76 @@ async function loadPlans() {
   }
 }
 
+function formatDate(date) {
+  const d = new Date(date)
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${y}-${m}-${day}`
+}
+
+function buildSalesDailyTodo(data) {
+  if (hasGMRole(userStore.roles)) {
+    const summary = data && data.summary ? data.summary : {}
+    const submitted = Number(summary.submittedCount || 0)
+    const shouldSubmit = Number(summary.shouldSubmitCount || summary.employeeCount || 0)
+    const missing = Number(summary.notSubmittedCount || Math.max(shouldSubmit - submitted, 0))
+    return {
+      id: 'sales-daily-dashboard',
+      type: 'sales_daily_dashboard',
+      title: `今日日报 ${submitted}/${shouldSubmit} 已提交，${missing} 人未提交`,
+      desc: '招商日报看板',
+      time: ''
+    }
+  }
+
+  if (Number(userStore.deptId) !== MARKETING_DEPT_ID) {
+    return null
+  }
+
+  const report = data || {}
+  if (report.needSubmit === false || report.status === 'submitted') {
+    return null
+  }
+
+  return {
+    id: 'sales-daily-mine',
+    type: 'sales_daily_mine',
+    title: '今日招商日报待提交',
+    desc: '我的招商日报',
+    time: ''
+  }
+}
+
+async function loadSalesDailyTodo() {
+  try {
+    const today = formatDate(new Date())
+    if (hasGMRole(userStore.roles)) {
+      const res = await getSalesDailyDashboard(today)
+      return buildSalesDailyTodo(res.data)
+    }
+    if (Number(userStore.deptId) === MARKETING_DEPT_ID) {
+      const res = await getSalesDailyToday(today)
+      return buildSalesDailyTodo(res.data)
+    }
+  } catch (e) {
+    console.warn('加载招商日报待办失败', e)
+  }
+  return null
+}
+
+function mergeHomeTodos(salesDailyTodo, baseTodos) {
+  const list = Array.isArray(baseTodos) ? baseTodos : []
+  return salesDailyTodo ? [salesDailyTodo, ...list].slice(0, 3) : list.slice(0, 3)
+}
+
 // 加载仪表盘数据
 async function loadDashboard() {
   try {
-    const [dashboardRes, quotaRes] = await Promise.all([
+    const [dashboardRes, quotaRes, salesDailyTodo] = await Promise.all([
       getDashboardData(),
-      showDayoffQuota.value ? getDayoffQuota() : Promise.resolve(null)
+      showDayoffQuota.value ? getDayoffQuota() : Promise.resolve(null),
+      loadSalesDailyTodo()
     ])
     if (dashboardRes && dashboardRes.code === 200 && dashboardRes.data) {
       const d = dashboardRes.data
@@ -397,17 +465,21 @@ async function loadDashboard() {
           return tb.localeCompare(ta)
         })
 
-        todos.value = allItems.slice(0, 3).map((t, i) => ({
+        const baseTodos = allItems.map((t, i) => ({
           id: t.id || '',
+          customerId: t.customerId || t.businessId || t.id || '',
           type: t.type || 'todo',
           title: t.title || '',
           desc: t.detail || t.content || '',
           time: t.time ? (t.time.substring ? t.time.substring(5, 10) : '') : '',
           color: colors[i % colors.length]
         }))
+        todos.value = mergeHomeTodos(salesDailyTodo, baseTodos)
       } else {
-        todos.value = []
+        todos.value = mergeHomeTodos(salesDailyTodo, [])
       }
+    } else {
+      todos.value = mergeHomeTodos(salesDailyTodo, [])
     }
 
     // 加载今日计划
@@ -430,7 +502,7 @@ function navigateTo(path) {
   if (!path) return
   // 提取不含query参数的基础路径用于tabBar匹配
   const basePath = path.split('?')[0]
-  if (['/pages/customer/list', '/pages/messages/index', '/pages/mine/index'].includes(basePath)) {
+  if (['/pages/work/index', '/pages/messages/index', '/pages/mine/index'].includes(basePath)) {
     uni.switchTab({ url: basePath })
   } else {
     uni.navigateTo({ url: path })
@@ -439,6 +511,26 @@ function navigateTo(path) {
 
 function showComingSoon() {
   proxy.$modal.msg('企宣板块即将上线，敬请期待')
+}
+
+const CUSTOMER_TODO_TYPES = ['customer_next_follow', 'customer_overdue_follow', 'customer_pool_warning', 'customer_pool_entered', 'customer_assigned', 'agent_follow_todo']
+
+function openTodo(todo) {
+  if (!todo) return
+  if (todo.type === 'sales_daily_mine') {
+    navigateTo('/pages/salesDaily/index?tab=mine')
+    return
+  }
+  if (todo.type === 'sales_daily_dashboard') {
+    navigateTo('/pages/salesDaily/index?tab=dashboard')
+    return
+  }
+  if (CUSTOMER_TODO_TYPES.includes(todo.type)) {
+    const customerId = todo.customerId || todo.id
+    if (customerId) navigateTo('/pages/customer/detail?id=' + customerId)
+    return
+  }
+  navigateTo('/pages/approval/detail?id=' + (todo.id || '') + '&type=' + (todo.type || 'todo') + '&source=approval')
 }
 
 function handleToggleTheme() {

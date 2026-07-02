@@ -13,12 +13,12 @@
               <text class="mode-text">{{ item.label }}</text>
             </view>
           </view>
-          <picker v-if="isMonthMode" mode="date" fields="month" :value="month" @change="onMonthChange">
+          <AppPickerField v-if="isMonthMode" v-model="month" type="month" title="选择统计月份" @change="onMonthChange">
             <view class="picker-pill"><text>{{ periodLabel }}</text></view>
-          </picker>
-          <picker v-else mode="date" :value="date" @change="onDateChange">
+          </AppPickerField>
+          <AppPickerField v-else v-model="date" type="date" title="选择统计日期" @change="onDateChange">
             <view class="picker-pill"><text>{{ periodLabel }}</text></view>
-          </picker>
+          </AppPickerField>
         </view>
       </view>
       <view class="hero-stats">
@@ -76,12 +76,15 @@
         <text class="empty-desc">{{ t.emptyEmployeeDesc }}</text>
       </view>
     </view>
+    <AppOverlayHost />
   </scroll-view>
 </template>
 
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { getCompanyDailyStatistics, getCompanyStatistics } from '@/api/statistics'
+import AppPickerField from '@/components/AppPickerField.vue'
+import AppOverlayHost from '@/components/AppOverlayHost.vue'
 
 const t = {
   heroTag: '\u603B\u7ECF\u7406\u89C6\u89D2', heroTitle: '\u5168\u5458\u8003\u52E4\u4E00\u89C8', month: '\u6708\u5EA6', day: '\u5355\u65E5',
@@ -123,8 +126,8 @@ const dailyEmployees = computed(() => (daily.value.employeeStatistics || []).map
   const lateCount = Number(item.lateCount || 0)
   const absentCount = Number(item.absentCount || 0)
   const leaveDays = Number(item.leaveDays || 0)
-  const focusScore = ({ absent: 10, noRecord: 9, missing: 8, early: 6, late: 5, unpaidLeave: 2, dayoff: 1, dayoffHalf: 1, paidLeave: 1, normal: 0, rest: 0 }[status] ?? 0)
-  const badgeText = item.statusText || ({ normal: '\u6B63\u5E38', late: '\u8FDF\u5230', early: '\u65E9\u9000', missing: '\u7F3A\u5361', absent: '\u7F3A\u52E4', paidLeave: '\u5E26\u85AA\u5047', unpaidLeave: '\u8BF7\u5047', dayoff: '\u8C03\u4F11', dayoffHalf: '\u8C03\u4F11\u534A\u5929', rest: '\u4F11\u606F\u65E5', noRecord: '\u65E0\u6253\u5361\u8BB0\u5F55' }[status] || '\u5F85\u786E\u8BA4')
+  const focusScore = ({ absent: 10, noRecord: 9, missing: 8, early: 6, late: 5, unpaidLeave: 2, dayoff: 1, dayoffHalf: 1, legalPaidHoliday: 1, paidLeave: 1, normal: 0, rest: 0 }[status] ?? 0)
+  const badgeText = item.statusText || ({ normal: '\u6B63\u5E38', late: '\u8FDF\u5230', early: '\u65E9\u9000', missing: '\u7F3A\u5361', absent: '\u7F3A\u52E4', paidLeave: '\u5E26\u85AA\u5047', unpaidLeave: '\u8BF7\u5047', dayoff: '\u8C03\u4F11', dayoffHalf: '\u8C03\u4F11\u534A\u5929', legalPaidHoliday: '\u6CD5\u5B9A\u5E26\u85AA\u5047\u671F', rest: '\u4F11\u606F\u65E5', noRecord: '\u65E0\u6253\u5361\u8BB0\u5F55' }[status] || '\u5F85\u786E\u8BA4')
   const badgeClass = focusScore > 5 ? 'danger' : (focusScore > 0 ? 'warning' : (status === 'normal' ? 'good' : 'soft'))
   const metrics = []
   if (item.clockInTime) metrics.push(`\u4E0A\u73ED ${item.clockInTime}`)
@@ -170,7 +173,7 @@ const departmentCards = computed(() => {
       return map.set(item.deptName, current)
     }
     if (item.status === 'normal') current.normal += 1
-    else if (item.status === 'paidLeave' || item.status === 'unpaidLeave' || item.status === 'dayoff' || item.status === 'dayoffHalf') current.leave += 1
+    else if (item.status === 'paidLeave' || item.status === 'unpaidLeave' || item.status === 'dayoff' || item.status === 'dayoffHalf' || item.status === 'legalPaidHoliday') current.leave += 1
     else if (item.status === 'noRecord') current.noRecord += 1
     else if (item.status !== 'rest') current.abnormal += 1
     map.set(item.deptName, current)

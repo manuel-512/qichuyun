@@ -40,6 +40,15 @@ export function updateUserProfile(data) {
   })
 }
 
+// 发送个人资料手机号变更验证码
+export function sendProfilePhoneCode(phonenumber) {
+  return request({
+    url: '/system/user/profile/phone/code',
+    method: 'post',
+    data: { phonenumber }
+  })
+}
+
 // 用户头像上传
 export function uploadAvatar(data) {
   return upload({

@@ -49,8 +49,20 @@
           <view class="info-row"><text class="label">主营产品</text><text class="value">{{ customer.mainProducts || '-' }}</text></view>
           <view class="info-row"><text class="label">所在地区</text><text class="value">{{ customer.region || '-' }}</text></view>
           <view class="info-row"><text class="label">企业地址</text><text class="value">{{ customer.companyAddress || '-' }}</text></view>
-          <view class="info-row"><text class="label">意向等级</text><text class="value">{{ customer.intention || '-' }}</text></view>
+          <view class="info-row"><text class="label">客户状态</text><text class="value">{{ displayCustomerStatus(customer.customerStatus) }}</text></view>
+          <view class="info-row"><text class="label">状态</text><text class="value">{{ customer.visitStatus || '-' }}</text></view>
+          <view class="info-row"><text class="label">客户分类</text><text class="value">{{ displayCustomerCategory(customer.customerCategory || customer.intention) }}</text></view>
+          <view class="info-row"><text class="label">意向</text><text class="value">{{ displayIntention(customer.intention) }}</text></view>
+          <view class="info-row"><text class="label">性别</text><text class="value">{{ customer.gender || '-' }}</text></view>
+          <view class="info-row"><text class="label">出生日期</text><text class="value">{{ customer.birthDate || '-' }}</text></view>
+          <view class="info-row"><text class="label">星座</text><text class="value">{{ customer.constellation || '-' }}</text></view>
+          <view class="info-row"><text class="label">土地类别</text><text class="value">{{ customer.landCategory || '-' }}</text></view>
+          <view class="info-row"><text class="label">供地/产业园</text><text class="value">{{ customer.landSupplyPark || '-' }}</text></view>
+          <view class="info-row"><text class="label">到访次数</text><text class="value">{{ customer.visitCount || '-' }}</text></view>
+          <view class="info-row"><text class="label">到访渠道</text><text class="value">{{ customer.visitChannel || '-' }}</text></view>
+          <view class="info-row"><text class="label">拜访时间</text><text class="value">{{ customer.visitDate || '-' }}</text></view>
           <view class="info-row"><text class="label">负责人</text><text class="value">{{ customer.ownerName || '-' }}</text></view>
+          <view class="info-row"><text class="label">跟单员</text><text class="value">{{ customer.follower || '-' }}</text></view>
         </view>
       </view>
 
@@ -59,11 +71,16 @@
         <view class="info-list">
           <view class="info-row"><text class="label">产值</text><text class="value">{{ customer.outputValue ? customer.outputValue + '万元' : '-' }}</text></view>
           <view class="info-row"><text class="label">税收</text><text class="value">{{ customer.taxRevenue ? customer.taxRevenue + '万元' : '-' }}</text></view>
+          <view class="info-row"><text class="label">注册金</text><text class="value">{{ customer.registeredCapital ? customer.registeredCapital + '万元' : '-' }}</text></view>
           <view class="info-row"><text class="label">需求面积</text><text class="value">{{ customer.requiredArea ? customer.requiredArea + '㎡' : '-' }}</text></view>
           <view class="info-row"><text class="label">场地性质</text><text class="value">{{ customer.siteNature || '-' }}</text></view>
           <view class="info-row"><text class="label">租金预算</text><text class="value">{{ customer.rent ? customer.rent + '元/㎡' : '-' }}</text></view>
           <view class="info-row"><text class="label">当前面积</text><text class="value">{{ customer.area ? customer.area + '㎡' : '-' }}</text></view>
+          <view class="info-row"><text class="label">需求楼层</text><text class="value">{{ customer.requiredFloor || '-' }}</text></view>
+          <view class="info-row"><text class="label">需求布局</text><text class="value">{{ customer.requiredLayout || '-' }}</text></view>
+          <view class="info-row"><text class="label">宿舍间数</text><text class="value">{{ customer.dormitoryCount || '-' }}</text></view>
           <view class="info-row"><text class="label">车位需求</text><text class="value">{{ customer.parkingSpaces ? customer.parkingSpaces + '个' : '-' }}</text></view>
+          <view class="info-row full"><text class="label">需求说明</text><text class="value">{{ customer.requiredSpaceNote || '-' }}</text></view>
         </view>
       </view>
 
@@ -71,7 +88,9 @@
         <view class="block-title"><view class="v-line"></view>客户分析</view>
         <view class="info-list">
           <view class="info-row full"><text class="label">痛点分析</text><text class="value">{{ customer.painPoints || '-' }}</text></view>
+          <view class="info-row full"><text class="label">成交抗性</text><text class="value">{{ customer.dealResistance || '-' }}</text></view>
           <view class="info-row full"><text class="label">客情概览</text><text class="value">{{ customer.customerSituation || '-' }}</text></view>
+          <view class="info-row full"><text class="label">备注</text><text class="value">{{ customer.remark || '-' }}</text></view>
         </view>
       </view>
     </view>
@@ -239,8 +258,8 @@
           <view class="ai-progress lg"><view class="ai-bar" :style="{width: aiAnalysis.aiScore + '%'}"></view></view>
 
           <!-- 当前等级持续天数 -->
-          <view class="level-duration" v-if="aiAnalysis.currentLevelDays !== undefined">
-            <text class="duration-text">当前{{ aiAnalysis.aiLevel }}级已持续 <text class="duration-num">{{ aiAnalysis.currentLevelDays }}</text> 天</text>
+          <view class="level-duration" v-if="currentLevelDays !== null">
+            <text class="duration-text">当前{{ aiAnalysis.aiLevel }}级已持续 <text class="duration-num">{{ currentLevelDays }}</text> 天</text>
           </view>
 
           <!-- 标签 -->
@@ -293,12 +312,8 @@
         <!-- AI建议 -->
         <view class="card-block">
           <view class="block-title"><view class="v-line"></view>AI建议</view>
-          <view class="ai-suggest-box" :class="{'expanded': suggestionExpanded}">
+          <view class="ai-suggest-box">
             <text class="suggest-content">{{ aiAnalysis.suggestion || '暂无建议' }}</text>
-          </view>
-          <view class="expand-btn" v-if="aiAnalysis.suggestion && aiAnalysis.suggestion.length > 50" @click="suggestionExpanded = !suggestionExpanded">
-            <text>{{ suggestionExpanded ? '收起' : '展开全部' }}</text>
-            <text class="arrow">{{ suggestionExpanded ? '▲' : '▼' }}</text>
           </view>
         </view>
 
@@ -345,6 +360,17 @@
 
     <view class="tab-content" v-if="activeTab === 'calls'">
       <view class="upload-section">
+        <AppPickerField
+          :model-value="currentAsrLanguageValue"
+          :options="asrLanguageOptions"
+          title="选择识别语言"
+          @change="handleAsrLanguageChange"
+        >
+          <view class="asr-language-picker">
+            <text>识别语言</text>
+            <text>{{ currentAsrLanguageLabel }}</text>
+          </view>
+        </AppPickerField>
         <button class="upload-btn" @click="handleUploadRecording">
           <uni-icons type="mic-filled" size="24" color="var(--brand)"></uni-icons>
           <text>{{ uploadRecordingLabel }}</text>
@@ -541,6 +567,8 @@
       <button v-if="permEdit && customer.isInPool !== 1" class="bottom-btn" @click="handleRelease">释放至公海</button>
       <button v-if="permRemove" class="bottom-btn danger" @click="handleDelete">删除客户</button>
     </view>
+
+    <AppOverlayHost />
   </view>
 </template>
 
@@ -556,6 +584,8 @@ import { addCall, analyzeCall, updateCall } from '@/api/call'
 import { syncToFollow } from '@/api/audioAnalysis'
 import upload from '@/utils/upload'
 import { canAdminAssignCustomer, canCustomerEdit, canCustomerRemove, canFollowAdd, canFollowEdit, canFollowRemove, canViewCustomerDetail } from '@/utils/customerPerms'
+import AppPickerField from '@/components/AppPickerField.vue'
+import AppOverlayHost from '@/components/AppOverlayHost.vue'
 
 const permEdit = canCustomerEdit()
 const permRemove = canCustomerRemove()
@@ -585,7 +615,13 @@ const callEditorOpen = ref(false)
 const callEditorRecordId = ref(null)
 const callEditorContent = ref('')
 const callEditorSaving = ref(false)
-const suggestionExpanded = ref(false)
+const selectedAsrLanguageIndex = ref(0)
+const asrLanguageOptions = [
+  { label: '普通话/中文', value: 'mandarin' },
+  { label: '方言/口音中文', value: 'dialect' },
+  { label: '粤语', value: 'cantonese' },
+  { label: '英语', value: 'english' }
+]
 const confirmDialog = reactive({ visible: false, title: '', message: '', confirmText: '确定', loading: false, danger: false, onConfirm: null })
 
 const ANALYSIS_PROGRESS_STAGES = [
@@ -598,8 +634,17 @@ const ANALYSIS_PROGRESS_STAGES = [
 const analysisProgress = reactive({ visible: false, percent: 0, message: '', status: '' })
 const analysisBusy = computed(() => aiLoading.value || aiAnalyzing.value || analysisProgress.visible)
 const levelHistoryDisplay = computed(() => buildLevelHistoryDisplay())
+const currentLevelDays = computed(() => {
+  const latest = levelHistoryDisplay.value[0]
+  if (latest && latest.aiLevel === aiAnalysis.value?.aiLevel && latest.daysInLevel !== undefined && latest.daysInLevel !== null) {
+    return latest.daysInLevel
+  }
+  return aiAnalysis.value?.currentLevelDays ?? null
+})
 const chainItems = computed(() => getDisplayChainItems())
 const uploadRecordingLabel = computed(() => isAppIOS() ? '从文件导入录音并分析' : '上传通话录音并分析')
+const currentAsrLanguageLabel = computed(() => asrLanguageOptions[selectedAsrLanguageIndex.value]?.label || asrLanguageOptions[0].label)
+const currentAsrLanguageValue = computed(() => asrLanguageOptions[selectedAsrLanguageIndex.value]?.value || asrLanguageOptions[0].value)
 const bottomActionCount = computed(() => {
   let count = 0
   if (permEdit) count += 1
@@ -619,7 +664,6 @@ let analysisProgressPollTimer = null
 let callPollingTimer = null
 
 const AUDIO_FILE_EXTENSIONS = ['m4a', 'mp3', 'wav', 'amr', 'aac', '3gp', 'caf', 'mp4']
-const AUDIO_PICKER_EXTENSIONS = AUDIO_FILE_EXTENSIONS.map((item) => `.${item}`)
 const AUDIO_UPLOAD_TIMEOUT = 120000
 
 watch(activeTab, (tab) => {
@@ -708,7 +752,6 @@ async function loadLevelHistory() {
   }
 }
 async function loadAiAnalysis(options = {}) {
-  suggestionExpanded.value = false
   if (!customerId.value) return
   const trackProgress = options.trackProgress === true
   if (trackProgress) {
@@ -803,9 +846,26 @@ function hasPendingCalls() { return callRecords.value.some((item) => item.status
 function ensureCallPolling() { if (!hasPendingCalls()) return stopCallPolling(); if (!callPollingTimer) callPollingTimer = setInterval(async () => { await loadCallRecords(); if (!hasPendingCalls()) stopCallPolling() }, 2500) }
 function stopCallPolling() { if (callPollingTimer) { clearInterval(callPollingTimer); callPollingTimer = null } }
 
-function isAppPlus() { return typeof plus !== 'undefined' }
-function isAppAndroid() { return isAppPlus() && plus.os?.name === 'Android' }
+function isAppPlus() {
+  // #ifdef APP-HARMONY
+  return false
+  // #endif
+  return typeof plus !== 'undefined'
+}
 function isAppIOS() { return isAppPlus() && plus.os?.name === 'iOS' }
+function getNativeFileChooser() {
+  try {
+    // #ifdef APP-PLUS
+    // #ifndef APP-HARMONY
+    const modulePath = '@/uni_modules/' + 'dh-' + 'choose-file'
+    if (typeof require === 'function') {
+      return require(modulePath)?.chooseFile || null
+    }
+    // #endif
+    // #endif
+  } catch (error) {}
+  return null
+}
 function getAudioExtension(nameOrPath) {
   const text = String(nameOrPath || '').trim()
   const dotIndex = text.lastIndexOf('.')
@@ -815,24 +875,45 @@ function getAudioBaseName(nameOrPath) {
   const text = String(nameOrPath || '').trim().replace(/\\/g, '/')
   return text ? text.slice(text.lastIndexOf('/') + 1) : ''
 }
-function buildAudioFileName(nameOrPath) {
-  const ext = getAudioExtension(nameOrPath) || 'm4a'
-  return `${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${ext}`
-}
 function normalizePickedFile(raw) {
   if (!raw) return null
   const path = raw.path || raw.tempFilePath || raw.filePath || ''
   const name = raw.name || getAudioBaseName(path)
-  return path ? { path, name, size: Number(raw.size || 0) } : null
+  return path ? { path, name, size: Number(raw.size || 0), extension: raw.extension || '' } : null
 }
 function isUserCancelled(error) {
   const message = String(error?.errMsg || error?.message || error || '').toLowerCase()
-  return message.includes('cancel')
+  return error?.errCode === 8020001 || message.includes('cancel')
 }
 function ensureAudioFile(file) {
   if (!file?.path) throw new Error('未选择有效的录音文件')
-  const ext = getAudioExtension(file.name || file.path)
+  const ext = String(file.extension || getAudioExtension(file.name || file.path)).toLowerCase()
   if (!ext || !AUDIO_FILE_EXTENSIONS.includes(ext)) throw new Error('请选择 m4a、mp3、wav、amr、aac、3gp 等音频文件')
+}
+function chooseAudioWithDhFile() {
+  return new Promise((resolve, reject) => {
+    try {
+      const nativeChooseFile = getNativeFileChooser()
+      if (typeof nativeChooseFile !== 'function') {
+        reject(new Error('原生文件选择器不可用'))
+        return
+      }
+      nativeChooseFile({
+        count: 1,
+        extensions: AUDIO_FILE_EXTENSIONS,
+        success: (res) => resolve(normalizePickedFile(res?.files?.[0])),
+        fail: (error) => {
+          if (isUserCancelled(error)) {
+            resolve(null)
+            return
+          }
+          reject(new Error(error?.errMsg || '选择录音文件失败'))
+        }
+      })
+    } catch (error) {
+      reject(new Error('文件选择器打开失败，请重新制作包含原生文件选择器的自定义基座'))
+    }
+  })
 }
 function chooseAudioWithUniApi(chooser) {
   return new Promise((resolve, reject) => {
@@ -843,7 +924,7 @@ function chooseAudioWithUniApi(chooser) {
     chooser({
       count: 1,
       type: chooser === uni.chooseFile ? 'all' : 'file',
-      extension: AUDIO_PICKER_EXTENSIONS,
+      extension: AUDIO_FILE_EXTENSIONS.map((item) => `.${item}`),
       success: (res) => {
         const file = normalizePickedFile(
           res?.tempFiles?.[0]
@@ -863,6 +944,11 @@ function chooseAudioWithUniApi(chooser) {
   })
 }
 async function chooseGenericAudioFile() {
+  if (isAppPlus()) {
+    try {
+      return await chooseAudioWithDhFile()
+    } catch (error) {}
+  }
   if (typeof uni.chooseFile === 'function') {
     try {
       const file = await chooseAudioWithUniApi(uni.chooseFile)
@@ -872,128 +958,11 @@ async function chooseGenericAudioFile() {
   if (typeof uni.chooseMessageFile === 'function') return chooseAudioWithUniApi(uni.chooseMessageFile)
   throw new Error('当前平台暂不支持选择录音文件')
 }
-function requestAndroidAudioPermissions() {
-  return new Promise((resolve, reject) => {
-    if (!isAppAndroid()) {
-      resolve()
-      return
-    }
-    try {
-      const Build = plus.android.importClass('android.os.Build')
-      const permissions = ['android.permission.READ_EXTERNAL_STORAGE']
-      if (Build.VERSION.SDK_INT >= 33) permissions.push('android.permission.READ_MEDIA_AUDIO')
-      plus.android.requestPermissions(permissions, (result) => {
-        const denied = [...(result?.deniedAlways || []), ...(result?.deniedPresent || [])]
-        if (denied.length) {
-          reject(new Error('需要授予音频读取权限后才能选择录音'))
-          return
-        }
-        resolve()
-      }, () => reject(new Error('读取存储权限申请失败')))
-    } catch (error) {
-      reject(new Error('读取音频权限校验失败'))
-    }
-  })
-}
-function scanAndroidRecordingFiles() {
-  return new Promise((resolve, reject) => {
-    try {
-      const File = plus.android.importClass('java.io.File')
-      const Environment = plus.android.importClass('android.os.Environment')
-      const rootPath = Environment.getExternalStorageDirectory().getAbsolutePath()
-      const targetDirs = ['Recordings', 'Sounds', 'Music', 'Download'].map((item) => `${rootPath}/${item}`)
-      const files = []
-      const visited = {}
-      const walk = (dirPath, depth = 0) => {
-        if (!dirPath || visited[dirPath] || depth > 2) return
-        visited[dirPath] = true
-        const dir = new File(dirPath)
-        if (!dir.exists() || !dir.isDirectory()) return
-        const list = dir.listFiles()
-        if (!list) return
-        for (let i = 0; i < list.length; i += 1) {
-          const entry = list[i]
-          if (entry.isDirectory()) {
-            walk(entry.getAbsolutePath(), depth + 1)
-            continue
-          }
-          const name = String(entry.getName() || '')
-          if (!AUDIO_FILE_EXTENSIONS.includes(getAudioExtension(name))) continue
-          files.push({ path: entry.getAbsolutePath(), name, size: Number(entry.length() || 0), time: Number(entry.lastModified() || 0) })
-        }
-      }
-      targetDirs.forEach((dirPath) => walk(dirPath, 0))
-      resolve(files.sort((a, b) => b.time - a.time).slice(0, 12))
-    } catch (error) {
-      reject(new Error('扫描系统录音失败'))
-    }
-  })
-}
-async function chooseAndroidAudioFile() {
-  try {
-    const file = await chooseGenericAudioFile()
-    if (file || file === null) return file
-  } catch (error) {
-    await requestAndroidAudioPermissions()
-    const files = await scanAndroidRecordingFiles()
-    if (!files.length) throw error
-    return new Promise((resolve, reject) => {
-      uni.showActionSheet({
-        itemList: files.map((item) => item.name),
-        success: (res) => resolve(files[res.tapIndex] || null),
-        fail: (sheetError) => {
-          if (isUserCancelled(sheetError)) {
-            resolve(null)
-            return
-          }
-          reject(new Error('选择录音文件失败'))
-        }
-      })
-    })
-  }
-  return null
-}
 async function chooseAudioFile() {
-  if (isAppIOS()) {
-    try {
-      return await chooseGenericAudioFile()
-    } catch (error) {
-      throw new Error('iOS 选择录音失败，请先将录音保存到“文件”App后再导入')
-    }
-  }
-  if (isAppAndroid()) return chooseAndroidAudioFile()
   return chooseGenericAudioFile()
 }
-function resolveLocalAudioPath(filePath) {
-  if (!isAppPlus() || !plus.io || !filePath) return Promise.resolve(filePath)
-  if (!/^(content:\/\/|file:\/\/|\/)/i.test(filePath)) return Promise.resolve(filePath)
-  const targetPath = filePath.startsWith('/') ? `file://${filePath}` : filePath
-  return new Promise((resolve) => {
-    plus.io.resolveLocalFileSystemURL(targetPath, (entry) => {
-      const localUrl = entry?.toLocalURL ? entry.toLocalURL() : (entry?.fullPath || filePath)
-      resolve(localUrl || filePath)
-    }, () => resolve(filePath))
-  })
-}
-function copyAudioToPrivateDoc(filePath, originalName) {
-  if (!isAppIOS() || !isAppPlus() || !plus.io || !filePath) return Promise.resolve(filePath)
-  const targetPath = filePath.startsWith('/') ? `file://${filePath}` : filePath
-  return new Promise((resolve) => {
-    plus.io.resolveLocalFileSystemURL(targetPath, (entry) => {
-      plus.io.requestFileSystem(plus.io.PRIVATE_DOC, (fs) => {
-        fs.root.getDirectory('audio_uploads', { create: true }, (dirEntry) => {
-          entry.copyTo(dirEntry, buildAudioFileName(originalName || entry.name), (copiedEntry) => {
-            const localUrl = copiedEntry?.toLocalURL ? copiedEntry.toLocalURL() : (copiedEntry?.fullPath || filePath)
-            resolve(localUrl || filePath)
-          }, () => resolve(filePath))
-        }, () => resolve(filePath))
-      }, () => resolve(filePath))
-    }, () => resolve(filePath))
-  })
-}
 async function normalizeAudioUploadPath(file) {
-  const resolvedPath = await resolveLocalAudioPath(file.path)
-  return isAppIOS() ? copyAudioToPrivateDoc(resolvedPath, file.name) : resolvedPath
+  return file.path
 }
 async function uploadRecordingFile(file) {
   ensureAudioFile(file)
@@ -1005,7 +974,7 @@ async function uploadRecordingFile(file) {
       url: '/system/audioAnalysis/upload',
       filePath,
       name: 'file',
-      formData: { customerId: customerId.value },
+      formData: { customerId: customerId.value, asrLanguage: currentAsrLanguageValue.value },
       timeout: AUDIO_UPLOAD_TIMEOUT
     })
     if (uploadRes?.code === 200) {
@@ -1026,6 +995,9 @@ async function handleUploadRecording() {
   } catch (error) {
     uni.showToast({ title: error?.message || '上传失败', icon: 'none' })
   }
+}
+function handleAsrLanguageChange(event) {
+  selectedAsrLanguageIndex.value = Number(event?.detail?.value || 0)
 }
 function canSyncCall(item) { return Boolean((item.summary || item.transcriptText || item.callContent) && !item.syncedToFollow) }
 async function syncCallToFollow(item) { const res = await syncToFollow(item.id).catch(() => null); if (res?.code === 200) { uni.showToast({ title: '已转为跟进', icon: 'success' }); await Promise.all([loadCallRecords(), loadFollows(), loadFollowAi()]) } else { uni.showToast({ title: (res && res.msg) || '同步失败', icon: 'none' }) } }
@@ -1143,10 +1115,14 @@ function parseJsonObject(value) { if (value && typeof value === 'object' && !Arr
 function buildLevelHistoryDisplay() { const list = (levelHistory.value || []).filter((item) => item && item.analyzedAt); if (!list.length) return []; const sorted = list.slice().sort((a, b) => new Date(a.analyzedAt) - new Date(b.analyzedAt)); const segments = []; sorted.forEach((item) => { const date = toDateOnly(item.analyzedAt); const last = segments[segments.length - 1]; if (!last || last.aiLevel !== item.aiLevel) { segments.push({ aiLevel: item.aiLevel, aiScore: Number(item.aiScore || 0), startDate: date, endDate: date }); return } last.endDate = date; last.aiScore = Number(item.aiScore || last.aiScore || 0) }); return segments.map((item, idx) => ({ ...item, daysInLevel: calcDays(item.startDate, item.endDate), periodText: item.startDate === item.endDate ? item.startDate : `${item.startDate} ~ ${item.endDate}`, key: `${item.aiLevel}-${item.startDate}-${idx}` })).reverse() }
 function getAiTags() { return parseJsonArray(aiAnalysis.value?.tags) }
 function getLevelFactors() { return parseJsonArray(aiAnalysis.value?.levelFactors) }
-function getCurrentLevelDuration() { if (aiAnalysis.value?.aiLevel && aiAnalysis.value?.currentLevelDays !== undefined && aiAnalysis.value?.currentLevelDays !== null) return `当前 ${aiAnalysis.value.aiLevel} 级已持续 ${aiAnalysis.value.currentLevelDays} 天`; const latest = levelHistoryDisplay.value[0]; return latest ? `当前 ${latest.aiLevel} 级已持续 ${latest.daysInLevel} 天` : (aiAnalysis.value?.levelReason || '综合评估结果') }
+function getCurrentLevelDuration() { if (aiAnalysis.value?.aiLevel && currentLevelDays.value !== null) return `当前 ${aiAnalysis.value.aiLevel} 级已持续 ${currentLevelDays.value} 天`; const latest = levelHistoryDisplay.value[0]; return latest ? `当前 ${latest.aiLevel} 级已持续 ${latest.daysInLevel} 天` : (aiAnalysis.value?.levelReason || '综合评估结果') }
 function getPriorityText(priority) { if (priority === 'high') return '高'; if (priority === 'medium') return '中'; if (priority === 'low') return '低'; return '普通' }
 function getLevelClass(level) { const value = String(level || '').trim().toLowerCase(); if (!value) return 'd'; if (value.startsWith('a')) return 'a'; if (value.startsWith('b')) return 'b'; if (value.startsWith('c')) return 'c'; return 'd' }
 function formatDate(value) { const text = toDateOnly(value); return text || '-' }
+function displayCustomerStatus(status) { const map = { 0: '潜在客户', 1: '意向客户', 2: '成交客户' }; return map[Number(status)] || '-' }
+function normalizeCustomerCategory(value) { if (!value) return ''; const match = String(value).trim().match(/^([A-D])/i); return match ? match[1].toUpperCase() : '' }
+function displayCustomerCategory(value) { const category = normalizeCustomerCategory(value); return category ? `${category}类客户` : '-' }
+function displayIntention(value) { if (!value) return '-'; return normalizeCustomerCategory(value) && String(value).includes('类客户') ? '-' : value }
 function getStatusText(status) { const map = { uploaded: '已上传', processing: '识别中', transcribing: '转写中', completed: '已完成', failed: '处理失败' }; return map[status] || String(status || '处理中') }
 function getCallDurationText(item) { const duration = Number(item?.duration ?? item?.callDuration ?? 0); return duration > 0 ? `${duration}秒` : '' }
 function callSummaryText(item) { return item?.summary || item?.transcriptText || item?.callContent || '' }
@@ -1530,25 +1506,12 @@ function handleDelete() {
   line-height: 1.7;
   border: 1px solid rgba(191,162,219,0.3);
   box-shadow: inset 0 4rpx 16rpx rgba(255,255,255,0.6);
-  max-height: 140rpx;
-  overflow: hidden;
   position: relative;
-  &.expanded { max-height: none; }
-  .suggest-content { display: block; }
-}
-
-/* 展开按钮 */
-.expand-btn {
-  text-align: center;
-  padding: 16rpx 0;
-  font-size: 24rpx;
-  color: var(--brand);
-  font-weight: 600;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8rpx;
-  .arrow { font-size: 20rpx; }
+  .suggest-content {
+    display: block;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
 }
 
 /* 当前等级持续天数 */
@@ -1602,6 +1565,20 @@ function handleDelete() {
 
 /* 通话记录 */
 .upload-section { padding: 0 32rpx 32rpx; position: relative; z-index: 2; }
+.asr-language-picker {
+  height: 72rpx;
+  margin-bottom: 18rpx;
+  padding: 0 28rpx;
+  border-radius: 24rpx;
+  background: rgba(255,255,255,0.68);
+  border: 1px solid rgba(191,162,219,0.26);
+  color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 26rpx;
+  font-weight: 700;
+}
 .upload-btn { 
   width: 100%; height: 112rpx;
   background: rgba(255,255,255,0.5); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);

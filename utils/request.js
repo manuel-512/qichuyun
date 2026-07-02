@@ -3,11 +3,38 @@ import { getRefreshToken, getRememberMe, getToken, setRefreshToken, setToken } f
 import errorCode from '@/utils/errorCode'
 import { useUserStore } from '@/store/modules/user'
 import { toast, tansParams } from '@/utils/common'
+import { sanitizeBackendMessage } from '@/utils/attendanceRiskText'
 
 let timeout = 10000
 const baseUrl = config.baseUrl
 let refreshTokenPromise = null
 let relaunching = false
+const TRUSTED_DEVICE_ID_KEY = 'trusted_device_id'
+const TRUSTED_DEVICE_ID_PREFIX = 'trusted_device_id:'
+const STORAGE_DATA_KEY = 'storage_data'
+const STORAGE_USER_ID_KEY = 'user_id'
+
+function getStoredUserId() {
+  try {
+    const storageData = uni.getStorageSync(STORAGE_DATA_KEY) || {}
+    return storageData[STORAGE_USER_ID_KEY] ? String(storageData[STORAGE_USER_ID_KEY]).trim() : ''
+  } catch (e) {
+    return ''
+  }
+}
+
+function getRequestTrustedDeviceId() {
+  const userId = getStoredUserId()
+  const scopedKey = userId ? `${TRUSTED_DEVICE_ID_PREFIX}${userId}` : ''
+  return (scopedKey ? uni.getStorageSync(scopedKey) : '') || uni.getStorageSync(TRUSTED_DEVICE_ID_KEY) || ''
+}
+
+function appLoginMeta() {
+  return {
+    appClient: true,
+    trustedDeviceId: getRequestTrustedDeviceId()
+  }
+}
 
 function withAuthHeader(requestConfig) {
   const isToken = (requestConfig.headers || {}).isToken === false
@@ -66,12 +93,12 @@ export function refreshAccessTokenIfNeeded() {
     refreshTokenPromise = sendUniRequest({
       url: '/refreshToken',
       method: 'post',
-      data: { refreshToken },
+      data: { refreshToken, ...appLoginMeta() },
       skipAuthRefresh: true
     }).then((response) => {
       const data = response.data || {}
       const code = data.code || 200
-      const msg = errorCode[code] || data.msg || errorCode['default']
+      const msg = sanitizeBackendMessage(errorCode[code] || data.msg || errorCode['default'], errorCode['default'])
       if (code !== 200 || !data.token) {
         throw new Error(msg)
       }
@@ -88,6 +115,7 @@ export function refreshAccessTokenIfNeeded() {
 
 const request = config => {
   const requestConfig = config.header ? { ...config, header: { ...config.header } } : { ...config }
+  const showErrorToast = requestConfig.hideErrorToast !== true
   withAuthHeader(requestConfig)
   appendQueryParams(requestConfig)
 
@@ -95,7 +123,7 @@ const request = config => {
     sendUniRequest(requestConfig).then(async (response) => {
       const data = response.data || {}
       const code = data.code || 200
-      const msg = errorCode[code] || data.msg || errorCode['default']
+      const msg = sanitizeBackendMessage(errorCode[code] || data.msg || errorCode['default'], errorCode['default'])
       if (code === 401) {
         if (requestConfig.skipAuthRefresh || requestConfig.__isRetryRequest || !getRefreshToken()) {
           await redirectToLogin()
@@ -117,12 +145,16 @@ const request = config => {
           return
         }
       } else if (code === 500) {
-        toast(msg)
-        reject('500')
+        if (showErrorToast) {
+          toast(msg)
+        }
+        reject(msg)
       } else if (code === 200) {
         resolve(data)
       } else {
-        toast(msg)
+        if (showErrorToast) {
+          toast(msg)
+        }
         reject(code)
       }
     }).catch(error => {
@@ -134,7 +166,9 @@ const request = config => {
       } else if (message.includes('Request failed with status code')) {
         message = '系统接口' + message.slice(-3) + '异常'
       }
-      toast(message)
+      if (showErrorToast) {
+        toast(sanitizeBackendMessage(message, '系统接口请求异常'))
+      }
       reject(error)
     })
   })

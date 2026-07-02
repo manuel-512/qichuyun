@@ -1,0 +1,22 @@
+export interface HMGetLocationResult {
+  latitude: number
+  longitude: number
+  accuracy: number
+  altitude:number
+  speed:number
+  direction:number
+}
+
+export interface HMError {
+  errMsg: string
+}
+
+export interface HMGetLocationOptions {
+  success?: (res: HMGetLocationResult) => void
+  fail?: (err: HMError) => void
+  complete?: (res: HMError) => void
+}
+
+export interface Uni {
+  getHarmonyLocation(options: HMGetLocationOptions): void
+}

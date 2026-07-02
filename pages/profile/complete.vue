@@ -41,14 +41,21 @@
         <!-- 所属角色 -->
         <view class="field">
           <text class="field-label">所属角色 <text class="required">*</text></text>
-          <picker mode="selector" :range="roleList" range-key="roleName" @change="handleRoleChange">
+          <AppPickerField
+            :model-value="form.roleId"
+            :options="roleList"
+            range-key="roleName"
+            value-key="roleId"
+            title="选择所属角色"
+            @change="handleRoleChange"
+          >
             <view class="picker-input">
               <text :class="form.roleId ? '' : 'placeholder'">
                 {{ selectedRoleName || '请选择所属角色' }}
               </text>
               <text class="arrow">›</text>
             </view>
-          </picker>
+          </AppPickerField>
         </view>
 
         <!-- 手机号码 -->
@@ -78,6 +85,7 @@
         <button class="submit-btn" @click="handleSubmit">提交信息</button>
       </view>
     </view>
+    <AppOverlayHost />
   </view>
 </template>
 
@@ -86,6 +94,8 @@ import { ref, getCurrentInstance, onMounted } from 'vue'
 import { roleListSelect, updateUserProfile } from '@/api/system/user'
 import { validateIdCard, parseIdCard } from '@/utils/idcard'
 import { useUserStore } from '@/store'
+import AppPickerField from '@/components/AppPickerField.vue'
+import AppOverlayHost from '@/components/AppOverlayHost.vue'
 
 const { proxy } = getCurrentInstance()
 const userStore = useUserStore()
@@ -102,6 +112,11 @@ const form = ref({
 const roleList = ref([])
 const selectedRoleName = ref('')
 const idCardInfo = ref(null)
+
+function isEmployeeRole(role) {
+  const roleKey = (role?.roleKey || '').trim()
+  return roleKey === 'employee' || roleKey.endsWith('_staff')
+}
 
 // 身份证号失焦验证
 function handleIdCardBlur() {
@@ -126,7 +141,7 @@ function handleRoleChange(e) {
 // 获取角色列表
 function getRoleList() {
   roleListSelect().then(res => {
-    roleList.value = res.data || []
+    roleList.value = (res.data || []).filter(role => !isEmployeeRole(role))
   })
 }
 

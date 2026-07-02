@@ -2,8 +2,8 @@
     "name" : "起初云",
     "appid" : "__UNI__7A8E33D",
     "description" : "汽车制造业管理系统移动端",
-    "versionName" : "1.0.4",
-    "versionCode" : 108,
+    "versionName" : "1.0.8",
+    "versionCode" : 141,
     "transformPx" : false,
     "app-plus" : {
         "usingComponents" : true,
@@ -31,7 +31,8 @@
                     "appkey_android" : "5f2bbacd0a8d3e56e729d0be33c2da6f"
                 }
             },
-            "Push" : {}
+            "Push" : {},
+            "OAuth" : {}
         },
         "distribute" : {
             "android" : {
@@ -72,18 +73,18 @@
                             }
                         ]
                     }
-                }
+                },
+                "abiFilters" : [ "armeabi-v7a", "arm64-v8a", "x86" ]
             },
             "ios" : {
                 "dSYMs" : false,
-                "UIBackgroundModes" : [ "location", "audio", "fetch" ],
+                "idfa" : false,
                 "privacyDescription" : {
-                    "NSLocationAlwaysAndWhenInUseUsageDescription" : "需要获取您的位置信息用于考勤打卡，包括后台定位",
-                    "NSLocationWhenInUseUsageDescription" : "需要获取您的位置信息用于考勤打卡",
-                    "NSLocationAlwaysUsageDescription" : "需要持续获取您的位置信息用于考勤打卡",
-                    "NSCameraUsageDescription" : "需要使用相机拍摄现场照片",
-                    "NSPhotoLibraryUsageDescription" : "需要访问相册选择照片",
-                    "NSPhotoLibraryAddUsageDescription" : "需要保存照片到相册"
+                    "NSLocationAlwaysAndWhenInUseUsageDescription" : "访问位置以确定你当前位置进行打卡，如禁止将无法打卡功能",
+                    "NSLocationWhenInUseUsageDescription" : "访问位置以确定你当前位置进行打卡，如禁止将无法打卡功能",
+                    "NSCameraUsageDescription" : "访问相机进行拍摄照片上传头像信息，如禁止将无法拍照上传头像信息",
+                    "NSPhotoLibraryUsageDescription" : "访问相册进行选择照片上传头像进行更新，如禁止将无法更新头像",
+                    "NSPhotoLibraryAddUsageDescription" : "访问相册进行写入照片以供您用于分享，如禁止将无法保存图片分享他人"
                 }
             },
             "sdkConfigs" : {
@@ -112,6 +113,13 @@
                             }
                         }
                     }
+                },
+                "oauth" : {
+                    "weixin" : {
+                        "appid" : "wx930d29e04b30ada1",
+                        "UniversalLinks" : "https://qichucloud.cn/app/"
+                    },
+                    "apple" : {}
                 }
             },
             "icons" : {
@@ -159,7 +167,8 @@
                     "storyboard" : "D:/迅雷下载/CustomStoryboard/CustomStoryboard/storyboard.zip"
                 }
             }
-        }
+        },
+        "nativePlugins" : {}
     },
     "quickapp" : {},
     "mp-weixin" : {
@@ -195,6 +204,33 @@
         "router" : {
             "mode" : "hash",
             "base" : "./"
+        }
+    },
+    "app-harmony" : {
+        "distribute" : {
+            "bundleName" : "cn.qichuyun.app",
+            "icons" : {
+                "foreground" : "unpackage/res/icons/1024x1024.png",
+                "background" : "unpackage/res/icons/1024x1024.png"
+            },
+            "modules" : {
+                "uni-oauth" : {
+                    "weixin" : {
+                        "appid" : "wx930d29e04b30ada1"
+                    }
+                }
+            },
+            "signingConfigs" : {
+                "default" : {
+                    "certpath" : "c:\\Users\\manual\\AppData\\Roaming\\HBuilder X\\extensions\\launcher\\agc-certs\\1779775833919.cer",
+                    "keyAlias" : "debugKey",
+                    "keyPassword" : "0000001B9B93468893F38CAF4D489BD3AD369223EA979FF18395A9619F692305A2A5BD7C0B90A8B668C246",
+                    "profile" : "c:\\Users\\manual\\AppData\\Roaming\\HBuilder X\\extensions\\launcher\\agc-certs\\1782721046325.p7b",
+                    "signAlg" : "SHA256withECDSA",
+                    "storeFile" : "c:\\Users\\manual\\AppData\\Roaming\\HBuilder X\\extensions\\launcher\\agc-certs\\1779775833919.p12",
+                    "storePassword" : "0000001B9B93468893F38CAF4D489BD3AD369223EA979FF18395A9619F692305A2A5BD7C0B90A8B668C246"
+                }
+            }
         }
     }
 }

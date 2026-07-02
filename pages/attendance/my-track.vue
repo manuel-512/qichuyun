@@ -21,18 +21,19 @@
     >
       <!-- 日期选择 -->
       <view class="date-selector">
-        <picker mode="date" :value="selectedDate" @change="onDateChange" :end="today">
+        <AppPickerField v-model="selectedDate" type="date" title="选择轨迹日期" :end="today" @change="onDateChange">
           <view class="date-picker-btn">
             <text class="date-icon">📅</text>
             <text class="date-text">{{ selectedDate }}</text>
             <text class="date-arrow">▼</text>
           </view>
-        </picker>
+        </AppPickerField>
       </view>
 
       <!-- 地图区域 -->
       <view class="map-area">
         <map
+          v-if="!overlayActive"
           id="myTrackMap"
           class="track-map"
           :latitude="mapCenter.lat"
@@ -43,6 +44,9 @@
           :include-points="includePoints"
           :show-location="false"
         />
+        <view v-else class="map-native-placeholder">
+          <text>关闭选择器后恢复地图</text>
+        </view>
         <!-- 地图图例 -->
         <view class="map-legend" v-if="trackPoints.length > 0">
           <view class="legend-item"><span class="legend-dot start"></span>起点</view>
@@ -88,6 +92,7 @@
         <text class="empty-hint">上班打卡后系统会自动记录您的位置轨迹</text>
       </view>
     </scroll-view>
+    <AppOverlayHost />
   </view>
 </template>
 
@@ -95,6 +100,14 @@
 import { ref, computed, onMounted } from 'vue'
 import { getGpsTrack } from '@/api/gps'
 import { useUserStore } from '@/store/modules/user'
+import AppPickerField from '@/components/AppPickerField.vue'
+import AppOverlayHost from '@/components/AppOverlayHost.vue'
+import { overlayActive } from '@/utils/AppOverlayBus'
+import {
+  getMapMarkerSize,
+  getMapPolylineWidth,
+  getTrackEndpointCallout
+} from '@/utils/platform/map/HarmonyMapStyle.js'
 
 const userStore = useUserStore()
 
@@ -221,7 +234,7 @@ function drawMap() {
       lines.push({
         points,
         color,
-        width: 5,
+        width: getMapPolylineWidth(5),
         arrowLine: true,
         borderColor: color,
         borderWidth: 1
@@ -231,45 +244,26 @@ function drawMap() {
   }
   polylines.value = lines
 
-  // 起点和终点标记（使用emoji，无需图片）
+  const endpointSize = getMapMarkerSize('endpoint')
+  // 起点和终点标记
   markers.value = [
     {
       id: 1,
       latitude: pts[0].gpsLat,
       longitude: pts[0].gpsLng,
-      width: 1,
-      height: 1,
+      width: endpointSize.width,
+      height: endpointSize.height,
       anchor: { x: 0.5, y: 0.5 },
-      callout: {
-        content: '🟢 起点',
-        fontSize: 13,
-        borderRadius: 8,
-        padding: 6,
-        display: 'ALWAYS',
-        bgColor: '#ffffff',
-        color: '#10b981',
-        borderWidth: 1,
-        borderColor: '#d1fae5'
-      }
+      callout: getTrackEndpointCallout('start')
     },
     {
       id: 2,
       latitude: pts[pts.length - 1].gpsLat,
       longitude: pts[pts.length - 1].gpsLng,
-      width: 1,
-      height: 1,
+      width: endpointSize.width,
+      height: endpointSize.height,
       anchor: { x: 0.5, y: 0.5 },
-      callout: {
-        content: '🔴 终点',
-        fontSize: 13,
-        borderRadius: 8,
-        padding: 6,
-        display: 'ALWAYS',
-        bgColor: '#ffffff',
-        color: '#ef4444',
-        borderWidth: 1,
-        borderColor: '#fecdd3'
-      }
+      callout: getTrackEndpointCallout('end')
     }
   ]
 
@@ -385,6 +379,18 @@ onMounted(() => {
 .track-map {
   width: 100%;
   height: 100%;
+}
+
+.map-native-placeholder {
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(135deg, #eef2ff, #f8fafc);
+  color: var(--text-muted);
+  font-size: 25rpx;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .map-legend {

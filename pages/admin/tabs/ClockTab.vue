@@ -15,7 +15,7 @@
     </view>
 
     <!-- 地图区域 - 固定不滚动 -->
-    <view class="map-area" v-if="!showFieldModal">
+    <view class="map-area" v-if="!showFieldModal && !showLateModal && !deviceRiskDialog.visible">
       <map
         id="clockMap"
         class="clock-map"
@@ -26,14 +26,14 @@
         :circles="circles"
         :polyline="polylines"
         :include-points="includePoints"
-        :show-location="true"
+        :show-location="showNativeMapLocation"
         :enable-zoom="true"
         :enable-scroll="true"
       />
     </view>
 
     <!-- 定位信息面板 - 独立于地图外部 -->
-    <view class="info-panel" v-if="!showFieldModal">
+    <view class="info-panel" v-if="!showFieldModal && !showLateModal && !deviceRiskDialog.visible">
       <view class="info-header">
         <view class="info-addr-wrap">
           <view class="icon-location"></view>
@@ -61,17 +61,22 @@
       </view>
     </view>
 
+    <view v-else-if="deviceRiskDialog.visible" class="risk-placeholder">
+      <text class="risk-placeholder-title">异常打卡处理中</text>
+      <text class="risk-placeholder-desc">请先完成风险确认，地图将暂时收起</text>
+    </view>
+
     <!-- 可滚动内容区 -->
-    <scroll-view scroll-y class="scroll-content" refresher-enabled :refresher-triggered="refreshing" @refresherrefresh="onRefresh">
+    <scroll-view v-if="!deviceRiskDialog.visible" scroll-y class="scroll-content" :class="{ 'is-modal-open': isModalOverlayActive }" refresher-enabled :refresher-triggered="refreshing" @refresherrefresh="onRefresh">
     <!-- 打卡按钮区 -->
     <view class="btn-area">
       <view v-if="!clockWindow.show" class="clockin-btn off">
         <text class="time-text">{{ timeStr }}</text>
         <text class="action-text">{{ clockWindow.text }}</text>
       </view>
-      <view v-else-if="!isLocated" class="clockin-btn locating">
+      <view v-else-if="!isLocated" class="clockin-btn locating" @click="retryLocation">
         <text class="time-text">...</text>
-        <text class="action-text">正在定位</text>
+        <text class="action-text">{{ locationActionText }}</text>
       </view>
       <view v-else-if="isInRange" class="clockin-btn primary" :class="{ done: clockWindow.disabled || submitting || !canClock }" @click="handleClock">
         <text class="time-text">{{ timeStr }}</text>
@@ -87,6 +92,7 @@
     <text class="hint-text warn" v-if="clockWindow.statusHint">{{ clockWindow.statusHint }}</text>
     <text class="hint-text" v-else-if="clockWindow.nextHint">{{ clockWindow.nextHint }}</text>
     <text class="hint-text" v-else-if="!canClock && isLocated">{{ cannotClockReason }}</text>
+    <text class="hint-text warn" v-else-if="locationFailed">定位失败，请开启定位权限后点击重试</text>
     <text class="hint-text warn" v-if="overrideHint">{{ overrideHint }}</text>
     <text class="hint-text ok" v-else-if="gpsAccuracy > 0 && gpsAccuracy <= 100">定位精度 {{ gpsAccuracy }}m</text>
     <text class="hint-text warn" v-else-if="gpsAccuracy > 100">定位精度 {{ gpsAccuracy }}m · 精度不足</text>
@@ -97,26 +103,30 @@
         <view class="today-bar" :class="hasClockIn ? 'bar-ok' : 'bar-wait'"></view>
         <view class="today-info">
           <text class="today-label">上班</text>
-          <text class="today-val absent" v-if="clockInStatus === 4">缺勤</text>
-          <text class="today-val" :class="clockInTime ? getStatusCls(clockInStatus) : 'muted'" v-else>
+          <text class="today-val absent" v-if="clockInStatus === 4 && clockInDisplayStatus !== 'makeup'">缺勤</text>
+          <text class="today-val" :class="clockInTime ? getStatusCls(clockInDisplayStatus || clockInStatus) : 'muted'" v-else>
             {{ clockInTime || '--:--' }}
           </text>
         </view>
-        <text class="today-tag" :class="clockInTime ? getStatusCls(clockInStatus) : 'muted'" v-if="clockInTime && clockInStatus > 0 && clockInStatus !== 4">{{ getStatusName(clockInStatus) }}</text>
+        <text class="today-tag" :class="clockInTime ? getStatusCls(clockInDisplayStatus || clockInStatus) : 'muted'" v-if="clockInTime && shouldShowStatusTag(clockInDisplayStatus, clockInStatus)">{{ getStatusName(clockInDisplayStatus || clockInStatus, clockInDisplayText) }}</text>
         <text class="today-tag ok" v-else-if="clockInTime && clockInStatus === 0">正常</text>
+        <text class="today-tag warn" v-if="clockInDeviceRisk">{{ getDeviceRiskName(clockInDeviceRisk) }}</text>
+        <text class="today-tag warn" v-if="clockInLocationRisk">{{ clockInLocationRisk }}</text>
       </view>
       <view class="today-divider"></view>
       <view class="today-row">
         <view class="today-bar" :class="hasClockOut ? 'bar-ok' : 'bar-wait'"></view>
         <view class="today-info">
           <text class="today-label">下班</text>
-          <text class="today-val absent" v-if="clockOutStatus === 4">缺勤</text>
-          <text class="today-val" :class="clockOutTime ? getStatusCls(clockOutStatus) : 'muted'" v-else>
+          <text class="today-val absent" v-if="clockOutStatus === 4 && clockOutDisplayStatus !== 'makeup'">缺勤</text>
+          <text class="today-val" :class="clockOutTime ? getStatusCls(clockOutDisplayStatus || clockOutStatus) : 'muted'" v-else>
             {{ clockOutTime || '--:--' }}
           </text>
         </view>
-        <text class="today-tag" :class="clockOutTime ? getStatusCls(clockOutStatus) : 'muted'" v-if="clockOutTime && clockOutStatus > 0 && clockOutStatus !== 4">{{ getStatusName(clockOutStatus) }}</text>
+        <text class="today-tag" :class="clockOutTime ? getStatusCls(clockOutDisplayStatus || clockOutStatus) : 'muted'" v-if="clockOutTime && shouldShowStatusTag(clockOutDisplayStatus, clockOutStatus)">{{ getStatusName(clockOutDisplayStatus || clockOutStatus, clockOutDisplayText) }}</text>
         <text class="today-tag ok" v-else-if="clockOutTime && clockOutStatus === 0">正常</text>
+        <text class="today-tag warn" v-if="clockOutDeviceRisk">{{ getDeviceRiskName(clockOutDeviceRisk) }}</text>
+        <text class="today-tag warn" v-if="clockOutLocationRisk">{{ clockOutLocationRisk }}</text>
       </view>
       <view class="today-footer" v-if="attendanceConfig.workStartTime">
         <text class="today-footer-text">{{ attendanceConfig.workStartTime }} - {{ attendanceConfig.workEndTime }} · {{ attendanceConfig.isSummer ? '夏令时' : '冬令时' }}</text>
@@ -221,20 +231,145 @@
         </view>
       </view>
     </view>
+
+    <view class="field-modal" v-if="showLateModal" @click.self="closeLateModal">
+      <view class="field-modal-dialog">
+        <view class="field-modal-content">
+          <scroll-view scroll-y class="field-modal-scroll" show-scrollbar="false">
+            <view class="field-modal-hero late-hero">
+              <view class="field-modal-topline">
+                <view class="field-hero-badge late-badge">
+                  <text class="field-hero-badge-text">{{ isFieldLateClock ? '外勤迟到' : '迟到打卡' }}</text>
+                </view>
+                <text class="field-modal-caption">{{ isFieldLateClock ? '请补充迟到原因、外勤说明与现场照片' : '请补充迟到原因与公司现场照片' }}</text>
+              </view>
+              <text class="field-modal-title">{{ isFieldLateClock ? '确认外勤迟到打卡' : '确认已到达公司' }}</text>
+              <view class="field-hero-meta">
+                <text class="field-hero-meta-item">迟到原因必填</text>
+                <text class="field-hero-meta-item" v-if="isFieldLateClock">外勤说明必填</text>
+                <text class="field-hero-meta-item">现场照片必传</text>
+              </view>
+            </view>
+
+            <view class="field-section-card">
+              <view class="field-section-head">
+                <text class="field-section-title">当前位置</text>
+              </view>
+              <view class="field-address-chip">
+                <view class="icon-location field-address-icon"></view>
+                <text class="field-address-text">{{ displayAddr }}</text>
+              </view>
+            </view>
+
+            <view class="field-section-card" v-if="isFieldLateClock">
+              <view class="field-section-head">
+                <text class="field-section-title">外勤说明</text>
+                <text class="field-count-text">{{ lateFieldReason.length }}/200</text>
+              </view>
+              <textarea
+                class="field-textarea"
+                v-model="lateFieldReason"
+                placeholder="请填写拜访对象、外勤事项或现场情况"
+                :maxlength="200"
+              ></textarea>
+            </view>
+
+            <view class="field-section-card">
+              <view class="field-section-head">
+                <text class="field-section-title">迟到原因</text>
+                <text class="field-count-text">{{ lateReason.length }}/200</text>
+              </view>
+              <textarea
+                class="field-textarea"
+                v-model="lateReason"
+                placeholder="请填写迟到原因"
+                :maxlength="200"
+              ></textarea>
+            </view>
+
+            <view class="field-section-card">
+              <view class="field-section-head">
+                <text class="field-section-title">现场照片</text>
+                <text class="field-photo-status" :class="latePhotoStateClass">{{ latePhotoStateText }}</text>
+              </view>
+              <view
+                v-if="!latePhotoPreview"
+                class="field-photo-upload"
+                :class="{ 'is-uploading': latePhotoUploading }"
+                @click="takeLateScenePhoto"
+              >
+                <view class="icon-camera"></view>
+                <text class="field-photo-upload-title">{{ latePhotoUploading ? '照片上传中...' : '拍摄现场照片' }}</text>
+                <text class="field-photo-upload-desc">建议拍摄公司门头、工位或办公现场</text>
+              </view>
+              <view v-else class="field-photo-preview-wrap">
+                <image class="field-photo-image" :src="latePhotoPreview" mode="aspectFill" @click="previewLateScenePhoto" />
+                <view class="field-photo-actions">
+                  <text class="field-link-btn" @click="previewLateScenePhoto">预览</text>
+                  <text class="field-link-btn" @click="takeLateScenePhoto">{{ latePhotoUploading ? '上传中' : '重拍' }}</text>
+                  <text class="field-link-btn danger" v-if="latePhotoUploadError" @click="retryLateScenePhotoUpload">重试上传</text>
+                </view>
+                <text class="field-help-text" v-if="latePhotoUploadError">{{ latePhotoUploadError }}</text>
+                <text class="field-help-text" v-else>照片会作为迟到打卡凭证保存到考勤记录。</text>
+              </view>
+            </view>
+          </scroll-view>
+          <view class="field-modal-btns">
+            <button class="field-cancel-btn" @click="closeLateModal">取消</button>
+            <button class="field-confirm-btn late-confirm" @click="confirmLateClock" :disabled="submitting || latePhotoUploading">
+              {{ submitting ? '提交中...' : latePhotoUploading ? '照片上传中...' : '确认迟到打卡' }}
+            </button>
+          </view>
+        </view>
+      </view>
+    </view>
     </template><!-- v-else end -->
+    <DeviceRiskDialog
+      :visible="deviceRiskDialog.visible"
+      :message="deviceRiskDialog.message"
+      :require-photo="deviceRiskDialog.requirePhoto"
+      :require-remark="deviceRiskDialog.requireRemark"
+      :require-late-reason="deviceRiskDialog.requireLateReason"
+      :require-field-reason="deviceRiskDialog.requireFieldReason"
+      :remark="deviceRiskDialog.remark"
+      :late-reason="deviceRiskDialog.lateReason"
+      :field-reason="deviceRiskDialog.fieldReason"
+      @update:remark="updateDeviceRiskRemark"
+      @update:lateReason="updateDeviceRiskLateReason"
+      @update:fieldReason="updateDeviceRiskFieldReason"
+      @confirm="confirmDeviceRiskDialog"
+      @contact="contactDeviceRiskAdmin"
+      @cancel="cancelDeviceRiskDialog"
+    />
   </view>
 </template>
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
+import DeviceRiskDialog from '@/components/DeviceRiskDialog.vue'
 import { getActiveLocation } from '@/api/location'
-import { clockIn, getMyTodayRecord, getConfigForClock } from '@/api/attendance'
+import { clockIn, precheckClock, getMyTodayRecord, getConfigForClock } from '@/api/attendance'
 import { getGpsTrack } from '@/api/gps'
 import config from '@/config'
 import upload from '@/utils/upload'
 import { useUserStore } from '@/store/modules/user'
 import { isClockExempt } from '@/constants/roles'
 import LocationService from '@/utils/LocationServiceV2.js'
+import { attachTrustedDeviceSignature } from '@/utils/TrustedDeviceService'
+import { collectLocationRiskEvidence, reportLocationRiskEvidence } from '@/utils/LocationRiskCollector'
+import { getWarmClockLocation, rememberClockLocation } from '@/utils/ClockLocationWarmup'
+import { createClockPerfTrace } from '@/utils/ClockPerfTrace'
+import { buildClockDeviceRiskMessage, formatDeviceRisk, sanitizeBackendMessage } from '@/utils/attendanceRiskText'
+import {
+  getMapMarkerSize,
+  getMapPolylineWidth,
+  normalizeMapCircle,
+  normalizeMapCallout,
+  shouldShowNativeMapLocation
+} from '@/utils/platform/map/HarmonyMapStyle.js'
+import HarmonyPermissionGuide from '@/utils/platform/permission/HarmonyPermissionGuide.js'
+
+const CLOCK_SECURITY_EVIDENCE_MAX_AGE_MS = 90 * 1000
 
 const props = defineProps({ visible: Boolean })
 
@@ -251,7 +386,7 @@ const polylines = computed(() => {
     if (i === pts.length || pts[i].trackMode !== pts[segStart].trackMode) {
       const points = pts.slice(segStart, i).map(p => ({ latitude: p.gpsLat, longitude: p.gpsLng }))
       const color = pts[segStart].trackMode === 2 ? '#f59e0b' : '#2563eb'
-      lines.push({ points, color, width: 4, arrowLine: true })
+      lines.push({ points, color, width: getMapPolylineWidth(4), arrowLine: true })
       segStart = i
     }
   }
@@ -293,9 +428,370 @@ const isMockLocation = ref(false)
 const gpsAccuracy = ref(0)
 const offSegments = ref({ morning: false, afternoon: false })
 
+function buildClockAuditRemark() {
+  const parts = []
+  if (gpsAccuracy.value > 0) {
+    parts.push(`gpsAccuracy=${gpsAccuracy.value}m`)
+  }
+  try {
+    const info = uni.getSystemInfoSync()
+    if (info && info.platform) {
+      parts.push(`platform=${info.platform}`)
+    }
+  } catch (e) {}
+  return parts.join(', ')
+}
+
+function normalizeClockRiskFlags(risk) {
+  if (Array.isArray(risk?.riskFlags)) {
+    return risk.riskFlags.join(',')
+  }
+  return risk?.riskFlags || ''
+}
+
+function summarizeClockRiskEvidence(data = {}) {
+  const risk = data.locationRisk || data
+  return {
+    riskFlags: normalizeClockRiskFlags(risk),
+    clientMocked: !!risk.clientMocked,
+    developerMode: risk.developerMode,
+    mockLocationEnabled: risk.mockLocationEnabled,
+    provider: risk.provider || '',
+    appPlatform: risk.appPlatform || '',
+    gpsAccuracy: risk.gpsAccuracy,
+    sampleCount: risk.sampleCount,
+    distanceToCompany: risk.distanceToCompany,
+    networkType: risk.networkType || '',
+    trustedDeviceId: data.trustedDeviceId || '',
+    hasTrustedSignature: !!data.trustedSignature,
+    deviceType: data.deviceType || '',
+    deviceModel: data.deviceModel || '',
+    clockRequestId: data.clockRequestId || ''
+  }
+}
+
+function logClockRiskEvidence(stage, data = {}, extra = {}) {
+  try {
+    console.warn('[clock-risk]', stage, {
+      ...summarizeClockRiskEvidence(data),
+      ...extra
+    })
+  } catch (e) {}
+}
+
+function logClockSubmitError(stage, error, data = {}, extra = {}) {
+  logClockRiskEvidence(stage, data, {
+    error: error?.msg || error?.message || String(error || ''),
+    code: error?.code || '',
+    ...extra
+  })
+}
+
+function getClockPerfMeta() {
+  let platform = ''
+  try {
+    platform = (uni.getSystemInfoSync() || {}).platform || ''
+  } catch (e) {}
+  return {
+    platform,
+    clockType: clockWindow.value.type || ''
+  }
+}
+
+async function runClockPerfStep(perfTrace, name, fn) {
+  return perfTrace ? perfTrace.measure(name, fn) : fn()
+}
+
+async function attachClockSecurityEvidence(data, perfTrace = null) {
+  try {
+    data.locationRisk = await runClockPerfStep(perfTrace, 'locationRisk.collect', () => collectLocationRiskEvidence({
+      currentLocation: {
+        latitude: userLat.value,
+        longitude: userLng.value,
+        accuracy: gpsAccuracy.value
+      },
+      distanceToCompany: distance.value >= 0 ? distance.value : 0
+    }))
+  } catch (e) {
+    console.warn('[location-risk] collect skipped:', e)
+    data.locationRisk = {
+      gpsAccuracy: gpsAccuracy.value || 0,
+      sampleCount: 0,
+      distanceToCompany: distance.value >= 0 ? distance.value : 0,
+      riskFlags: ['CLIENT_COLLECT_FAILED']
+    }
+  }
+
+  logClockRiskEvidence('collected', data)
+  await runClockPerfStep(perfTrace, 'trustedDevice.attachSignatureTotal', () =>
+    attachTrustedDeviceSignature(data, { silent: false, perfTrace })
+  )
+  logClockRiskEvidence('signed', data)
+
+  data.__clockSecurityEvidenceAt = Date.now()
+  return data
+}
+
+function getClockDeviceInfo() {
+  let token = uni.getStorageSync('clock_device_token')
+  if (!token) {
+    token = `app-${Date.now()}-${Math.random().toString(36).slice(2)}`
+    uni.setStorageSync('clock_device_token', token)
+  }
+  let info = {}
+  try {
+    info = uni.getSystemInfoSync() || {}
+  } catch (e) {}
+  return {
+    deviceToken: token,
+    deviceType: info.platform || 'app',
+    deviceModel: [info.brand, info.model].filter(Boolean).join(' ') || info.deviceModel || 'app'
+  }
+}
+
+function createClockRequestId() {
+  return `clock-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+}
+
+function buildDeviceRiskMessage(check) {
+  return buildClockDeviceRiskMessage(check)
+}
+
+const emptyDeviceRiskDialog = () => ({
+  visible: false,
+  message: '',
+  requirePhoto: false,
+  requireRemark: false,
+  requireLateReason: false,
+  requireFieldReason: false,
+  remark: '',
+  lateReason: '',
+  fieldReason: '',
+  resolver: null
+})
+const deviceRiskDialog = ref(emptyDeviceRiskDialog())
+
+const isModalOverlayActive = computed(() => {
+  return !!showFieldModal.value || !!showLateModal.value || !!deviceRiskDialog.value.visible
+})
+
+function normalizeDeviceRiskDialogContext(context = {}) {
+  if (typeof context === 'string') {
+    return { remark: context }
+  }
+  return context || {}
+}
+
+function openDeviceRiskDialog(check, context = {}) {
+  const dialogContext = normalizeDeviceRiskDialogContext(context)
+  return new Promise(resolve => {
+    deviceRiskDialog.value = {
+      visible: true,
+      message: buildDeviceRiskMessage(check),
+      requirePhoto: !!check.requirePhoto || !!dialogContext.requirePhoto,
+      requireRemark: true,
+      requireLateReason: !!dialogContext.requireLateReason,
+      requireFieldReason: !!dialogContext.requireFieldReason,
+      remark: dialogContext.remark || '',
+      lateReason: dialogContext.lateReason || '',
+      fieldReason: dialogContext.fieldReason || '',
+      resolver: resolve
+    }
+  })
+}
+
+function finishDeviceRiskDialog(action, payload = {}) {
+  const resolver = deviceRiskDialog.value.resolver
+  deviceRiskDialog.value = emptyDeviceRiskDialog()
+  if (resolver) {
+    resolver({
+      action,
+      remark: (payload.remark || '').trim(),
+      photo: payload.photo || '',
+      lateReason: (payload.lateReason || '').trim(),
+      fieldReason: (payload.fieldReason || '').trim()
+    })
+  }
+}
+
+function updateDeviceRiskRemark(value) {
+  deviceRiskDialog.value.remark = value || ''
+}
+
+function updateDeviceRiskLateReason(value) {
+  deviceRiskDialog.value.lateReason = value || ''
+}
+
+function updateDeviceRiskFieldReason(value) {
+  deviceRiskDialog.value.fieldReason = value || ''
+}
+
+function confirmDeviceRiskDialog(payload = {}) {
+  finishDeviceRiskDialog('continue', {
+    remark: payload.remark || deviceRiskDialog.value.remark,
+    photo: payload.photo || '',
+    lateReason: payload.lateReason || deviceRiskDialog.value.lateReason,
+    fieldReason: payload.fieldReason || deviceRiskDialog.value.fieldReason
+  })
+}
+
+function contactDeviceRiskAdmin() {
+  finishDeviceRiskDialog('contact')
+}
+
+function cancelDeviceRiskDialog() {
+  finishDeviceRiskDialog('cancel')
+}
+
+async function applyDeviceApproval(data, context = {}, perfTrace = null) {
+  const approvalContext = normalizeDeviceRiskDialogContext(context)
+  Object.assign(data, getClockDeviceInfo())
+  const res = await runClockPerfStep(perfTrace, 'clock.precheckRequest', () => precheckClock(data))
+  const check = res.data || {}
+  if (!check.risk && !check.mismatch) return true
+  if (check.allowContinue === false) {
+    uni.showToast({ title: sanitizeBackendMessage(check.message || '当前手机暂不可继续打卡', '当前手机暂不可继续打卡'), icon: 'none' })
+    return false
+  }
+  const action = await runClockPerfStep(perfTrace, 'clock.deviceRiskDialogWait', () => openDeviceRiskDialog(check, {
+    remark: data.abnormalRemark || approvalContext.remark || '',
+    lateReason: data.lateReason || approvalContext.lateReason || '',
+    fieldReason: data.fieldReason || approvalContext.fieldReason || '',
+    requireLateReason: !!approvalContext.requireLateReason,
+    requireFieldReason: !!approvalContext.requireFieldReason,
+    requirePhoto: !!approvalContext.requirePhoto
+  }))
+  if (action.action === 'contact') {
+    uni.showToast({ title: '请联系管理员处理设备绑定', icon: 'none' })
+    return false
+  }
+  if (action.action !== 'continue') return false
+  data.scenePhoto = action.photo || data.scenePhoto || ''
+  const photoRequired = !!check.requirePhoto || !!approvalContext.requirePhoto
+  if (photoRequired && !data.scenePhoto) {
+    uni.showToast({ title: '请先拍摄现场照片', icon: 'none' })
+    return false
+  }
+  const abnormalRemark = (action.remark || data.abnormalRemark || approvalContext.remark || '').trim()
+  if (!abnormalRemark) {
+    uni.showToast({ title: '请填写继续打卡原因', icon: 'none' })
+    return false
+  }
+  data.abnormalRemark = abnormalRemark
+  if (approvalContext.requireLateReason) {
+    const inlineLateReason = (action.lateReason || data.lateReason || approvalContext.lateReason || '').trim()
+    if (!inlineLateReason) {
+      uni.showToast({ title: '请填写迟到原因', icon: 'none' })
+      return false
+    }
+    data.lateReason = inlineLateReason
+    data.lateScenePhoto = data.lateScenePhoto || data.scenePhoto || ''
+  }
+  if (approvalContext.requireFieldReason) {
+    const inlineFieldReason = (action.fieldReason || data.fieldReason || approvalContext.fieldReason || '').trim()
+    if (!inlineFieldReason) {
+      uni.showToast({ title: '请填写外勤说明', icon: 'none' })
+      return false
+    }
+    data.isFieldWork = 1
+    data.fieldReason = inlineFieldReason
+    data.scenePhoto = data.scenePhoto || action.photo || ''
+  }
+  data.deviceMismatchConfirmed = 1
+  data.deviceRiskConfirmed = 1
+  data.deviceRiskType = check.riskType || (check.mismatch ? 'OTHER_USER_DEVICE' : 'NON_PRIMARY_DEVICE')
+  data.riskLevel = check.riskLevel || 'medium'
+  data.riskTypes = check.riskTypes || data.deviceRiskType
+  data.deviceOwnerId = check.ownerId || null
+  data.deviceOwnerName = check.ownerName || ''
+  data.abnormalScenePhoto = data.scenePhoto || ''
+  data.abnormalProcessStatus = 'pending'
+  data.__deviceRiskInlineCompleted = true
+  const riskText = formatDeviceRisk({ ...check, deviceRiskType: data.deviceRiskType })
+  data.remark = [
+    data.remark,
+    `异常原因：${riskText}`,
+    check.ownerName ? `疑似归属：${check.ownerName}` : ''
+  ].filter(Boolean).join('；')
+  return true
+}
+
+const pendingDeviceClockData = ref(null)
+
+function clearPendingDeviceClockData() {
+  pendingDeviceClockData.value = null
+}
+
+function stripClientOnlyClockData(data = {}) {
+  const { __deviceRiskInlineCompleted, __clockSecurityEvidenceAt, ...submitData } = data
+  return submitData
+}
+
+function isPreparedClockData(data) {
+  return !!data && typeof data === 'object' && (
+    data.__deviceRiskInlineCompleted ||
+    Object.prototype.hasOwnProperty.call(data, 'gpsLat') ||
+    Object.prototype.hasOwnProperty.call(data, 'deviceRiskConfirmed')
+  )
+}
+
+async function prepareDeviceApprovedClockData(context = {}, perfTrace = null) {
+  const data = {
+    clockRequestId: createClockRequestId(),
+    gpsLat: userLat.value,
+    gpsLng: userLng.value,
+    address: getSubmitAddress(),
+    remark: buildClockAuditRemark(),
+    isHalfDay: clockWindow.value.type === 'clockIn' && getCurrentSegment() === 'afternoon' ? 1 : 0
+  }
+  await attachClockSecurityEvidence(data, perfTrace)
+  const deviceApproved = await applyDeviceApproval(data, context, perfTrace)
+  if (!deviceApproved) return null
+  pendingDeviceClockData.value = { ...data }
+  return data
+}
+
+async function getOrPrepareDeviceClockData() {
+  if (pendingDeviceClockData.value) {
+    return { ...pendingDeviceClockData.value }
+  }
+  return await prepareDeviceApprovedClockData()
+}
+
+function primeLateFormFromDeviceClockData(data) {
+  const photo = data && (data.scenePhoto || data.abnormalScenePhoto)
+  if (photo && !lateScenePhotoUrl.value) {
+    lateScenePhotoUrl.value = photo
+    latePhotoUploadError.value = ''
+  }
+}
+
+function primeFieldFormFromDeviceClockData(data) {
+  const photo = data && (data.scenePhoto || data.abnormalScenePhoto)
+  if (photo && !scenePhotoUrl.value) {
+    scenePhotoUrl.value = photo
+    scenePhotoUploadError.value = ''
+  }
+}
+
+function hasFreshClockSecurityEvidence(data = {}) {
+  const evidenceAt = Number(data.__clockSecurityEvidenceAt || 0)
+  if (!evidenceAt || Date.now() - evidenceAt > CLOCK_SECURITY_EVIDENCE_MAX_AGE_MS) {
+    return false
+  }
+  return !!(data.locationRisk && data.trustedDeviceId && data.trustedChallengeId && data.trustedSignature)
+}
+
+async function ensureFreshClockSecurityEvidence(data, perfTrace = null) {
+  if (hasFreshClockSecurityEvidence(data)) return data
+  await attachClockSecurityEvidence(data, perfTrace)
+  return data
+}
+
 function checkMockLocation(res) {
   // #ifdef APP-PLUS
   if (res.isFromMockProvider || res.isMocked) {
+    reportMockLocationAttempt(res, 'CLIENT_MOCKED')
     isMockLocation.value = true
     securityWarning.value = '检测到模拟定位，禁止打卡'
     return true
@@ -306,6 +802,7 @@ function checkMockLocation(res) {
     const cr = activity.getContentResolver()
     const mockEnabled = Settings.Secure.getInt(cr, Settings.Secure.ALLOW_MOCK_LOCATION, 0)
     if (mockEnabled !== 0) {
+      reportMockLocationAttempt(res, 'MOCK_LOCATION_ENABLED')
       isMockLocation.value = true
       securityWarning.value = '请关闭开发者选项中的模拟定位'
       return true
@@ -315,6 +812,14 @@ function checkMockLocation(res) {
   isMockLocation.value = false
   if (securityWarning.value.includes('模拟定位')) securityWarning.value = ''
   return false
+}
+
+function reportMockLocationAttempt(res, flag) {
+  reportLocationRiskEvidence({
+    currentLocation: res || {},
+    distanceToCompany: distance.value >= 0 ? distance.value : 0
+  }, [flag, 'CLOCK_BLOCKED_BY_CLIENT'])
+    .catch(e => console.warn('[location-risk] mock report skipped:', e))
 }
 
 function getCurrentMinutes() {
@@ -399,6 +904,8 @@ const displayAddr = computed(() => {
 
 const isInRange = computed(() => distance.value >= 0 && distance.value <= checkRadius.value)
 const isLocated = computed(() => userLat.value !== 0 && userLng.value !== 0)
+const locationFailed = ref(false)
+const locationActionText = computed(() => locationFailed.value ? '定位失败，点击重试' : '正在定位')
 const distanceDisplay = computed(() => {
   if (distance.value < 0) return '--'
   if (distance.value >= 1000) return (distance.value / 1000).toFixed(1) + 'km'
@@ -418,21 +925,24 @@ const mapScale = computed(() => {
 
 const mapLat = computed(() => userLat.value || companyLat.value || 28.04)
 const mapLng = computed(() => userLng.value || companyLng.value || 119.18)
+const showNativeMapLocation = computed(() => shouldShowNativeMapLocation())
 
 const markers = computed(() => {
   const list = []
   if (companyLat.value && companyLng.value) {
+    const size = getMapMarkerSize('company')
     list.push({
       id: 1, latitude: companyLat.value, longitude: companyLng.value,
-      width: 36, height: 36, iconPath: '/static/images/marker_company.png',
-      callout: { content: companyName.value, display: 'ALWAYS', fontSize: 14, fontWeight: 'bold', borderRadius: 12, padding: 10, bgColor: '#ffffff', color: '#BFA2DB', borderWidth: 1, borderColor: '#F0E8F5' }
+      width: size.width, height: size.height, iconPath: '/static/images/marker_company.png',
+      callout: normalizeMapCallout({ content: companyName.value, display: 'ALWAYS', fontSize: 14, fontWeight: 'bold', borderRadius: 12, padding: 10, bgColor: '#ffffff', color: '#BFA2DB', borderWidth: 1, borderColor: '#F0E8F5' })
     })
   }
   if (userLat.value && userLng.value) {
+    const size = getMapMarkerSize('user')
     list.push({
       id: 2, latitude: userLat.value, longitude: userLng.value,
-      width: 28, height: 28, iconPath: '/static/images/marker_user.png', anchor: { x: 0.5, y: 0.5 },
-      callout: { content: '我的位置', display: 'ALWAYS', fontSize: 13, fontWeight: 'bold', borderRadius: 12, padding: 10, bgColor: '#ffffff', color: '#9AD1E0', borderWidth: 1, borderColor: '#EBF7FA' }
+      width: size.width, height: size.height, iconPath: '/static/images/marker_user.png', anchor: { x: 0.5, y: 0.5 },
+      callout: normalizeMapCallout({ content: '我的位置', display: 'ALWAYS', fontSize: 13, fontWeight: 'bold', borderRadius: 12, padding: 10, bgColor: '#ffffff', color: '#9AD1E0', borderWidth: 1, borderColor: '#EBF7FA' })
     })
   }
   return list
@@ -442,11 +952,11 @@ const circles = computed(() => {
   const list = []
   if (!companyLat.value || !companyLng.value) return list
   const lat = companyLat.value, lng = companyLng.value, r = checkRadius.value
-  list.push({ latitude: lat, longitude: lng, radius: r * 1.15, strokeWidth: 0, color: '#00000000', fillColor: '#BFA2DB10' })
-  list.push({ latitude: lat, longitude: lng, radius: r, strokeWidth: 3, color: '#BFA2DB40', fillColor: '#BFA2DB25' })
-  list.push({ latitude: lat, longitude: lng, radius: r * 0.3, strokeWidth: 0, color: '#00000000', fillColor: '#BFA2DB10' })
+  list.push(normalizeMapCircle({ latitude: lat, longitude: lng, radius: r * 1.15, strokeWidth: 0, color: '#00000000', fillColor: '#BFA2DB10' }, 'outer'))
+  list.push(normalizeMapCircle({ latitude: lat, longitude: lng, radius: r, strokeWidth: 3, color: '#BFA2DB40', fillColor: '#BFA2DB25' }, 'main'))
+  list.push(normalizeMapCircle({ latitude: lat, longitude: lng, radius: r * 0.3, strokeWidth: 0, color: '#00000000', fillColor: '#BFA2DB10' }, 'inner'))
   if (userLat.value && userLng.value) {
-    list.push({ latitude: userLat.value, longitude: userLng.value, radius: 30, strokeWidth: 2, color: '#9AD1E050', fillColor: '#9AD1E020' })
+    list.push(normalizeMapCircle({ latitude: userLat.value, longitude: userLng.value, radius: 30, strokeWidth: 2, color: '#9AD1E050', fillColor: '#9AD1E020' }, 'user'))
   }
   return list
 })
@@ -492,14 +1002,19 @@ function getSubmitAddress() {
   return getCoordinateAddress()
 }
 
-function processLocationResult(res) {
+function processLocationResult(res, options = {}) {
   if (checkMockLocation(res)) return
+  if (options.remember !== false) {
+    rememberClockLocation(res, 'clock-tab')
+  }
+  locationFailed.value = false
   userLat.value = res.latitude
   userLng.value = res.longitude
   gpsAccuracy.value = Math.round(res.accuracy || res.horizontalAccuracy || 0)
 
   const nativeAddress = (res.address || '').trim()
   if (nativeAddress) {
+    addressState.requestId += 1
     currentAddr.value = nativeAddress
     lastValidAddr.value = nativeAddress
     addressState.lastLat = res.latitude
@@ -533,10 +1048,14 @@ async function getAddressFromCoords(lng, lat) {
         extensions: 'base'
       }
     })
-    if (requestId !== addressState.requestId) return
+    if (requestId !== addressState.requestId) {
+      return
+    }
     if (response.data.status === '1' && response.data.regeocode) {
       const formattedAddress = (response.data.regeocode.formatted_address || '').trim()
-      if (!formattedAddress) return
+      if (!formattedAddress) {
+        return
+      }
       currentAddr.value = formattedAddress
       lastValidAddr.value = formattedAddress
       addressState.lastLat = lat
@@ -548,15 +1067,29 @@ async function getAddressFromCoords(lng, lat) {
   }
 }
 
+function applyWarmClockLocation() {
+  const warmLocation = getWarmClockLocation({ maxAgeMs: 30000 })
+  if (!warmLocation) return false
+  processLocationResult(warmLocation, { remember: false })
+  return true
+}
+
 function getLocation() {
   uni.getLocation({
     type: 'gcj02', altitude: true, isHighAccuracy: true, highAccuracyExpireTime: 10000,
-    success(res) { processLocationResult(res) },
-    fail() {
+    success(res) {
+      processLocationResult(res)
+    },
+    fail(err) {
+      HarmonyPermissionGuide.handleLocationFailure(err)
       uni.getLocation({
         type: 'gcj02',
-        success(res2) { processLocationResult(res2) },
-        fail() {
+        success(res2) {
+          processLocationResult(res2)
+        },
+        fail(err2) {
+          locationFailed.value = true
+          HarmonyPermissionGuide.handleLocationFailure(err2)
           if (!lastValidAddr.value) currentAddr.value = '定位失败，请检查权限'
         }
       })
@@ -564,11 +1097,25 @@ function getLocation() {
   })
 }
 
+function retryLocation() {
+  locationFailed.value = false
+  currentAddr.value = lastValidAddr.value || '定位中...'
+  getLocation()
+}
+
 // ========== 打卡记录 & 考勤配置 ==========
 const clockInTime = ref('')
 const clockOutTime = ref('')
 const clockInStatus = ref(0)
 const clockOutStatus = ref(0)
+const clockInDisplayStatus = ref('')
+const clockOutDisplayStatus = ref('')
+const clockInDisplayText = ref('')
+const clockOutDisplayText = ref('')
+const clockInDeviceRisk = ref('')
+const clockOutDeviceRisk = ref('')
+const clockInLocationRisk = ref('')
+const clockOutLocationRisk = ref('')
 const hasClockIn = ref(false)
 const hasClockOut = ref(false)
 const hasMorningClockIn = ref(false)
@@ -577,6 +1124,8 @@ const hasAfternoonClockIn = ref(false)
 const attendanceConfig = ref({
   workStartTime: '',
   workEndTime: '',
+  clockOutStartTime: '',
+  clockOutEndTime: '',
   morningEndTime: '',
   afternoonStartTime: '',
   afternoonCheckinStart: '',
@@ -627,10 +1176,14 @@ const clockWindow = computed(() => {
 
   const clockInStart = startMinutes - 30
   const clockInEnd = startMinutes + 30
-  const clockOutStart = endMinutes - 30
-  const clockOutEnd = endMinutes + 30
+  let clockOutStart = parseTimeToMinutes(attendanceConfig.value.clockOutStartTime, endMinutes - 30)
+  let clockOutEnd = parseTimeToMinutes(attendanceConfig.value.clockOutEndTime, endMinutes + 30)
+  if (clockOutStart > clockOutEnd) {
+    clockOutStart = endMinutes - 30
+    clockOutEnd = endMinutes + 30
+  }
   const morningClocked = hasMorningClockIn.value
-  const afternoonClocked = hasAfternoonClockIn.value
+  const afternoonClocked = hasMorningClockIn.value || hasAfternoonClockIn.value
 
   if (currentMinutes < morningEndMinutes) {
     if (currentMinutes >= clockInStart && currentMinutes <= clockInEnd) {
@@ -715,18 +1268,38 @@ const clockWindow = computed(() => {
   }
 })
 
-function getStatusName(s) {
+function getStatusName(s, displayText = '') {
+  if (s === 'makeup') return displayText || '补卡'
+  if (displayText) return displayText
   return { 0:'正常', 1:'迟到', 2:'早退', 3:'缺卡', 4:'缺勤', 5:'请假', 6:'调休' }[s] || ''
 }
 function getStatusCls(s) {
+  if (s === 'makeup') return 'makeup'
   return { 0:'ok', 1:'late', 2:'early', 3:'absent', 4:'absent', 5:'leave', 6:'off' }[s] || 'ok'
+}
+function shouldShowStatusTag(displayStatus, status) {
+  if (displayStatus === 'makeup') return true
+  const value = Number(status)
+  return value > 0 && value !== 4
+}
+function getDeviceRiskName(type) {
+  return formatDeviceRisk(type, '疑似异常设备')
+}
+
+function isLocationRiskRecord(record) {
+  return !!record && String(record.riskTypes || '').split(',').includes('LOCATION_RISK')
+}
+
+function getLocationRiskName(record) {
+  if (!isLocationRiskRecord(record)) return ''
+  return record.riskLevel === 'high' ? '定位高风险' : '定位异常'
 }
 
 function isOffRecord(record) {
   if (!record) return false
   const status = Number(record.status)
   const attendanceType = Number(record.attendanceType)
-  return status === 5 || status === 6 || (status === 0 && attendanceType === 3)
+  return status === 4 || status === 5 || status === 6 || (status === 0 && attendanceType === 3)
 }
 
 function recordTimestamp(record) {
@@ -769,20 +1342,30 @@ function resolveOffSegments(records) {
   }
 }
 
-async function loadTodayRecords() {
-  try {
-    clockInTime.value = ''
-    clockOutTime.value = ''
-    clockInStatus.value = 0
-    clockOutStatus.value = 0
-    hasClockIn.value = false
-    hasClockOut.value = false
-    hasMorningClockIn.value = false
-    hasAfternoonClockIn.value = false
-    offSegments.value = { morning: false, afternoon: false }
+let todayRecordsPromise = null
 
+async function doLoadTodayRecords() {
+  try {
     const res = await getMyTodayRecord()
     if (res.code === 200) {
+      clockInTime.value = ''
+      clockOutTime.value = ''
+      clockInStatus.value = 0
+      clockOutStatus.value = 0
+      clockInDisplayStatus.value = ''
+      clockOutDisplayStatus.value = ''
+      clockInDisplayText.value = ''
+      clockOutDisplayText.value = ''
+      clockInDeviceRisk.value = ''
+      clockOutDeviceRisk.value = ''
+      clockInLocationRisk.value = ''
+      clockOutLocationRisk.value = ''
+      hasClockIn.value = false
+      hasClockOut.value = false
+      hasMorningClockIn.value = false
+      hasAfternoonClockIn.value = false
+      offSegments.value = { morning: false, afternoon: false }
+
       const rows = res.rows || res.data || []
       const { morningOff, afternoonOff } = resolveOffSegments(rows)
       offSegments.value = { morning: morningOff, afternoon: afternoonOff }
@@ -792,6 +1375,10 @@ async function loadTodayRecords() {
         const t = String(inR.clockTime || '')
         clockInTime.value = t.includes(' ') ? t.split(' ')[1].substring(0,5) : t.substring(11,16)
         clockInStatus.value = Number(inR.status) || 0
+        clockInDisplayStatus.value = inR.displayStatus || (inR.makeupCorrected ? 'makeup' : '')
+        clockInDisplayText.value = inR.displayStatusText || ''
+        clockInDeviceRisk.value = inR.deviceRiskType || ''
+        clockInLocationRisk.value = getLocationRiskName(inR)
       }
       hasClockIn.value = hasNormalRecord(rows, 1)
       hasMorningClockIn.value = rows.some(isMorningClockInRecord)
@@ -800,10 +1387,30 @@ async function loadTodayRecords() {
         const t = String(outR.clockTime || '')
         clockOutTime.value = t.includes(' ') ? t.split(' ')[1].substring(0,5) : t.substring(11,16)
         clockOutStatus.value = Number(outR.status) || 0
+        clockOutDisplayStatus.value = outR.displayStatus || (outR.makeupCorrected ? 'makeup' : '')
+        clockOutDisplayText.value = outR.displayStatusText || ''
+        clockOutDeviceRisk.value = outR.deviceRiskType || ''
+        clockOutLocationRisk.value = getLocationRiskName(outR)
       }
       hasClockOut.value = hasNormalRecord(rows, 2)
     }
-  } catch(e) { console.error(e) }
+  } catch(e) {
+    console.error(e)
+  }
+}
+
+async function loadTodayRecords() {
+  if (todayRecordsPromise) {
+    return todayRecordsPromise
+  }
+  todayRecordsPromise = doLoadTodayRecords().finally(() => {
+    todayRecordsPromise = null
+  })
+  return todayRecordsPromise
+}
+
+function refreshTodayRecordsInBackground() {
+  loadTodayRecords().catch(e => console.error(e))
 }
 
 async function loadAttendanceConfig() {
@@ -820,6 +1427,8 @@ async function loadAttendanceConfig() {
         case 'summer_work_start_time': if (isSummer) attendanceConfig.value.workStartTime = val; break
         case 'winter_work_start_time': if (!isSummer) attendanceConfig.value.workStartTime = val; break
         case 'work_end_time': attendanceConfig.value.workEndTime = val; break
+        case 'clock_out_start_time': attendanceConfig.value.clockOutStartTime = val; break
+        case 'clock_out_end_time': attendanceConfig.value.clockOutEndTime = val; break
         case 'am_end_time': attendanceConfig.value.morningEndTime = val; break
         case 'pm_start_time': attendanceConfig.value.afternoonStartTime = val; break
         case 'pm_checkin_earliest': attendanceConfig.value.afternoonCheckinStart = val; break
@@ -836,7 +1445,9 @@ async function loadAttendanceConfig() {
     if (attendanceConfig.value.workStartTime && attendanceConfig.value.workEndTime) {
       LocationService.setWorkingHours(attendanceConfig.value.workStartTime, attendanceConfig.value.workEndTime)
     }
-  } catch(e) { console.error('加载考勤配置失败', e) }
+  } catch(e) {
+    console.error('加载考勤配置失败', e)
+  }
 }
 
 // ========== 打卡提交 ==========
@@ -850,6 +1461,44 @@ async function onRefresh() {
     await loadAttendanceConfig()
     await loadTodayRecords()
   } finally { setTimeout(() => { refreshing.value = false }, 500) }
+}
+
+function getLocalClockTimeText() {
+  if (timeStr.value && timeStr.value !== '--:--') {
+    return timeStr.value
+  }
+  const now = new Date()
+  return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
+}
+
+function getLocalClockStatus(clockType) {
+  if (!clockWindow.value.statusHint) {
+    return 0
+  }
+  return clockType === 1 ? 1 : 2
+}
+
+function applyClockSuccessLocalState(clockType) {
+  const displayTime = getLocalClockTimeText()
+  const status = getLocalClockStatus(clockType)
+  if (clockType === 1) {
+    clockInTime.value = displayTime
+    clockInStatus.value = status
+    clockInDisplayStatus.value = ''
+    clockInDisplayText.value = ''
+    hasClockIn.value = true
+    if (getCurrentSegment() === 'afternoon') {
+      hasAfternoonClockIn.value = true
+    } else {
+      hasMorningClockIn.value = true
+    }
+    return
+  }
+  clockOutTime.value = displayTime
+  clockOutStatus.value = status
+  clockOutDisplayStatus.value = ''
+  clockOutDisplayText.value = ''
+  hasClockOut.value = true
 }
 
 async function confirmOverrideIfNeeded() {
@@ -867,38 +1516,261 @@ async function confirmOverrideIfNeeded() {
 }
 
 async function handleClock() {
+  let activeClockData = null
+  const perfTrace = createClockPerfTrace('normalClock', getClockPerfMeta())
+  perfTrace.mark('clock.click')
   try {
-    if (submitting.value) return
+    if (submitting.value) {
+      perfTrace.finish('skipped', { reason: 'submitting' })
+      return
+    }
     if (!canClock.value) {
+      perfTrace.finish('skipped', { reason: 'cannotClock', message: cannotClockReason.value || '' })
       uni.showToast({ title: cannotClockReason.value || '当前不可打卡', icon: 'none' })
       return
     }
-    if (clockWindow.value.disabled) return
-    const allowOverride = await confirmOverrideIfNeeded()
-    if (!allowOverride) return
-    submitting.value = true
-    const submitAddress = getSubmitAddress()
-    const res = await clockIn({
-      gpsLat: userLat.value,
-      gpsLng: userLng.value,
-      address: submitAddress,
-      isHalfDay: clockWindow.value.type === 'clockIn' && getCurrentSegment() === 'afternoon' ? 1 : 0
-    })
-    if (res.code === 200) {
-      uni.showToast({ title: '打卡成功', icon: 'success' })
-      await loadTodayRecords()
-      uni.$emit('clockSuccess', {
-        clockType: clockWindow.value.type === 'clockIn' ? 1 : 2
-      })
-    } else {
-      uni.showToast({ title: res.msg || '打卡失败', icon: 'none' })
+    if (clockWindow.value.disabled) {
+      perfTrace.finish('skipped', { reason: 'clockWindowDisabled' })
+      return
     }
+    submitting.value = true
+    const lateFlow = isPredictedLateClock()
+    const deviceFirstData = await runClockPerfStep(perfTrace, 'clock.prepareDeviceApprovedData', () => prepareDeviceApprovedClockData({
+      requireLateReason: lateFlow,
+      requirePhoto: lateFlow
+    }, perfTrace))
+    submitting.value = false
+    if (!deviceFirstData) {
+      perfTrace.finish('cancelled', { reason: 'deviceApprovalRejected' })
+      return
+    }
+    if (lateFlow) {
+      if (deviceFirstData.__deviceRiskInlineCompleted) {
+        await confirmLateClock(deviceFirstData, perfTrace)
+        return
+      }
+      primeLateFormFromDeviceClockData(deviceFirstData)
+      showLateModal.value = true
+      perfTrace.finish('waiting_user', { reason: 'lateModalOpened' })
+      return
+    }
+    const deviceFirstAllowOverride = await runClockPerfStep(perfTrace, 'clock.confirmOverrideIfNeeded', () => confirmOverrideIfNeeded())
+    if (!deviceFirstAllowOverride) {
+      clearPendingDeviceClockData()
+      perfTrace.finish('cancelled', { reason: 'overrideCancelled' })
+      return
+    }
+    submitting.value = true
+    activeClockData = stripClientOnlyClockData(deviceFirstData)
+    logClockRiskEvidence('submit', activeClockData, { flow: 'normal' })
+    const deviceFirstRes = await runClockPerfStep(perfTrace, 'clock.submitRequest', () => clockIn(activeClockData))
+    if (deviceFirstRes.code === 200) {
+      const successClockType = clockWindow.value.type === 'clockIn' ? 1 : 2
+      uni.showToast({ title: '打卡成功', icon: 'success' })
+      clearPendingDeviceClockData()
+      applyClockSuccessLocalState(successClockType)
+      refreshTodayRecordsInBackground()
+      perfTrace.mark('clock.refreshTodayRecordsBackgroundQueued')
+      uni.$emit('clockSuccess', {
+        clockType: successClockType
+      })
+      perfTrace.finish('success', { clockType: successClockType })
+    } else {
+      perfTrace.finish('failed', { code: deviceFirstRes.code, msg: deviceFirstRes.msg || '' })
+      logClockRiskEvidence('response_error', activeClockData, {
+        flow: 'normal',
+        code: deviceFirstRes.code,
+        msg: deviceFirstRes.msg || ''
+      })
+      uni.showToast({ title: sanitizeBackendMessage(deviceFirstRes.msg, '打卡失败'), icon: 'none' })
+    }
+    return
   } catch(e) {
-    uni.showToast({ title: e.msg || '打卡失败', icon: 'none' })
+    perfTrace.finish('error', { error: e?.msg || e?.message || String(e || '') })
+    logClockSubmitError('submit_exception', e, activeClockData || pendingDeviceClockData.value || {}, { flow: 'normal' })
+    uni.showToast({ title: sanitizeBackendMessage(e?.msg || e?.message || e, '打卡失败'), icon: 'none' })
   } finally { submitting.value = false }
 }
 
 // ========== 外勤打卡 ==========
+function isPredictedLateClock() {
+  return clockWindow.value.type === 'clockIn' && !!clockWindow.value.statusHint
+}
+
+const isFieldLateClock = computed(() => !isInRange.value && isPredictedLateClock())
+const showLateModal = ref(false)
+const lateReason = ref('')
+const lateFieldReason = ref('')
+const lateScenePhotoUrl = ref('')
+const lateScenePhotoLocalPath = ref('')
+const latePhotoUploading = ref(false)
+const latePhotoUploadError = ref('')
+
+const latePhotoPreview = computed(() => lateScenePhotoLocalPath.value || lateScenePhotoUrl.value || '')
+const latePhotoStateText = computed(() => {
+  if (latePhotoUploading.value) return '上传中'
+  if (lateScenePhotoUrl.value) return '已上传'
+  if (latePhotoUploadError.value) return '上传失败'
+  return '必传'
+})
+const latePhotoStateClass = computed(() => ({
+  'is-uploading': latePhotoUploading.value,
+  'is-uploaded': !!lateScenePhotoUrl.value,
+  'is-error': !!latePhotoUploadError.value
+}))
+
+function resetLateForm() {
+  lateReason.value = ''
+  lateFieldReason.value = ''
+  lateScenePhotoUrl.value = ''
+  lateScenePhotoLocalPath.value = ''
+  latePhotoUploadError.value = ''
+}
+
+function closeLateModal() {
+  if (latePhotoUploading.value) {
+    uni.showToast({ title: '照片上传中，请稍候', icon: 'none' })
+    return
+  }
+  showLateModal.value = false
+  clearPendingDeviceClockData()
+}
+
+async function uploadLateScenePhoto(filePath) {
+  if (!filePath) return
+  latePhotoUploading.value = true
+  latePhotoUploadError.value = ''
+  lateScenePhotoUrl.value = ''
+  try {
+    const data = await upload({ url: '/common/upload', filePath, name: 'file' })
+    const uploadedUrl = (data.fileName || data.url || '').trim()
+    if (!uploadedUrl) throw new Error('missing uploaded file url')
+    lateScenePhotoUrl.value = uploadedUrl
+    uni.showToast({ title: '现场照片已上传', icon: 'success' })
+  } catch (error) {
+    console.error('迟到现场照片上传失败', error)
+    latePhotoUploadError.value = '现场照片上传失败，请重新拍摄或重试上传'
+    uni.showToast({ title: latePhotoUploadError.value, icon: 'none' })
+  } finally {
+    latePhotoUploading.value = false
+  }
+}
+
+async function takeLateScenePhoto() {
+  if (latePhotoUploading.value) return
+  try {
+    const res = await chooseCameraImage()
+    const tempPath = res.tempFilePaths && res.tempFilePaths[0]
+    if (!tempPath) return
+    lateScenePhotoLocalPath.value = tempPath
+    latePhotoUploadError.value = ''
+    await uploadLateScenePhoto(tempPath)
+  } catch (error) {
+    const message = error && error.errMsg ? error.errMsg : ''
+    if (!message || !message.includes('cancel')) {
+      const guided = HarmonyPermissionGuide.handleCameraFailure(error)
+      if (!guided) {
+        uni.showToast({ title: '拍照失败，请重试', icon: 'none' })
+      }
+    }
+  }
+}
+
+function previewLateScenePhoto() {
+  const current = latePhotoPreview.value
+  if (!current) return
+  uni.previewImage({ current, urls: [current] })
+}
+
+async function retryLateScenePhotoUpload() {
+  if (!lateScenePhotoLocalPath.value || latePhotoUploading.value) return
+  await uploadLateScenePhoto(lateScenePhotoLocalPath.value)
+}
+
+async function confirmLateClock(preparedData = null, perfTrace = null) {
+  const activePerfTrace = perfTrace || createClockPerfTrace('lateClock', getClockPerfMeta())
+  activePerfTrace.mark('lateClock.confirmClick')
+  let activeClockData = null
+  const hasPreparedData = isPreparedClockData(preparedData)
+  if (clockWindow.value.disabled) {
+    return
+  }
+  if (!canClock.value) {
+    uni.showToast({ title: cannotClockReason.value || '当前不可打卡', icon: 'none' })
+    return
+  }
+  const deviceBaseData = hasPreparedData ? { ...preparedData } : null
+  const fieldLate = hasPreparedData ? !!deviceBaseData.isFieldWork : isFieldLateClock.value
+  const submitLateReason = (hasPreparedData ? deviceBaseData.lateReason || '' : lateReason.value).trim()
+  const submitFieldReason = (hasPreparedData ? deviceBaseData.fieldReason || '' : lateFieldReason.value).trim()
+  const submitLatePhoto = hasPreparedData
+    ? (deviceBaseData.lateScenePhoto || deviceBaseData.scenePhoto || deviceBaseData.abnormalScenePhoto || '')
+    : lateScenePhotoUrl.value
+  if (!submitLateReason) { uni.showToast({ title: '请填写迟到原因', icon: 'none' }); return }
+  if (fieldLate && !submitFieldReason) { uni.showToast({ title: '请填写外勤说明', icon: 'none' }); return }
+  if (!hasPreparedData && latePhotoUploading.value) { uni.showToast({ title: '照片上传中，请稍候', icon: 'none' }); return }
+  if (!submitLatePhoto) { uni.showToast({ title: '请先拍摄现场照片', icon: 'none' }); return }
+  const allowOverride = await runClockPerfStep(activePerfTrace, 'clock.confirmOverrideIfNeeded', () => confirmOverrideIfNeeded())
+  if (!allowOverride) {
+    clearPendingDeviceClockData()
+    activePerfTrace.finish('cancelled', { reason: 'overrideCancelled' })
+    return
+  }
+  submitting.value = true
+  try {
+    const baseData = deviceBaseData || await runClockPerfStep(activePerfTrace, 'clock.prepareDeviceApprovedData', () => getOrPrepareDeviceClockData())
+    if (!baseData) {
+      activePerfTrace.finish('cancelled', { reason: 'deviceApprovalRejected' })
+      return
+    }
+    const data = {
+      ...baseData,
+      clockRequestId: createClockRequestId(),
+      gpsLat: userLat.value,
+      gpsLng: userLng.value,
+      address: getSubmitAddress(),
+      lateReason: submitLateReason,
+      lateScenePhoto: submitLatePhoto,
+      ...(fieldLate ? {
+        isFieldWork: 1,
+        fieldLocationName: baseData.fieldLocationName || getLateFieldLocationName(),
+        fieldReason: submitFieldReason,
+        scenePhoto: baseData.scenePhoto || submitLatePhoto
+      } : {}),
+      remark: baseData.remark || buildClockAuditRemark(),
+      isHalfDay: clockWindow.value.type === 'clockIn' && getCurrentSegment() === 'afternoon' ? 1 : 0
+    }
+    await ensureFreshClockSecurityEvidence(data, activePerfTrace)
+    activeClockData = stripClientOnlyClockData(data)
+    logClockRiskEvidence('submit', activeClockData, { flow: 'late' })
+    const res = await runClockPerfStep(activePerfTrace, 'clock.submitRequest', () => clockIn(activeClockData))
+    if (res.code === 200) {
+      const successClockType = clockWindow.value.type === 'clockIn' ? 1 : 2
+      uni.showToast({ title: fieldLate ? '外勤迟到打卡成功' : '打卡成功', icon: 'success' })
+      showLateModal.value = false
+      clearPendingDeviceClockData()
+      resetLateForm()
+      applyClockSuccessLocalState(successClockType)
+      refreshTodayRecordsInBackground()
+      activePerfTrace.mark('clock.refreshTodayRecordsBackgroundQueued')
+      uni.$emit('clockSuccess', { clockType: successClockType, isFieldWork: fieldLate })
+      activePerfTrace.finish('success', { clockType: successClockType, isFieldWork: fieldLate })
+    } else {
+      activePerfTrace.finish('failed', { code: res.code, msg: res.msg || '' })
+      logClockRiskEvidence('response_error', activeClockData, {
+        flow: 'late',
+        code: res.code,
+        msg: res.msg || ''
+      })
+      uni.showToast({ title: sanitizeBackendMessage(res.msg, '打卡失败'), icon: 'none' })
+    }
+  } catch(e) {
+    activePerfTrace.finish('error', { error: e?.msg || e?.message || String(e || '') })
+    logClockSubmitError('submit_exception', e, activeClockData || pendingDeviceClockData.value || {}, { flow: 'late' })
+    uni.showToast({ title: sanitizeBackendMessage(e?.msg || e?.message || e, '打卡失败'), icon: 'none' })
+  } finally { submitting.value = false }
+}
+
 const showFieldModal = ref(false)
 const fieldLocation = ref('')
 const fieldReason = ref('')
@@ -945,6 +1817,11 @@ const fieldLocationSummary = computed(() => {
   return `${fieldResolvedAddress.value}，${extra}`
 })
 
+function getLateFieldLocationName() {
+  const addr = getSubmitAddress()
+  return addr || fieldCoordinateText.value || '未知位置'
+}
+
 function resetFieldForm() {
   fieldLocation.value = ''
   fieldReason.value = ''
@@ -954,14 +1831,59 @@ function resetFieldForm() {
 }
 
 function handleFieldClock() {
+  const perfTrace = createClockPerfTrace('fieldClockStart', getClockPerfMeta())
+  perfTrace.mark('fieldClock.click')
   if (!canClock.value) {
+    perfTrace.finish('skipped', { reason: 'cannotClock', message: cannotClockReason.value || '' })
     uni.showToast({ title: cannotClockReason.value || '当前不可打卡', icon: 'none' })
     return
   }
-  showFieldModal.value = true
-  if (isLocated.value && !fieldHasPreciseAddress.value) {
-    refreshFieldAddress(true)
+  if (submitting.value) {
+    perfTrace.finish('skipped', { reason: 'submitting' })
+    return
   }
+  ;(async () => {
+    submitting.value = true
+    try {
+      const lateFlow = isPredictedLateClock()
+      const deviceData = await runClockPerfStep(perfTrace, 'clock.prepareDeviceApprovedData', () => prepareDeviceApprovedClockData({
+        requireLateReason: lateFlow,
+        requireFieldReason: true,
+        requirePhoto: true
+      }, perfTrace))
+      if (!deviceData) {
+        perfTrace.finish('cancelled', { reason: 'deviceApprovalRejected' })
+        return
+      }
+      if (lateFlow) {
+        if (deviceData.__deviceRiskInlineCompleted) {
+          submitting.value = false
+          await confirmLateClock(deviceData, perfTrace)
+          return
+        }
+        primeLateFormFromDeviceClockData(deviceData)
+        showLateModal.value = true
+        perfTrace.finish('waiting_user', { reason: 'lateModalOpened' })
+        return
+      }
+      if (deviceData.__deviceRiskInlineCompleted) {
+        submitting.value = false
+        await confirmFieldClock(deviceData, perfTrace)
+        return
+      }
+      primeFieldFormFromDeviceClockData(deviceData)
+      showFieldModal.value = true
+      perfTrace.finish('waiting_user', { reason: 'fieldModalOpened' })
+      if (isLocated.value && !fieldHasPreciseAddress.value) {
+        refreshFieldAddress(true)
+      }
+    } catch (e) {
+      perfTrace.finish('error', { error: e?.msg || e?.message || String(e || '') })
+      uni.showToast({ title: sanitizeBackendMessage(e?.msg || e?.message || e, '打卡失败'), icon: 'none' })
+    } finally {
+      submitting.value = false
+    }
+  })()
 }
 
 function closeFieldModal() {
@@ -970,6 +1892,7 @@ function closeFieldModal() {
     return
   }
   showFieldModal.value = false
+  clearPendingDeviceClockData()
 }
 
 async function refreshFieldAddress(silent = false) {
@@ -1036,7 +1959,10 @@ async function takeScenePhoto() {
   } catch (error) {
     const message = error && error.errMsg ? error.errMsg : ''
     if (!message || !message.includes('cancel')) {
-      uni.showToast({ title: '拍照失败，请重试', icon: 'none' })
+      const guided = HarmonyPermissionGuide.handleCameraFailure(error)
+      if (!guided) {
+        uni.showToast({ title: '拍照失败，请重试', icon: 'none' })
+      }
     }
   }
 }
@@ -1055,43 +1981,86 @@ async function retryScenePhotoUpload() {
   await uploadScenePhoto(scenePhotoLocalPath.value)
 }
 
-async function confirmFieldClock() {
-  if (clockWindow.value.disabled) return
+async function confirmFieldClock(preparedData = null, perfTrace = null) {
+  const activePerfTrace = perfTrace || createClockPerfTrace('fieldClockConfirm', getClockPerfMeta())
+  activePerfTrace.mark('fieldClock.confirmClick')
+  let activeClockData = null
+  const hasPreparedData = isPreparedClockData(preparedData)
+  if (clockWindow.value.disabled) {
+    return
+  }
   if (!canClock.value) {
     uni.showToast({ title: cannotClockReason.value || '当前不可打卡', icon: 'none' })
     return
   }
-  if (!fieldHasPreciseAddress.value) { uni.showToast({ title: '正在解析详细地址，请稍后重试', icon: 'none' }); return }
-  if (!fieldReason.value.trim()) { uni.showToast({ title: '请填写外勤说明', icon: 'none' }); return }
-  if (scenePhotoUploading.value) { uni.showToast({ title: '照片上传中，请稍候', icon: 'none' }); return }
-  if (!scenePhotoUrl.value) { uni.showToast({ title: '请先拍摄现场照片', icon: 'none' }); return }
-  const allowOverride = await confirmOverrideIfNeeded()
-  if (!allowOverride) return
+  const deviceBaseData = hasPreparedData ? { ...preparedData } : null
+  const submitFieldReason = (hasPreparedData ? deviceBaseData.fieldReason || '' : fieldReason.value).trim()
+  const submitScenePhoto = hasPreparedData
+    ? (deviceBaseData.scenePhoto || deviceBaseData.abnormalScenePhoto || '')
+    : scenePhotoUrl.value
+  if (!hasPreparedData && !fieldHasPreciseAddress.value) { uni.showToast({ title: '正在解析详细地址，请稍后重试', icon: 'none' }); return }
+  if (!submitFieldReason) { uni.showToast({ title: '请填写外勤说明', icon: 'none' }); return }
+  if (!hasPreparedData && scenePhotoUploading.value) { uni.showToast({ title: '照片上传中，请稍候', icon: 'none' }); return }
+  if (!submitScenePhoto) { uni.showToast({ title: '请先拍摄现场照片', icon: 'none' }); return }
+  const allowOverride = await runClockPerfStep(activePerfTrace, 'clock.confirmOverrideIfNeeded', () => confirmOverrideIfNeeded())
+  if (!allowOverride) {
+    clearPendingDeviceClockData()
+    activePerfTrace.finish('cancelled', { reason: 'overrideCancelled' })
+    return
+  }
   submitting.value = true
   try {
-    const submitAddress = fieldResolvedAddress.value
-    const res = await clockIn({
+    const baseData = deviceBaseData || await runClockPerfStep(activePerfTrace, 'clock.prepareDeviceApprovedData', () => getOrPrepareDeviceClockData())
+    if (!baseData) {
+      activePerfTrace.finish('cancelled', { reason: 'deviceApprovalRejected' })
+      return
+    }
+    const submitAddress = hasPreparedData
+      ? (baseData.address || getSubmitAddress() || fieldResolvedAddress.value)
+      : fieldResolvedAddress.value
+    const data = {
+      ...baseData,
+      clockRequestId: createClockRequestId(),
       gpsLat: userLat.value,
       gpsLng: userLng.value,
       address: submitAddress,
-      isFieldWork: 1, fieldLocationName: fieldLocationSummary.value,
-      fieldReason: fieldReason.value.trim(),
-      scenePhoto: scenePhotoUrl.value,
+      isFieldWork: 1,
+      fieldLocationName: baseData.fieldLocationName || fieldLocationSummary.value,
+      fieldReason: submitFieldReason,
+      scenePhoto: submitScenePhoto,
+      remark: baseData.remark || buildClockAuditRemark(),
       isHalfDay: clockWindow.value.type === 'clockIn' && getCurrentSegment() === 'afternoon' ? 1 : 0
-    })
+    }
+    await ensureFreshClockSecurityEvidence(data, activePerfTrace)
+    activeClockData = stripClientOnlyClockData(data)
+    logClockRiskEvidence('submit', activeClockData, { flow: 'field' })
+    const res = await runClockPerfStep(activePerfTrace, 'clock.submitRequest', () => clockIn(activeClockData))
     if (res.code === 200) {
+      const successClockType = clockWindow.value.type === 'clockIn' ? 1 : 2
       uni.showToast({ title: '外勤打卡成功', icon: 'success' })
       showFieldModal.value = false
+      clearPendingDeviceClockData()
       resetFieldForm()
-      await loadTodayRecords()
+      applyClockSuccessLocalState(successClockType)
+      refreshTodayRecordsInBackground()
+      activePerfTrace.mark('clock.refreshTodayRecordsBackgroundQueued')
       uni.$emit('clockSuccess', {
-        clockType: clockWindow.value.type === 'clockIn' ? 1 : 2
+        clockType: successClockType
       })
+      activePerfTrace.finish('success', { clockType: successClockType })
     } else {
-      uni.showToast({ title: res.msg || '打卡失败', icon: 'none' })
+      activePerfTrace.finish('failed', { code: res.code, msg: res.msg || '' })
+      logClockRiskEvidence('response_error', activeClockData, {
+        flow: 'field',
+        code: res.code,
+        msg: res.msg || ''
+      })
+      uni.showToast({ title: sanitizeBackendMessage(res.msg, '打卡失败'), icon: 'none' })
     }
   } catch(e) {
-    uni.showToast({ title: e.msg || '打卡失败', icon: 'none' })
+    activePerfTrace.finish('error', { error: e?.msg || e?.message || String(e || '') })
+    logClockSubmitError('submit_exception', e, activeClockData || pendingDeviceClockData.value || {}, { flow: 'field' })
+    uni.showToast({ title: sanitizeBackendMessage(e?.msg || e?.message || e, '打卡失败'), icon: 'none' })
   } finally { submitting.value = false }
 }
 
@@ -1107,8 +2076,11 @@ async function init() {
       companyName.value = res.data.locationName || '公司'
       checkRadius.value = Number(res.data.checkRadius) || 500
     }
-  } catch(e) { console.error(e) }
+  } catch(e) {
+    console.error(e)
+  }
 
+  applyWarmClockLocation()
   getLocation()
   locationTimer = setInterval(getLocation, 5000)
 
@@ -1119,10 +2091,12 @@ async function init() {
 // 可见性控制GPS轮询
 watch(() => props.visible, (val) => {
   if (val) {
+    applyWarmClockLocation()
     getLocation()
     if (!locationTimer) locationTimer = setInterval(getLocation, 5000)
   } else {
     if (locationTimer) { clearInterval(locationTimer); locationTimer = null }
+    clearPendingDeviceClockData()
   }
 })
 
@@ -1130,6 +2104,7 @@ onMounted(init)
 onUnmounted(() => {
   if (timer) clearInterval(timer)
   if (locationTimer) clearInterval(locationTimer)
+  clearPendingDeviceClockData()
 })
 </script>
 
@@ -1234,8 +2209,27 @@ onUnmounted(() => {
 .meta-text.dim { color: var(--text-muted); }
 
 .scroll-content { flex: 1; min-height: 0; padding: 0 28rpx 40rpx; box-sizing: border-box; }
+.scroll-content.is-modal-open { overflow: hidden; }
 
-.btn-area { display: flex; justify-content: center; margin: 24rpx 0 16rpx; }
+.risk-placeholder {
+  flex: 1;
+  min-height: 0;
+  margin: 20rpx 28rpx 0;
+  border-radius: 24rpx;
+  background: linear-gradient(180deg, rgba(245,246,250,0.96), rgba(255,255,255,0.98));
+  border: 1rpx solid rgba(0,0,0,0.04);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 40rpx 32rpx;
+  box-sizing: border-box;
+  text-align: center;
+}
+.risk-placeholder-title { font-size: 30rpx; font-weight: 800; color: var(--text-title); }
+.risk-placeholder-desc { margin-top: 10rpx; font-size: 24rpx; color: var(--text-muted); line-height: 1.6; }
+
+.btn-area { display: flex; justify-content: center; align-items: center; gap: 28rpx; margin: 24rpx 0 16rpx; }
 .clockin-btn {
   width: 250rpx; height: 250rpx; border-radius: 50%;
   display: flex; flex-direction: column; justify-content: center; align-items: center;
@@ -1279,6 +2273,7 @@ onUnmounted(() => {
 .today-val.early { color: var(--warning); }
 .today-val.absent { color: var(--error); }
 .today-val.leave { color: var(--info); }
+.today-val.makeup { color: #7C3AED; }
 .today-val.muted { color: var(--text-disabled); }
 .today-tag { font-size: 20rpx; font-weight: 800; padding: 6rpx 16rpx; border-radius: 12rpx; flex-shrink: 0; border: 1rpx solid transparent; }
 .today-tag.ok { background: var(--brand-bg); color: var(--brand); border-color: rgba(191,162,219,0.3); }
@@ -1286,6 +2281,8 @@ onUnmounted(() => {
 .today-tag.early { background: #fffbeb; color: var(--warning); }
 .today-tag.absent { background: #fef2f2; color: var(--error); }
 .today-tag.leave { background: #f0f9ff; color: var(--info); }
+.today-tag.makeup { background: #ede9fe; color: #7C3AED; }
+.today-tag.warn { background: #fff7ed; color: #ea580c; border-color: rgba(234,88,12,0.22); }
 .today-divider { height: 1rpx; background: var(--border-light); }
 .today-footer { padding: 18rpx 0; border-top: 1rpx solid var(--border-light); text-align: center; }
 .today-footer-text { font-size: 22rpx; color: var(--text-muted); font-weight: 600; }
@@ -1589,6 +2586,10 @@ onUnmounted(() => {
   font-size: 24rpx;
   color: var(--text-inverse);
   font-weight: 800;
+}
+.field-confirm-btn.late-confirm {
+  background: linear-gradient(135deg, #ef4444, #dc2626);
+  box-shadow: 0 18rpx 38rpx rgba(239,68,68,0.24);
 }
 .field-confirm-btn[disabled] { opacity: 0.5; }
 

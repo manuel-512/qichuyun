@@ -1,0 +1,212 @@
+import {
+  PermissionType,
+  PermissionStatus,
+  PermissionCallback,
+  PermissionRequestCallback,
+  PermissionRequestResult
+} from '../interface.uts'
+
+export class PermissionManager {
+  check(permission: PermissionType): PermissionStatus {
+    switch (permission) {
+      case 'location':
+      case 'location_always':
+      case 'background_location':
+        let status: CLAuthorizationStatus
+        if (CLLocationManager.authorizationStatus != null) {
+          status = CLLocationManager.authorizationStatus()
+        } else {
+          const manager = CLLocationManager()
+          status = manager.authorizationStatus
+        }
+        
+        let granted = false
+        if (permission == 'location') {
+          granted = status == CLAuthorizationStatus.authorizedWhenInUse || status == CLAuthorizationStatus.authorizedAlways
+        } else {
+          granted = status == CLAuthorizationStatus.authorizedAlways
+        }
+        
+        return {
+          granted: granted,
+          shouldShowRationale: status == CLAuthorizationStatus.denied,
+          canRequest: status == CLAuthorizationStatus.notDetermined
+        }
+        
+      case 'notification':
+        let settings = UNUserNotificationCenter.currentNotificationCenter().getNotificationSettings()
+        let isGranted = settings.authorizationStatus == UNAuthorizationStatus.authorized
+        return {
+          granted: isGranted,
+          shouldShowRationale: settings.authorizationStatus == UNAuthorizationStatus.denied,
+          canRequest: settings.authorizationStatus == UNAuthorizationStatus.notDetermined
+        }
+        
+      case 'camera':
+        let cameraStatus = AVCaptureDevice.authorizationStatus(AVMediaType.video)
+        return {
+          granted: cameraStatus == AVAuthorizationStatus.authorized,
+          shouldShowRationale: cameraStatus == AVAuthorizationStatus.denied,
+          canRequest: cameraStatus == AVAuthorizationStatus.notDetermined
+        }
+        
+      case 'microphone':
+        let micStatus = AVAudioSession.sharedInstance().recordPermission
+        return {
+          granted: micStatus == AVAudioSession.RecordPermission.granted,
+          shouldShowRationale: micStatus == AVAudioSession.RecordPermission.denied,
+          canRequest: micStatus == AVAudioSession.RecordPermission.undetermined
+        }
+        
+      case 'contacts':
+        let contactsStatus = CNContactStore.authorizationStatus(CNEntityType.contacts)
+        return {
+          granted: contactsStatus == CNAuthorizationStatus.authorized,
+          shouldShowRationale: contactsStatus == CNAuthorizationStatus.denied,
+          canRequest: contactsStatus == CNAuthorizationStatus.notDetermined
+        }
+        
+      case 'battery_optimization':
+      case 'storage':
+      case 'phone':
+        return { granted: true, shouldShowRationale: false, canRequest: false }
+        
+      default:
+        return { granted: false, shouldShowRationale: false, canRequest: true }
+    }
+  }
+
+  request(permission: PermissionType, callback: PermissionCallback | null): void {
+    switch (permission) {
+      case 'location':
+        let locationManager = CLLocationManager()
+        locationManager.requestWhenInUseAuthorization()
+        if (callback != null) {
+          setTimeout(() => {
+            let status = this.check(permission)
+            callback!(status.granted)
+          }, 500)
+        }
+        break
+        
+      case 'location_always':
+      case 'background_location':
+        let locationManager2 = CLLocationManager()
+        locationManager2.requestAlwaysAuthorization()
+        if (callback != null) {
+          setTimeout(() => {
+            let status = this.check(permission)
+            callback!(status.granted)
+          }, 500)
+        }
+        break
+        
+      case 'notification':
+        UNUserNotificationCenter.currentNotificationCenter().requestAuthorization(
+          UNAuthorizationOptions.alert | UNAuthorizationOptions.sound | UNAuthorizationOptions.badge,
+          { (granted: Bool, error: NSError?) in
+            if (callback != null) {
+              callback!(granted)
+            }
+          }
+        )
+        break
+        
+      case 'camera':
+        AVCaptureDevice.requestAccess(AVMediaType.video, { (granted: Bool) in
+          if (callback != null) {
+            callback!(granted)
+          }
+        })
+        break
+        
+      case 'microphone':
+        AVAudioSession.sharedInstance().requestRecordPermission({ (granted: Bool) in
+          if (callback != null) {
+            callback!(granted)
+          }
+        })
+        break
+        
+      case 'contacts':
+        CNContactStore().requestAccess(CNEntityType.contacts, { (granted: Bool, error: NSError?) in
+          if (callback != null) {
+            callback!(granted)
+          }
+        })
+        break
+        
+      default:
+        if (callback != null) {
+          callback!(false)
+        }
+    }
+  }
+
+  has(permissions: PermissionType[]): Map<string, boolean> {
+    let result = new Map<string, boolean>()
+    for (permission in permissions) {
+      let status = this.check(permission)
+      result.set(permission, status.granted)
+    }
+    return result
+  }
+
+  requestMultiple(permissions: PermissionType[], callback: PermissionRequestCallback | null): void {
+    let resultMap = new Map<string, boolean>()
+    let pendingCount = permissions.length
+    var completedCount = 0
+    
+    let checkCompletion = () => {
+      completedCount++
+      if (completedCount >= pendingCount && callback != null) {
+        let allGranted = true
+        for (entry in resultMap) {
+          if (!entry.value) {
+            allGranted = false
+            break
+          }
+        }
+        callback!({ granted: allGranted, permissions: resultMap })
+      }
+    }
+    
+    for (permission in permissions) {
+      let status = this.check(permission)
+      if (status.granted) {
+        resultMap.set(permission, true)
+        checkCompletion()
+      } else {
+        this.request(permission, (granted: boolean) => {
+          resultMap.set(permission, granted)
+          checkCompletion()
+        })
+      }
+    }
+  }
+
+  openSettings(): void {
+    let url = NSURL.URLWithString("App-prefs:Privacy")
+    if (url != null && UIApplication.shared.canOpenURL(url!)) {
+      UIApplication.shared.openURL(url!)
+    } else {
+      this.openAppSettings()
+    }
+  }
+
+  openAppSettings(): void {
+    let url = NSURL.URLWithString(UIApplication.openSettingsURLString)
+    if (url != null) {
+      UIApplication.shared.openURL(url!)
+    }
+  }
+
+  openLocationSettings(): void {
+    let url = NSURL.URLWithString("App-prefs:Privacy&path=LOCATION")
+    if (url != null && UIApplication.shared.canOpenURL(url!)) {
+      UIApplication.shared.openURL(url!)
+    } else {
+      this.openAppSettings()
+    }
+  }
+}

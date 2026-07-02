@@ -1,0 +1,58 @@
+{
+  "id": "qcy-harmony-location",
+  "displayName": "QCY Harmony Location",
+  "version": "0.8.0",
+  "description": "Self-owned HarmonyOS GPS provider with AMap continuous background location, watchdog tracking, and native GCJ02 upload for Qichuyun",
+  "keywords": [
+    "harmony",
+    "gps",
+    "location",
+    "tracking",
+    "amap"
+  ],
+  "repository": "",
+  "engines": {
+    "HBuilderX": "^4.0",
+    "uni-app": "^4.0"
+  },
+  "dcloudext": {
+    "type": "uts",
+    "sale": {
+      "regular": {
+        "price": "0.00"
+      }
+    },
+    "declaration": {
+      "ads": "none",
+      "data": "Location data required by attendance tracking",
+      "permissions": "HarmonyOS location, background running, network"
+    }
+  },
+  "uni_modules": {
+    "dependencies": [],
+    "encrypt": [],
+    "platforms": {
+      "client": {
+        "uni-app": {
+          "vue": {
+            "vue2": "-",
+            "vue3": "√"
+          },
+          "app": {
+            "android": "-",
+            "ios": "-",
+            "harmony": "√"
+          },
+          "mp": {
+            "weixin": "-",
+            "harmony": "-"
+          }
+        }
+      },
+      "cloud": {
+        "tcb": "x",
+        "aliyun": "x"
+      }
+    }
+  }
+}

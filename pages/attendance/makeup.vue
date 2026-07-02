@@ -261,6 +261,7 @@
         </view>
       </view>
     </view>
+    <AppOverlayHost />
   </view>
 </template>
 
@@ -269,6 +270,8 @@ import { ref, computed, onMounted, getCurrentInstance } from 'vue'
 import { addMakeup, listAbnormalMakeupSlots } from '@/api/makeup'
 import upload from '@/utils/upload'
 import config from '@/config'
+import AppOverlayHost from '@/components/AppOverlayHost.vue'
+import HarmonyPermissionGuide from '@/utils/platform/permission/HarmonyPermissionGuide.js'
 
 const { proxy } = getCurrentInstance()
 const submitting = ref(false)
@@ -412,6 +415,16 @@ function chooseFile() {
       }).finally(() => {
         uploading.value = false
       })
+    },
+    fail: (error) => {
+      const message = String(error?.errMsg || error?.message || error || '')
+      if (message.includes('cancel')) return
+      const guided = HarmonyPermissionGuide.handleMediaFailure(error, {
+        content: '当前无法选择或拍摄证明材料。请确认已允许起初云访问相机和相册。'
+      })
+      if (!guided) {
+        proxy.$modal.msgError('选择证明材料失败')
+      }
     }
   })
 }

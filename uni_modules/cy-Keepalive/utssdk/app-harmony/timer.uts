@@ -1,0 +1,63 @@
+import { TimerCallback } from '../interface.uts'
+
+export class TimerManager {
+  private systemTimers: Map<number, number> = new Map()
+  private systemTimerCallbacks: Map<number, TimerCallback> = new Map()
+  private systemTimerCounter: number = 0
+  private alarmTimerId: number = -1
+  private alarmTimerCallback: TimerCallback | null = null
+
+  @UTSJS.keepAlive
+  startSystemTimer(intervalSeconds: number, callback: TimerCallback): void {
+    this.systemTimerCounter++
+    let timerId = this.systemTimerCounter
+    this.systemTimerCallbacks.set(timerId, callback)
+    
+    let intervalId = setInterval(() => {
+      let cb = this.systemTimerCallbacks.get(timerId)
+      if (cb != null) {
+        cb!()
+      }
+    }, intervalSeconds * 1000)
+    
+    this.systemTimers.set(timerId, intervalId)
+  }
+
+  cancelSystemTimer(): void {
+    this.systemTimers.forEach((value, key) => {
+      clearInterval(value)
+    })
+    this.systemTimers.clear()
+    this.systemTimerCallbacks.clear()
+  }
+
+  clearAll(): void {
+    this.cancelSystemTimer()
+    this.cancelAlarmTimer()
+  }
+
+  @UTSJS.keepAlive
+  startAlarmTimer(startTime: number, interval: number, callback: TimerCallback): void {
+    this.alarmTimerCallback = callback
+    
+    setTimeout(() => {
+      if (this.alarmTimerCallback != null) {
+        this.alarmTimerCallback!()
+      }
+      
+      this.alarmTimerId = setInterval(() => {
+        if (this.alarmTimerCallback != null) {
+          this.alarmTimerCallback!()
+        }
+      }, interval)
+    }, startTime)
+  }
+
+  cancelAlarmTimer(): void {
+    if (this.alarmTimerId != -1) {
+      clearInterval(this.alarmTimerId)
+      this.alarmTimerId = -1
+    }
+    this.alarmTimerCallback = null
+  }
+}

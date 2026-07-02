@@ -77,6 +77,22 @@
           </text>
         </view>
       </view>
+      <view class="period-grid">
+        <view class="period-row" @click="openPeriodPicker('start')">
+          <text class="period-label">开始时段</text>
+          <view class="period-value">
+            <text>{{ startPeriodLabel }}</text>
+            <uni-icons type="arrowright" :size="16" color="#A197A8"></uni-icons>
+          </view>
+        </view>
+        <view class="period-row" @click="openPeriodPicker('end')">
+          <text class="period-label">结束时段</text>
+          <view class="period-value">
+            <text>{{ endPeriodLabel }}</text>
+            <uni-icons type="arrowright" :size="16" color="#A197A8"></uni-icons>
+          </view>
+        </view>
+      </view>
       <view v-if="form.startDate && form.endDate" class="days-summary">
         <view class="days-badge">
           <text class="days-num">{{ leaveDays }}</text>
@@ -157,6 +173,31 @@
         </view>
       </view>
     </view>
+
+    <!-- 时段选择弹窗 -->
+    <view class="picker-overlay" v-if="periodPickerVisible" @click="periodPickerVisible = false">
+      <view class="period-picker-sheet" :class="{ 'dark-mode': $isDark }" @click.stop>
+        <view class="picker-header">
+          <view class="picker-cancel" @click="periodPickerVisible = false">取消</view>
+          <view class="picker-title">{{ periodPickerMode === 'start' ? '开始时段' : '结束时段' }}</view>
+          <view class="picker-confirm" @click="confirmPeriodPicker">确定</view>
+        </view>
+        <view class="period-options">
+          <view
+            v-for="opt in periodOptions"
+            :key="opt.value"
+            class="period-opt"
+            :class="{ active: selectedPeriod === opt.value }"
+            @click="selectedPeriod = opt.value"
+          >
+            <view class="opt-indicator"></view>
+            <text class="opt-text">{{ opt.label }}</text>
+            <uni-icons v-if="selectedPeriod === opt.value" type="checkmarkempty" :size="18" color="#FF8A65"></uni-icons>
+          </view>
+        </view>
+      </view>
+    </view>
+    <AppOverlayHost />
   </view>
 </template>
 
@@ -164,6 +205,7 @@
 import { ref, computed, getCurrentInstance, onMounted } from 'vue'
 import { addLeave, getOccupiedDates } from '@/api/leave'
 import request from '@/utils/request'
+import AppOverlayHost from '@/components/AppOverlayHost.vue'
 
 const { proxy } = getCurrentInstance()
 
@@ -177,11 +219,16 @@ const pickerVisible = ref(false)
 const pickerMode = ref('start') // 'start' | 'end'
 const pickerYear = ref(new Date().getFullYear())
 const pickerMonth = ref(new Date().getMonth())
+const periodPickerVisible = ref(false)
+const periodPickerMode = ref('start')
+const selectedPeriod = ref(3)
 
 const form = ref({
   leaveType: '',
   startDate: '',
   endDate: '',
+  startPeriod: 3,
+  endPeriod: 3,
   reason: ''
 })
 
@@ -192,6 +239,15 @@ const leaveTypes = [
   { value: 4, label: '婚假', color: '#FF7043' },
   { value: 5, label: '产假', color: '#FFB74D' }
 ]
+
+const periodOptions = [
+  { label: '上午', value: 1 },
+  { label: '下午', value: 2 },
+  { label: '全天', value: 3 }
+]
+
+const startPeriodLabel = computed(() => periodOptions.find(o => o.value === form.value.startPeriod)?.label || '全天')
+const endPeriodLabel = computed(() => periodOptions.find(o => o.value === form.value.endPeriod)?.label || '全天')
 
 // 计算当月日历天数
 const calendarDays = computed(() => {
@@ -248,6 +304,21 @@ function selectDay(day) {
 
 function confirmPicker() {
   pickerVisible.value = false
+}
+
+function openPeriodPicker(mode) {
+  periodPickerMode.value = mode
+  selectedPeriod.value = mode === 'start' ? form.value.startPeriod : form.value.endPeriod
+  periodPickerVisible.value = true
+}
+
+function confirmPeriodPicker() {
+  if (periodPickerMode.value === 'start') {
+    form.value.startPeriod = selectedPeriod.value
+  } else {
+    form.value.endPeriod = selectedPeriod.value
+  }
+  periodPickerVisible.value = false
 }
 
 function isDisabledDay(day) {
@@ -338,24 +409,27 @@ async function loadOccupiedDates() {
     const res = await getOccupiedDates()
     const raw = res?.data || res?.rows || []
     occupiedDates.value = normalizeDateList(raw)
-  } catch (e) { console.error('?????????', e) }
+  } catch (e) { console.error('加载已占用日期失败', e) }
 }
 
 const leaveDays = computed(() => {
   if (!form.value.startDate || !form.value.endDate) return 0
   const start = new Date(form.value.startDate)
   const end = new Date(form.value.endDate)
-  const diff = Math.ceil((end - start) / (1000 * 60 * 60 * 24)) + 1
-  return diff > 0 ? diff : 0
+  const sp = form.value.startPeriod || 3
+  const ep = form.value.endPeriod || 3
+  const periodVal = (period) => period === 3 ? 1 : 0.5
+  const totalDays = Math.floor((end - start) / (1000 * 60 * 60 * 24)) + 1
+  if (totalDays <= 0) return 0
+  if (totalDays === 1) return sp === ep ? periodVal(sp) : Math.min(periodVal(sp) + periodVal(ep), 1)
+  return Math.max(periodVal(sp) + periodVal(ep) + (totalDays - 2), 0)
 })
 
-function checkLeaveDeadline(startDate) {
+function checkSubmitDeadline() {
   const now = new Date()
-  const start = new Date(startDate)
-  const deadline = new Date(start)
-  deadline.setDate(deadline.getDate() - 1)
+  const deadline = new Date(now)
   deadline.setHours(17, 30, 0, 0)
-  return now > deadline
+  return now >= deadline
 }
 
 async function handleSubmit() {
@@ -371,11 +445,11 @@ async function handleSubmit() {
     }
   }
 
-  const isOverdue = checkLeaveDeadline(form.value.startDate)
-  if (isOverdue) {
+  const isAfterSubmitDeadline = checkSubmitDeadline()
+  if (isAfterSubmitDeadline) {
     uni.showModal({
       title: '提示',
-      content: '当天请假申请已超过截止时间（前一天17:30），需要总经理特批。是否确认提交？',
+      content: '当前提交时间已达到当天17:30，本次请假申请将提交给总经理审批。是否确认提交？',
       success: (res) => { if (res.confirm) submitLeaveApplication() }
     })
     return
@@ -390,6 +464,8 @@ async function submitLeaveApplication() {
       leaveType: form.value.leaveType,
       startTime: form.value.startDate,
       endTime: form.value.endDate,
+      startPeriod: form.value.startPeriod,
+      endPeriod: form.value.endPeriod,
       reason: form.value.reason,
       leaveDays: leaveDays.value
     })
@@ -516,6 +592,34 @@ onMounted(() => { loadOccupiedDates() })
 .time-block-value.placeholder { color: var(--text-disabled); font-weight: 400; font-size: 26rpx; }
 .time-arrow { font-size: 28rpx; color: var(--text-muted); font-weight: 300; flex-shrink: 0; }
 
+/* 时段选择 */
+.period-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16rpx;
+  margin-top: 16rpx;
+}
+.period-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 76rpx;
+  padding: 0 22rpx;
+  background: var(--bg-inset);
+  border: 1rpx solid var(--border);
+  border-radius: var(--r-warm-md);
+  box-sizing: border-box;
+}
+.period-label { font-size: 24rpx; color: var(--text-muted); font-weight: 600; }
+.period-value {
+  display: flex;
+  align-items: center;
+  gap: 6rpx;
+  font-size: 26rpx;
+  color: var(--text-title);
+  font-weight: 700;
+}
+
 /* 天数汇总 */
 .days-summary { margin-top: 24rpx; display: flex; align-items: center; gap: 16rpx; padding: 16rpx 0; }
 .days-badge {
@@ -565,7 +669,7 @@ onMounted(() => { loadOccupiedDates() })
 }
 @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
 
-.picker-panel {
+.picker-panel, .period-picker-sheet {
   width: 100%;
   background: var(--bg-card);
   border-radius: 32rpx 32rpx 0 0;
@@ -653,12 +757,48 @@ onMounted(() => { loadOccupiedDates() })
   }
 }
 
+/* 时段弹层 */
+.period-options {
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+  padding: 28rpx 32rpx calc(env(safe-area-inset-bottom) + 28rpx);
+}
+.period-opt {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  min-height: 92rpx;
+  padding: 0 24rpx;
+  background: var(--bg-inset);
+  border: 1.5rpx solid var(--border);
+  border-radius: var(--r-warm-md);
+  box-sizing: border-box;
+}
+.period-opt.active {
+  background: var(--coral-bg);
+  border-color: var(--coral-border);
+}
+.opt-indicator {
+  width: 16rpx;
+  height: 16rpx;
+  border-radius: 50%;
+  background: var(--text-disabled);
+}
+.period-opt.active .opt-indicator { background: var(--coral); }
+.opt-text {
+  flex: 1;
+  font-size: 30rpx;
+  color: var(--text-title);
+  font-weight: 700;
+}
+
 /* ===== 暗色模式覆盖 ===== */
 .dark-mode {
   .type-card, .time-card, .reason-card { background: var(--bg-elevated); border-color: var(--border); }
   .type-item { background: var(--bg-inset); &.active { background: var(--coral-bg); border-color: var(--coral-border); } }
   .type-dot { background: var(--bg-inset); }
-  .time-block { background: var(--bg-inset); border-color: var(--border); }
+  .time-block, .period-row { background: var(--bg-inset); border-color: var(--border); }
   .time-block-value { color: var(--text-title); }
   .time-block-value.placeholder { color: var(--text-disabled); }
   .time-block-icon { background: var(--border); }
@@ -666,7 +806,7 @@ onMounted(() => { loadOccupiedDates() })
   .reason-input { background: var(--bg-inset); border-color: var(--border); color: var(--text-title); &::placeholder { color: var(--text-disabled); } &:focus { border-color: var(--coral-border); } }
   .quota-tip { background: var(--amber-bg); border-color: rgba(255,213,79,0.2); }
   .days-badge { background: var(--coral-bg); border-color: var(--coral-border); }
-  .picker-panel { background: var(--bg-elevated); }
+  .picker-panel, .period-picker-sheet { background: var(--bg-elevated); }
   .picker-header { border-color: var(--border); }
   .picker-cancel { color: var(--text-muted); }
   .picker-title { color: var(--text-title); }
@@ -675,6 +815,8 @@ onMounted(() => { loadOccupiedDates() })
   .week-item { color: var(--text-muted); }
   .day-cell { color: var(--text-title); &.is-disabled { color: var(--text-disabled); } }
   .picker-overlay { background: rgba(0,0,0,0.6); }
+  .period-opt { background: var(--bg-inset); border-color: var(--border); }
+  .period-opt.active { background: var(--coral-bg); border-color: var(--coral-border); }
 }
 
 /* 图标样式 - 已迁移到 uni-icons */

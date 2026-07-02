@@ -26,12 +26,14 @@
         {{ submitting ? '提交中...' : '确认修改' }}
       </button>
     </view>
+    <AppOverlayHost />
   </view>
 </template>
 
 <script setup>
   import { updateUserPwd } from "@/api/system/user"
   import { ref, reactive, getCurrentInstance } from "vue"
+  import AppOverlayHost from '@/components/AppOverlayHost.vue'
 
   const { proxy } = getCurrentInstance()
   const submitting = ref(false)

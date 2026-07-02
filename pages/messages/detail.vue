@@ -63,6 +63,7 @@ const statusBarHeight = ref(sysInfo.statusBarHeight || 44)
 
 const messageType = ref('')
 const list = ref([])
+const CUSTOMER_MESSAGE_TYPES = ['customer_next_follow', 'customer_overdue_follow', 'customer_pool_warning', 'customer_pool_entered', 'customer_assigned', 'agent_follow_todo']
 
 // 当前列表中的未读数量
 const unreadCount = computed(() => {
@@ -73,7 +74,13 @@ const pageTitle = computed(() => {
   const map = {
     'leave': '请假申请审批通知',
     'makeup': '补卡申请审批通知',
-    'dayoff': '调休申请审批通知'
+    'dayoff': '调休申请审批通知',
+    'customer_next_follow': '客户下次跟进提醒',
+    'customer_overdue_follow': '客户超期未跟进提醒',
+    'customer_pool_warning': '客户即将进入公海池',
+    'customer_pool_entered': '客户已进入公海池',
+    'customer_assigned': '客户分配提醒',
+    'agent_follow_todo': 'Agent跟进待办'
   }
   return map[messageType.value] || '消息详情'
 })
@@ -83,17 +90,23 @@ function goBack() {
 }
 
 function getTypeIcon(type) {
-  const map = { 'leave': 'calendar-filled', 'makeup': 'wallet-filled', 'dayoff': 'shop-filled', 'system': 'notification-filled' }
+  const map = { 'leave': 'calendar-filled', 'makeup': 'wallet-filled', 'dayoff': 'shop-filled', 'system': 'notification-filled',
+    'customer_next_follow': 'phone-filled', 'customer_overdue_follow': 'flag-filled', 'customer_pool_warning': 'info-filled',
+    'customer_pool_entered': 'person-filled', 'customer_assigned': 'personadd-filled', 'agent_follow_todo': 'chat-filled' }
   return map[type] || 'mail-open-filled'
 }
 
 function getTypeIconColor(type) {
-  const map = { 'leave': '#3B82F6', 'makeup': '#F59E0B', 'dayoff': '#10B981', 'system': '#F59E0B' }
+  const map = { 'leave': '#3B82F6', 'makeup': '#F59E0B', 'dayoff': '#10B981', 'system': '#F59E0B',
+    'customer_next_follow': '#3B82F6', 'customer_overdue_follow': '#EF4444', 'customer_pool_warning': '#F59E0B',
+    'customer_pool_entered': '#64748B', 'customer_assigned': '#10B981', 'agent_follow_todo': '#8B5CF6' }
   return map[type] || '#8B5CF6'
 }
 
 function getTypeClass(type) {
-  const map = { 'leave': 'blue', 'makeup': 'yellow', 'dayoff': 'green', 'system': 'yellow' }
+  const map = { 'leave': 'blue', 'makeup': 'yellow', 'dayoff': 'green', 'system': 'yellow',
+    'customer_next_follow': 'blue', 'customer_overdue_follow': 'orange', 'customer_pool_warning': 'yellow',
+    'customer_pool_entered': 'default', 'customer_assigned': 'green', 'agent_follow_todo': 'purple' }
   return map[type] || 'purple'
 }
 
@@ -186,6 +199,14 @@ function handleRead(item) {
       }).catch(err => {
         console.error('标记已读失败:', err)
       })
+    }
+
+    if (CUSTOMER_MESSAGE_TYPES.includes(item.type)) {
+      const customerId = item.customerId || item.businessId || item.id
+      if (customerId) {
+        uni.navigateTo({ url: '/pages/customer/detail?id=' + customerId })
+      }
+      return
     }
 
     const source = item.source || 'notification'

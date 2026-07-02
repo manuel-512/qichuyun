@@ -1,0 +1,50 @@
+{
+  "module": {
+    "name": "uni_modules__ft_harmony_alocation",
+    "type": "har",
+    "deviceTypes": [
+      "default",
+      "tablet",
+      "2in1"
+    ],
+	  "requestPermissions": [
+	       {
+	         "name": "ohos.permission.INTERNET",
+			 "reason": "$string:amap_location_use",
+			 "usedScene": {
+			   "when": "always"
+			 }
+	       },
+	       {
+	         "name": "ohos.permission.APPROXIMATELY_LOCATION",
+	         "reason": "$string:amap_location_use",
+	         "usedScene": {
+	           "when": "inuse"
+	         }
+	       },
+	       {
+	         "name": "ohos.permission.LOCATION",
+	         "reason": "$string:amap_location_use",
+	         "usedScene": {
+	           "when": "inuse"
+	         }
+	       },
+		   {
+		     "name": "ohos.permission.LOCATION_IN_BACKGROUND",
+		     "reason": "$string:amap_location_use",
+		     "usedScene": {
+		       "when": "always"
+		     }
+		   },
+		   {
+		     "name": "ohos.permission.KEEP_BACKGROUND_RUNNING",
+		     "reason": "$string:amap_location_use",
+		     "usedScene": {
+		       "when": "always"
+		     }
+		   }
+		   
+		   
+	     ],
+  }
+}

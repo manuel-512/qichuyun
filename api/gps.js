@@ -45,3 +45,11 @@ export function getWorkTime() {
     method: 'get'
   })
 }
+
+export function listGpsEmployees(query) {
+  return request({
+    url: '/system/gps/employees',
+    method: 'get',
+    params: query
+  })
+}

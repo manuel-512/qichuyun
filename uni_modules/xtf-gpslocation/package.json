@@ -1,7 +1,7 @@
 {
   "id": "xtf-gpslocation",
   "displayName": "android ios 鸿蒙原生gps前后台定位，系统定位",
-  "version": "1.1.20",
+  "version": "1.1.22",
   "description": "支持uniapp/uniappx  android/ios/鸿蒙 原生gps前后台定位 息屏定位（无第三方）",
   "keywords": [
     "定位",

@@ -3,19 +3,29 @@
     <!-- 顶部操作区 -->
     <view class="action-bar">
       <!-- 员工选择器 (仅总经理或管理员可见) -->
-      <view class="filter-pill" v-if="isManager" @click="openEmployeePicker">
-        <text class="pill-label">员工：</text>
-        <text class="pill-value">{{ currentEmployee.name || '全部' }}</text>
-        <text class="pill-arrow">▾</text>
-      </view>
+      <AppPickerField
+        v-if="isManager"
+        :model-value="currentEmployee.id"
+        :options="employeeList"
+        range-key="name"
+        value-key="id"
+        title="选择员工"
+        @change="onEmployeeChange"
+      >
+        <view class="filter-pill">
+          <text class="pill-label">员工：</text>
+          <text class="pill-value">{{ currentEmployee.name || '全部' }}</text>
+          <text class="pill-arrow">▾</text>
+        </view>
+      </AppPickerField>
       <view class="spacer"></view>
       <!-- 月份选择器 -->
-      <picker mode="date" fields="month" :value="currentDateStr" @change="onMonthChange">
+      <AppPickerField v-model="currentDateStr" type="month" title="选择薪资月份" @change="onMonthChange">
         <view class="filter-pill">
           <text class="pill-value">{{ formatMonthText(currentDateStr) }}</text>
           <text class="pill-arrow">▾</text>
         </view>
-      </picker>
+      </AppPickerField>
     </view>
 
     <!-- 主卡片：实发工资 -->
@@ -74,34 +84,20 @@
       </view>
     </view>
 
-    <!-- 员工选择弹窗（总经理视角） -->
-    <uni-popup ref="employeePopup" type="bottom" background-color="#F5F5F7">
-      <view class="popup-header">
-        <text class="cancel" @click="closeEmployeePicker">取消</text>
-        <text class="title">选择员工</text>
-        <text class="confirm" @click="confirmEmployeePicker">确定</text>
-      </view>
-      <view class="popup-body">
-        <picker-view :value="[employeeIndex]" @change="e => tempEmployeeIndex = e.detail.value[0]" class="picker-view">
-          <picker-view-column>
-            <view class="picker-item" v-for="(emp, i) in employeeList" :key="emp.id">{{ emp.name }}</view>
-          </picker-view-column>
-        </picker-view>
-      </view>
-    </uni-popup>
-
+    <AppOverlayHost />
   </view>
 </template>
 
 <script setup>
 import { ref, computed } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
+import AppPickerField from '@/components/AppPickerField.vue'
 import { useUserStore } from '@/store/modules/user'
 import { getPersonalReport, listUser } from '@/api/salary'
 import { hasSalaryViewAllRole } from '@/constants/roles'
+import AppOverlayHost from '@/components/AppOverlayHost.vue'
 
 const userStore = useUserStore()
-const employeePopup = ref(null)
 
 const SALARY_STATUS_MAP = {
   '0': '已发放',
@@ -140,8 +136,6 @@ const employeeList = ref([
   { id: '', name: '本人' }
 ])
 const currentEmployee = ref(employeeList.value[0])
-const employeeIndex = ref(0)
-const tempEmployeeIndex = ref(0)
 
 function formatMonthText(dateStr) {
   if (!dateStr) return ''
@@ -207,18 +201,8 @@ function onMonthChange(e) {
   loadData()
 }
 
-function openEmployeePicker() {
-  if (employeePopup.value) employeePopup.value.open()
-}
-
-function closeEmployeePicker() {
-  if (employeePopup.value) employeePopup.value.close()
-}
-
-function confirmEmployeePicker() {
-  employeeIndex.value = tempEmployeeIndex.value
-  currentEmployee.value = employeeList.value[employeeIndex.value]
-  closeEmployeePicker()
+function onEmployeeChange(e) {
+  currentEmployee.value = e.item || employeeList.value[e.index] || employeeList.value[0]
   loadData()
 }
 

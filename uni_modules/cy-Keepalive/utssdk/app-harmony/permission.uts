@@ -1,0 +1,158 @@
+import {
+  PermissionType,
+  PermissionStatus,
+  PermissionCallback,
+  PermissionRequestCallback,
+  PermissionRequestResult
+} from '../interface.uts'
+import { abilityAccessCtrl, bundleManager, common, BusinessError } from '@kit.AbilityKit'
+import { PERMISSION_CAMERA, PERMISSION_MICROPHONE, PERMISSION_CONTACTS, PERMISSION_NOTIFICATION, PERMISSION_APPROXIMATELY_LOCATION, PERMISSION_LOCATION, PERMISSION_LOCATION_IN_BACKGROUND } from './types.uts'
+
+export class PermissionManager {
+  private atManager: abilityAccessCtrl.AtManager | null = null
+  private context: common.UIAbilityContext | null = null
+
+  init(context: common.UIAbilityContext): void {
+    this.atManager = abilityAccessCtrl.createAtManager()
+    this.context = context
+  }
+
+  private getPermissionName(type: PermissionType): string {
+    switch (type) {
+      case 'location':
+        return PERMISSION_APPROXIMATELY_LOCATION
+      case 'location_always':
+      case 'background_location':
+        return PERMISSION_LOCATION_IN_BACKGROUND
+      case 'camera':
+        return PERMISSION_CAMERA
+      case 'microphone':
+        return PERMISSION_MICROPHONE
+      case 'contacts':
+        return PERMISSION_CONTACTS
+      case 'notification':
+        return PERMISSION_NOTIFICATION
+      default:
+        return PERMISSION_CAMERA
+    }
+  }
+
+  private async checkPermissionGranted(permission: string): Promise<boolean> {
+    if (this.atManager == null) {
+      return false
+    }
+    try {
+      let bundleInfo = await bundleManager.getBundleInfoForSelf(bundleManager.BundleFlag.GET_BUNDLE_INFO_WITH_APPLICATION)
+      let tokenId = bundleInfo.appInfo.accessTokenId
+      let grantStatus = await this.atManager!.checkAccessToken(tokenId, permission)
+      return grantStatus === abilityAccessCtrl.GrantStatus.PERMISSION_GRANTED
+    } catch (e) {
+      console.log("cy-Keepalive: 检查权限失败: " + (e as BusinessError).message)
+      return false
+    }
+  }
+
+  check(permission: PermissionType): PermissionStatus {
+    console.log("cy-Keepalive: 鸿蒙平台检查权限: " + permission)
+    let permissionName = this.getPermissionName(permission)
+    let granted = false
+    this.checkPermissionGranted(permissionName).then((result) => {
+      granted = result
+    })
+    return {
+      granted: granted,
+      shouldShowRationale: false,
+      canRequest: true
+    }
+  }
+
+  @UTSJS.keepAlive
+  request(permission: PermissionType, callback: PermissionCallback | null): void {
+    console.log("cy-Keepalive: 鸿蒙平台请求权限: " + permission)
+    let permissionName = this.getPermissionName(permission)
+    
+    if (this.context != null && this.atManager != null) {
+      let permissions: Array<string> = [permissionName]
+      this.atManager!.requestPermissionsFromUser(this.context!, permissions, (err, data) => {
+        if (err) {
+          console.log("cy-Keepalive: 请求权限失败")
+          if (callback != null) {
+            callback!(false)
+          }
+        } else {
+          let granted = data.authResults.length > 0 && data.authResults[0] === 0
+          console.log("cy-Keepalive: 请求权限结果: " + granted)
+          if (callback != null) {
+            callback!(granted)
+          }
+        }
+      })
+    } else {
+      if (callback != null) {
+        callback!(false)
+      }
+    }
+  }
+
+  has(permissions: PermissionType[]): Map<string, boolean> {
+    let result = new Map<string, boolean>()
+    for (let permission of permissions) {
+      let permissionName = this.getPermissionName(permission)
+      let granted = false
+      this.checkPermissionGranted(permissionName).then((res) => {
+        granted = res
+      })
+      result.set(permission, granted)
+    }
+    return result
+  }
+
+  @UTSJS.keepAlive
+  requestMultiple(permissions: PermissionType[], callback: PermissionRequestCallback | null): void {
+    console.log("cy-Keepalive: 鸿蒙平台批量请求权限")
+    
+    if (this.context != null && this.atManager != null) {
+      let permissionNames: Array<string> = []
+      for (let permission of permissions) {
+        permissionNames.push(this.getPermissionName(permission))
+      }
+      
+      this.atManager!.requestPermissionsFromUser(this.context!, permissionNames, (err, data) => {
+        if (callback != null) {
+          let result: PermissionRequestResult = {
+            granted: err === null && data.authResults.every((r) => r === 0),
+            permissions: new Map<string, boolean>()
+          }
+          for (let i = 0; i < permissions.length; i++) {
+            let granted = i < data.authResults.length && data.authResults[i] === 0
+            result.permissions.set(permissions[i], granted)
+          }
+          callback!(result)
+        }
+      })
+    } else {
+      if (callback != null) {
+        let result: PermissionRequestResult = {
+          granted: false,
+          permissions: new Map<string, boolean>()
+        }
+        for (let permission of permissions) {
+          result.permissions.set(permission, false)
+        }
+        callback!(result)
+      }
+    }
+  }
+
+  openSettings(): void {
+    console.log("cy-Keepalive: 鸿蒙平台打开权限设置")
+  }
+
+  openAppSettings(): void {
+    console.log("cy-Keepalive: 鸿蒙平台打开应用设置")
+  }
+
+  openLocationSettings(): void {
+    console.log("cy-Keepalive: 鸿蒙平台打开定位设置")
+  }
+}

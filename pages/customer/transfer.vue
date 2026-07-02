@@ -17,6 +17,7 @@
         <text class="sub">{{ u.userName }}</text>
       </view>
     </scroll-view>
+    <AppOverlayHost />
   </view>
 </template>
 
@@ -26,6 +27,7 @@ import { onLoad } from '@dcloudio/uni-app'
 import { listUser } from '@/api/system/user'
 import { transferCustomer, adminAssignCustomer } from '@/api/customer'
 import { canListUsersForTransfer, canAdminAssignCustomer, canCustomerEdit } from '@/utils/customerPerms'
+import AppOverlayHost from '@/components/AppOverlayHost.vue'
 
 const { proxy } = getCurrentInstance()
 const customerId = ref(null)

@@ -31,7 +31,7 @@
       <view v-for="(item, index) in list" :key="item.id" class="pool-card" :style="{ animationDelay: index * 0.05 + 's' }">
         <view class="card-top">
           <text class="customer-name">{{ item.customerName }}</text>
-          <text class="level-badge" :class="'level-' + getIntentionLevel(item.intention)">{{ getIntentionLabel(item.intention) }}</text>
+          <text class="level-badge" :class="'level-' + getCategoryLevel(item)">{{ getCategoryLabel(item) }}</text>
         </view>
         <view class="card-body">
           <text class="info-text">释放原因：<text class="info-val">{{ item.releaseReason || '超过30天未跟进' }}</text> · 原负责人：<text class="info-val">{{ item.ownerName || '暂无' }}</text></text>
@@ -43,6 +43,7 @@
       </view>
       <view style="height: 60rpx;"></view>
     </scroll-view>
+    <AppOverlayHost />
   </view>
 </template>
 
@@ -50,6 +51,7 @@
 import { ref, onMounted, getCurrentInstance } from 'vue'
 import { listCustomer, claimCustomer, getCustomerStatistics } from '@/api/customer'
 import { canCustomerList, canCustomerEdit } from '@/utils/customerPerms'
+import AppOverlayHost from '@/components/AppOverlayHost.vue'
 
 const { proxy } = getCurrentInstance()
 const canList = canCustomerList()
@@ -63,20 +65,23 @@ const hasMore = ref(true)
 
 function formatDate(d) { return d ? d.substring(0, 10) : '' }
 
-function getIntentionLevel(intention) {
-  if (!intention) return 'D'
-  const m = intention.match(/^([A-D])/)
-  return m ? m[1] : 'D'
+function normalizeCategory(value) {
+  if (!value) return ''
+  const m = String(value).trim().match(/^([A-D])/i)
+  return m ? m[1].toUpperCase() : ''
 }
-function getIntentionLabel(intention) {
-  if (!intention) return '-'
-  return getIntentionLevel(intention) + '级'
+function getCategoryLevel(item) {
+  return normalizeCategory(item.customerCategory || item.intention) || 'D'
+}
+function getCategoryLabel(item) {
+  const category = normalizeCategory(item.customerCategory || item.intention)
+  return category ? `${category}类` : '-'
 }
 
 async function loadStats() {
   if (!canList) return
   try {
-    const res = await getCustomerStatistics()
+    const res = await getCustomerStatistics({ isInPool: 1 })
     if (res.code === 200 && res.data) poolStats.value = res.data
   } catch (e) {}
 }

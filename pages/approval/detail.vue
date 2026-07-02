@@ -81,29 +81,27 @@
         </view>
 
         <!-- 详情字段列表 -->
-        <view class="detail-row" v-if="detail.reason">
-          <text class="row-label">事由</text>
-          <text class="row-value">{{ detail.reason }}</text>
+        <view class="detail-section" v-if="applicationDetailRows.length">
+          <view
+            class="detail-row"
+            v-for="row in applicationDetailRows"
+            :key="'app-' + row.label"
+          >
+            <text class="row-label">{{ row.label }}</text>
+            <text class="row-value" :class="row.className">{{ row.value }}</text>
+          </view>
         </view>
-        <view class="detail-row" v-if="detail.deptName">
-          <text class="row-label">所在部门</text>
-          <text class="row-value">{{ detail.deptName }}</text>
-        </view>
-        <view class="detail-row" v-if="detail.approverName">
-          <text class="row-label">审批人</text>
-          <text class="row-value approver-text">{{ detail.approverName }}</text>
-        </view>
-        <view class="detail-row" v-if="detail.approveTime && detail.status !== 0">
-          <text class="row-label">审批时间</text>
-          <text class="row-value">{{ detail.approveTime }}</text>
-        </view>
-        <view class="detail-row" v-if="detail.approvalComment">
-          <text class="row-label">审批意见</text>
-          <text class="row-value">{{ detail.approvalComment }}</text>
-        </view>
-        <view class="detail-row" v-if="detail.rejectReason">
-          <text class="row-label">拒绝原因</text>
-          <text class="row-value reject-text">{{ detail.rejectReason }}</text>
+
+        <view class="detail-section approval-detail-section" v-if="approvalDetailRows.length">
+          <view class="section-subtitle">审批详情</view>
+          <view
+            class="detail-row"
+            v-for="row in approvalDetailRows"
+            :key="'approval-' + row.label"
+          >
+            <text class="row-label">{{ row.label }}</text>
+            <text class="row-value" :class="row.className">{{ row.value }}</text>
+          </view>
         </view>
       </view>
 
@@ -138,7 +136,7 @@
             <view class="node-info">
               <view class="node-top">
                 <text class="node-action">{{ approvalNodeTitle }}</text>
-                <text class="node-time">{{ formatShortTime(detail.approvalTime || detail.updateTime) }}</text>
+                <text class="node-time">{{ formatShortTime(detail.approveTime || detail.approvalTime || detail.updateTime) }}</text>
               </view>
               <text class="node-person">{{ approvalNodeDesc }}</text>
             </view>
@@ -152,7 +150,7 @@
     <!-- 底部操作栏 - 根据角色和状态动态显示 -->
     <view class="glass-bottom-bar" v-if="!loading && !loadError">
       <!-- 待审批 + 当前用户是审批角色 → 显示通过/拒绝按钮 -->
-      <template v-if="detail.status === 0 && canApprove">
+      <template v-if="Number(detail.status) === 0 && canApprove">
         <view class="approve-bar">
           <view class="reject-btn" @click="handleReject">
             <text class="btn-text">拒绝</text>
@@ -163,7 +161,7 @@
         </view>
       </template>
       <!-- 待审批 + 申请人本人 → 显示撤销按钮 -->
-      <template v-else-if="detail.status === 0 && isOwner && currentType !== 'makeup'">
+      <template v-else-if="Number(detail.status) === 0 && isOwner && currentType !== 'makeup'">
         <view class="approve-bar">
           <view class="cancel-btn" @click="handleCancel">
             <text class="btn-text">撤销申请</text>
@@ -202,7 +200,7 @@ import { getLeave, approveLeave, rejectLeave, cancelLeave } from '@/api/leave'
 import { getMakeup, approveMakeup, rejectMakeup } from '@/api/makeup'
 import { getDayoff, approveDayoff, rejectDayoff, cancelDayoff } from '@/api/dayoff'
 import { markMessageRead } from '@/api/dashboard'
-import { isApprover, isGM } from '@/utils/permission'
+import { isApprover, isGM, isAdminDeptApprover } from '@/utils/permission'
 import { STATUS_MAP, LEAVE_TYPE_MAP } from '@/constants/roles'
 
 const userStore = useUserStore()
@@ -234,17 +232,17 @@ const pageTitle = computed(() => {
 
 // 状态
 const statusLabel = computed(() => {
-  const s = detail.value.status
+  const s = Number(detail.value.status)
   return STATUS_MAP[s]?.label || '未知'
 })
 const stampClass = computed(() => {
-  const s = detail.value.status
+  const s = Number(detail.value.status)
   if (s === 1) return 'passed'
   if (s === 2) return 'rejected'
   return 'pending'
 })
 const statusTextClass = computed(() => {
-  const s = detail.value.status
+  const s = Number(detail.value.status)
   if (s === 1) return 'text-green'
   if (s === 2) return 'text-red'
   return 'text-orange'
@@ -259,20 +257,57 @@ const isOwner = computed(() => {
 const canApprove = computed(() => {
   if (!isApprover()) return false
 
-  // 调休≥3天 仅总经理可审批
-  if (currentType.value === 'dayoff' && detail.value.dayOffDays >= 3) {
-    return isGM()
-  }
-  // 请假二级审批: approval_level=1 时仅总经理可审批
-  if (currentType.value === 'leave' && detail.value.approvalLevel === 1) {
-    return isGM()
+  if (currentType.value === 'leave' || currentType.value === 'dayoff') {
+    if (needsGeneralManagerApproval(detail.value)) {
+      return isGM()
+    }
+    return isAdminDeptApprover()
   }
   return true
 })
 
+const applicationDetailRows = computed(() => {
+  const d = detail.value || {}
+  return compactRows([
+    { label: '申请类型', value: d.typeName },
+    { label: '申请人', value: d.employeeName },
+    { label: '所在部门', value: d.deptName },
+    { label: '申请时间', value: d.applyTime || d.createTime },
+    { label: currentType.value === 'makeup' ? '补卡时间' : '时间范围', value: d.timeRangeText || d.clockTime },
+    { label: '申请天数', value: currentType.value !== 'makeup' ? d.duration : '' },
+    { label: '请假类型', value: currentType.value === 'leave' ? d.leaveTypeName : '' },
+    { label: '调休类型', value: currentType.value === 'dayoff' ? d.dayOffTypeName : '' },
+    { label: '额度类型', value: currentType.value === 'dayoff' ? d.quotaTypeName : '' },
+    { label: '打卡类型', value: currentType.value === 'makeup' ? d.clockTypeName : '' },
+    { label: '本月已补卡', value: currentType.value === 'makeup' && d.monthCount != null ? `${d.monthCount}次` : '' },
+    { label: '特批原因', value: currentType.value === 'makeup' ? d.specialReason : '' },
+    { label: '事由', value: d.reason }
+  ])
+})
+
+const approvalDetailRows = computed(() => {
+  const d = detail.value || {}
+  return compactRows([
+    { label: '审批状态', value: statusLabel.value, className: statusTextClass.value },
+    { label: '审批节点', value: approvalNodeTitle.value },
+    { label: '审批人', value: d.approverName || (Number(d.status) === 0 ? '待审批' : ''), className: 'approver-text' },
+    { label: '审批时间', value: Number(d.status) === 0 ? '待审批' : (d.approveTime || d.approvalTime) },
+    { label: '审批意见', value: d.approvalComment || d.approveRemark },
+    { label: '拒绝原因', value: d.rejectReason, className: 'reject-text' }
+  ])
+})
+
+function needsGeneralManagerApproval(row) {
+  const value = row?.needGeneralManagerApproval
+  if (value === true || value === 'true' || value === 1 || value === '1') return true
+  if (value === false || value === 'false' || value === 0 || value === '0') return false
+  const days = Number(currentType.value === 'leave' ? row?.leaveDays : row?.dayOffDays)
+  return Number.isFinite(days) && days >= 3
+}
+
 // 审批流程节点计算
 const approvalNodeColor = computed(() => {
-  const s = detail.value.status
+  const s = Number(detail.value.status)
   if (s === 1) return '#10B981'
   if (s === 2) return '#EF4444'
   return '#F59E0B'
@@ -282,24 +317,25 @@ const approvalNodeIcon = computed(() => {
   return '审'
 })
 const approvalNodeStatus = computed(() => {
-  const s = detail.value.status
+  const s = Number(detail.value.status)
   if (s === 1) return 'pass'
   if (s === 2) return 'reject'
   return 'waiting'
 })
 const approvalNodeStatusIcon = computed(() => {
-  const s = detail.value.status
+  const s = Number(detail.value.status)
   if (s === 1) return '✓'
   if (s === 2) return '✕'
   return '…'
 })
 const approvalNodeTitle = computed(() => {
-  if (currentType.value === 'leave' && detail.value.approvalLevel === 0) return '一级审批'
-  if (currentType.value === 'leave' && detail.value.approvalLevel === 1) return '二级审批（总经理）'
+  if (currentType.value === 'leave' || currentType.value === 'dayoff') {
+    return needsGeneralManagerApproval(detail.value) ? '总经理审批' : '行政部审批'
+  }
   return '审批'
 })
 const approvalNodeDesc = computed(() => {
-  const s = detail.value.status
+  const s = Number(detail.value.status)
   const name = detail.value.approverName || '审批人'
   if (s === 0) return '等待审批中...'
   if (s === 1) return `${name} (已同意)`
@@ -315,6 +351,56 @@ function formatShortTime(timeStr) {
   } catch (e) {
     return timeStr
   }
+}
+
+function compactRows(rows) {
+  return rows.filter(row => !isBlank(row.value)).map(row => ({
+    ...row,
+    value: String(row.value)
+  }))
+}
+
+function isBlank(value) {
+  return value === undefined || value === null || value === ''
+}
+
+function formatDays(days, fallback = '') {
+  if (isBlank(days)) return fallback
+  const value = Number(days)
+  if (!Number.isFinite(value)) return String(days)
+  return `${value % 1 === 0 ? value.toFixed(0) : value}天`
+}
+
+function getPeriodName(period) {
+  const map = { 1: '上午', 2: '下午', 3: '全天' }
+  return map[Number(period)] || ''
+}
+
+function appendPeriod(date, period) {
+  const periodName = getPeriodName(period)
+  return periodName ? `${date} ${periodName}` : date
+}
+
+function joinDateRange(start, end, startPeriod, endPeriod) {
+  if (!start && !end) return ''
+  if (start && end && start !== end) {
+    return `${appendPeriod(start, startPeriod)} 至 ${appendPeriod(end, endPeriod)}`
+  }
+  return appendPeriod(start || end, startPeriod || endPeriod)
+}
+
+function getDayOffTypeName(type) {
+  return Number(type) === 2 ? '半天' : '全天'
+}
+
+function getClockTypeName(type) {
+  const map = { 1: '上班打卡', 2: '下班打卡' }
+  return map[Number(type)] || ''
+}
+
+function joinClockTime(date, time) {
+  if (!date && !time) return ''
+  return [date, time].filter(Boolean).join(' ')
 }
 
 // 获取详情数据
@@ -376,21 +462,31 @@ function mapDetail(data) {
   
   switch (currentType.value) {
     case 'leave':
-      d.typeName = LEAVE_TYPE_MAP[d.leaveType] || '请假'
-      d.duration = d.leaveDays ? d.leaveDays + '天' : ''
+      d.typeName = '请假申请'
+      d.leaveTypeName = LEAVE_TYPE_MAP[d.leaveType] || '请假'
+      d.duration = formatDays(d.leaveDays)
       d.applyTime = d.applyTime || d.createTime
+      d.timeRangeText = joinDateRange(d.startTime, d.endTime, d.startPeriod, d.endPeriod)
+      d.approvalComment = d.approvalComment || d.approveRemark || ''
       d.approvalLevel = d.approvalLevel || 0
       break
     case 'makeup':
       d.typeName = '补卡申请'
-      d.clockTime = d.clockTime || ''
+      d.clockTypeName = getClockTypeName(d.clockType)
+      d.clockTime = d.clockTime || joinClockTime(d.makeupDate, d.makeupTime) || ''
       d.startTime = null // 补卡无起止时间
       d.duration = ''
-      d.applyTime = d.createTime
+      d.applyTime = d.applyTime || d.createTime
+      d.approvalComment = d.approvalComment || d.approveRemark || ''
       break
     case 'dayoff':
       d.typeName = '调休申请'
-      d.duration = d.dayOffDays ? d.dayOffDays + '天' : ''
+      d.startTime = d.dayOffDate || d.startTime || ''
+      d.endTime = d.dayOffEndDate || d.endTime || d.dayOffDate || ''
+      d.duration = formatDays(d.dayOffDays)
+      d.timeRangeText = joinDateRange(d.startTime, d.endTime, d.startPeriod, d.endPeriod)
+      d.dayOffTypeName = getDayOffTypeName(d.dayOffType)
+      d.quotaTypeName = Number(d.quotaType || 1) === 2 ? '法定带薪假期' : '普通调休'
       d.applyTime = d.applyTime || d.createTime
       d.approvalComment = d.approveRemark || d.approvalComment || ''
       break
@@ -700,8 +796,28 @@ onLoad((options) => {
   display: flex; flex-direction: column; margin-bottom: 24rpx;
   .row-label { font-size: 26rpx; color: var(--text-muted); margin-bottom: 8rpx; }
   .row-value { font-size: 30rpx; font-weight: 600; color: var(--text-title); line-height: 1.6; }
+  .text-green { color: var(--success); }
+  .text-orange { color: var(--warning); }
+  .text-red { color: var(--error); }
   .reject-text { color: var(--error); }
   .approver-text { color: var(--info); }
+}
+
+.detail-section {
+  margin-top: 8rpx;
+}
+
+.approval-detail-section {
+  padding-top: 28rpx;
+  margin-top: 28rpx;
+  border-top: 1rpx solid var(--border-light);
+}
+
+.section-subtitle {
+  font-size: 30rpx;
+  font-weight: 700;
+  color: var(--text-title);
+  margin-bottom: 24rpx;
 }
 
 /* 流程轴 */

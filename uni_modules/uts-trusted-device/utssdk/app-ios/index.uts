@@ -1,0 +1,31 @@
+function getManager(): TrustedDeviceIOS {
+  return TrustedDeviceIOS.shared
+}
+
+export function isSupported(): boolean {
+  return getManager().isSupported()
+}
+
+export function ensureKeyPair(): boolean {
+  return getManager().ensureKeyPair()
+}
+
+export function getPublicKey(): string {
+  return getManager().getPublicKey()
+}
+
+export function sign(challenge: string): string {
+  return getManager().sign(challenge = challenge)
+}
+
+export function getKeyAlgorithm(): string {
+  return "EC"
+}
+
+export function getDeviceIdentifier(): string {
+  return getManager().getDeviceIdentifier()
+}
+
+export function getLastError(): string {
+  return getManager().getLastError()
+}

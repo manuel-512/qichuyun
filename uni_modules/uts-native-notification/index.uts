@@ -5,6 +5,8 @@ import {
   showApprovalResultNotification as showApprovalResultNotificationAndroid,
   hideApprovalResultNotification as hideApprovalResultNotificationAndroid,
   hideAllNotifications as hideAllNotificationsAndroid,
+  showBusinessNotification as showBusinessNotificationAndroid,
+  hideBusinessNotification as hideBusinessNotificationAndroid,
   checkNotificationPermission as checkNotificationPermissionAndroid,
   requestNotificationPermission as requestNotificationPermissionAndroid,
   startApprovalPolling as startApprovalPollingAndroid,
@@ -21,6 +23,9 @@ import {
   showApprovalResultNotification as showApprovalResultNotificationIOS,
   hideApprovalResultNotification as hideApprovalResultNotificationIOS,
   hideAllNotifications as hideAllNotificationsIOS,
+  setAppBadgeNumber as setAppBadgeNumberIOS,
+  showBusinessNotification as showBusinessNotificationIOS,
+  hideBusinessNotification as hideBusinessNotificationIOS,
   checkNotificationPermission as checkNotificationPermissionIOS,
   requestNotificationPermission as requestNotificationPermissionIOS,
   startApprovalPolling as startApprovalPollingIOS,
@@ -30,6 +35,24 @@ import {
 } from './utssdk/app-ios/index.uts'
 // #endif
 
+// #ifdef APP-HARMONY
+import {
+  showPendingApprovalNotification as showPendingApprovalNotificationHarmony,
+  hidePendingApprovalNotification as hidePendingApprovalNotificationHarmony,
+  showApprovalResultNotification as showApprovalResultNotificationHarmony,
+  hideApprovalResultNotification as hideApprovalResultNotificationHarmony,
+  hideAllNotifications as hideAllNotificationsHarmony,
+  showBusinessNotification as showBusinessNotificationHarmony,
+  hideBusinessNotification as hideBusinessNotificationHarmony,
+  checkNotificationPermission as checkNotificationPermissionHarmony,
+  requestNotificationPermission as requestNotificationPermissionHarmony,
+  startApprovalPolling as startApprovalPollingHarmony,
+  stopApprovalPolling as stopApprovalPollingHarmony,
+  getApprovalPollingState as getApprovalPollingStateHarmony,
+  getPluginVersion as getPluginVersionHarmony
+} from './utssdk/app-harmony/index.uts'
+// #endif
+
 export function showPendingApprovalNotification(options: UTSJSONObject): UTSJSONObject {
   // #ifdef APP-ANDROID
   showPendingApprovalNotificationAndroid(options)
@@ -37,6 +60,10 @@ export function showPendingApprovalNotification(options: UTSJSONObject): UTSJSON
   // #endif
   // #ifdef APP-IOS
   showPendingApprovalNotificationIOS(options)
+  return { success: true }
+  // #endif
+  // #ifdef APP-HARMONY
+  showPendingApprovalNotificationHarmony(options)
   return { success: true }
   // #endif
 
@@ -54,6 +81,10 @@ export function hidePendingApprovalNotification(options: UTSJSONObject): UTSJSON
   hidePendingApprovalNotificationIOS(options)
   return { success: true }
   // #endif
+  // #ifdef APP-HARMONY
+  hidePendingApprovalNotificationHarmony(options)
+  return { success: true }
+  // #endif
 
   // #ifndef APP-PLUS
   return { success: false, message: "not supported" }
@@ -67,6 +98,10 @@ export function showApprovalResultNotification(options: UTSJSONObject): UTSJSONO
   // #endif
   // #ifdef APP-IOS
   showApprovalResultNotificationIOS(options)
+  return { success: true }
+  // #endif
+  // #ifdef APP-HARMONY
+  showApprovalResultNotificationHarmony(options)
   return { success: true }
   // #endif
 
@@ -84,6 +119,10 @@ export function hideApprovalResultNotification(options: UTSJSONObject): UTSJSONO
   hideApprovalResultNotificationIOS(options)
   return { success: true }
   // #endif
+  // #ifdef APP-HARMONY
+  hideApprovalResultNotificationHarmony(options)
+  return { success: true }
+  // #endif
 
   // #ifndef APP-PLUS
   return { success: false, message: "not supported" }
@@ -99,6 +138,59 @@ export function hideAllNotifications(): UTSJSONObject {
   hideAllNotificationsIOS()
   return { success: true }
   // #endif
+  // #ifdef APP-HARMONY
+  hideAllNotificationsHarmony()
+  return { success: true }
+  // #endif
+
+  // #ifndef APP-PLUS
+  return { success: false, message: "not supported" }
+  // #endif
+}
+
+export function setAppBadgeNumber(count: number): UTSJSONObject {
+  // #ifdef APP-IOS
+  setAppBadgeNumberIOS(count)
+  return { success: true }
+  // #endif
+
+  // #ifndef APP-IOS
+  return { success: false, message: "not supported" }
+  // #endif
+}
+
+export function showBusinessNotification(options: UTSJSONObject): UTSJSONObject {
+  // #ifdef APP-ANDROID
+  showBusinessNotificationAndroid(options)
+  return { success: true }
+  // #endif
+  // #ifdef APP-IOS
+  showBusinessNotificationIOS(options)
+  return { success: true }
+  // #endif
+  // #ifdef APP-HARMONY
+  showBusinessNotificationHarmony(options)
+  return { success: true }
+  // #endif
+
+  // #ifndef APP-PLUS
+  return { success: false, message: "not supported" }
+  // #endif
+}
+
+export function hideBusinessNotification(options: UTSJSONObject): UTSJSONObject {
+  // #ifdef APP-ANDROID
+  hideBusinessNotificationAndroid(options)
+  return { success: true }
+  // #endif
+  // #ifdef APP-IOS
+  hideBusinessNotificationIOS(options)
+  return { success: true }
+  // #endif
+  // #ifdef APP-HARMONY
+  hideBusinessNotificationHarmony(options)
+  return { success: true }
+  // #endif
 
   // #ifndef APP-PLUS
   return { success: false, message: "not supported" }
@@ -111,6 +203,9 @@ export function checkNotificationPermission(): boolean {
   // #endif
   // #ifdef APP-IOS
   return checkNotificationPermissionIOS()
+  // #endif
+  // #ifdef APP-HARMONY
+  return checkNotificationPermissionHarmony()
   // #endif
 
   // #ifndef APP-PLUS
@@ -127,6 +222,10 @@ export function requestNotificationPermission(): UTSJSONObject {
   requestNotificationPermissionIOS()
   return { success: true }
   // #endif
+  // #ifdef APP-HARMONY
+  requestNotificationPermissionHarmony()
+  return { success: true }
+  // #endif
 
   // #ifndef APP-PLUS
   return { success: false, message: "not supported" }
@@ -139,6 +238,9 @@ export function getPluginVersion(): string {
   // #endif
   // #ifdef APP-IOS
   return getPluginVersionIOS()
+  // #endif
+  // #ifdef APP-HARMONY
+  return getPluginVersionHarmony()
   // #endif
 
   // #ifndef APP-PLUS
@@ -153,6 +255,9 @@ export function startApprovalPolling(options: UTSJSONObject): UTSJSONObject {
   // #ifdef APP-IOS
   return startApprovalPollingIOS(options)
   // #endif
+  // #ifdef APP-HARMONY
+  return startApprovalPollingHarmony(options)
+  // #endif
 
   // #ifndef APP-PLUS
   return { success: false, message: "not supported" }
@@ -166,6 +271,9 @@ export function stopApprovalPolling(): UTSJSONObject {
   // #ifdef APP-IOS
   return stopApprovalPollingIOS()
   // #endif
+  // #ifdef APP-HARMONY
+  return stopApprovalPollingHarmony()
+  // #endif
 
   // #ifndef APP-PLUS
   return { success: false, message: "not supported" }
@@ -178,6 +286,9 @@ export function getApprovalPollingState(): UTSJSONObject {
   // #endif
   // #ifdef APP-IOS
   return getApprovalPollingStateIOS()
+  // #endif
+  // #ifdef APP-HARMONY
+  return getApprovalPollingStateHarmony()
   // #endif
 
   // #ifndef APP-PLUS

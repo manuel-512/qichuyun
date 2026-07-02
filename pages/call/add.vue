@@ -3,16 +3,16 @@
     <view class="form-card">
       <view class="form-item">
         <text class="label">通话类型</text>
-        <picker mode="selector" :range="callTypes" range-key="label" @change="onCallTypeChange">
+        <AppPickerField v-model="form.callType" :options="callTypes" title="选择通话类型" @change="onCallTypeChange">
           <view class="picker">{{ callTypes[form.callType - 1]?.label || '请选择' }}</view>
-        </picker>
+        </AppPickerField>
       </view>
 
       <view class="form-item">
         <text class="label">通话时间</text>
-        <picker mode="datetime" :value="form.callTime" @change="onTimeChange">
+        <AppPickerField v-model="form.callTime" type="datetime" title="选择通话时间" @change="onTimeChange">
           <view class="picker">{{ form.callTime || '请选择' }}</view>
-        </picker>
+        </AppPickerField>
       </view>
 
       <view class="form-item">
@@ -50,6 +50,7 @@
         <text class="r-value">{{ aiResult.suggestion }}</text>
       </view>
     </view>
+    <AppOverlayHost />
   </view>
 </template>
 
@@ -57,6 +58,8 @@
 import { ref } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import { addCall, analyzeCall } from '@/api/call'
+import AppPickerField from '@/components/AppPickerField.vue'
+import AppOverlayHost from '@/components/AppOverlayHost.vue'
 
 const customerId = ref('')
 const form = ref({

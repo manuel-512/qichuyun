@@ -9,16 +9,34 @@ import { getMyTodayRecord } from '@/api/attendance'
 import { useUserStore } from '@/store/modules/user'
 import { getToken } from '@/utils/auth'
 import config from '@/config'
-import IosXtfGpsProvider from '@/utils/IosXtfGpsProvider.js'
-// #ifdef APP-PLUS
-import { KeepLive } from '@/uni_modules/android-keeplive'
-import {
-  startForegroundTracking as startUtsGpsTracking,
-  stopForegroundTracking as stopUtsGpsTracking,
-  getPluginVersion as getUtsGpsPluginVersion,
-  getRuntimeState as getUtsGpsRuntimeState
-} from '@/uni_modules/uts-gps-tracker'
-// #endif
+import XtfGpsProvider from '@/utils/XtfGpsProvider.js'
+import QcyHarmonyGpsProvider from '@/utils/platform/location/QcyHarmonyGpsProvider.js'
+import { isHarmonyFeatureEnabled } from '@/utils/platform/HarmonyFeatureFlags'
+import { isHarmonyRuntime } from '@/utils/platform/runtime.js'
+import { getKeepLiveNativeModule, getUtsGpsTrackerNativeModule } from '@/platform-native/gps'
+
+function loadUniModule(moduleName) {
+  try {
+    // #ifdef APP-PLUS
+    // #ifndef APP-HARMONY
+    if (typeof require === 'function') {
+      return require('@/uni_modules/' + moduleName) || null
+    }
+    // #endif
+    // #endif
+  } catch (e) {
+    console.warn(`[GPS] 原生模块加载失败: ${moduleName}`, e.message || e)
+  }
+  return null
+}
+
+function getKeepLiveClass() {
+  return getKeepLiveNativeModule()?.KeepLive || loadUniModule('android-' + 'keeplive')?.KeepLive || null
+}
+
+function getUtsGpsTrackerModule() {
+  return getUtsGpsTrackerNativeModule() || loadUniModule('uts-' + 'gps-' + 'tracker')
+}
 
 /**
  * iOS 默认优先尝试 UTS 原生定位链路。
@@ -28,6 +46,13 @@ import {
 const USE_IOS_UTS_GPS = config?.iosRuntime?.enableNativeGpsTracking === true
 const USE_IOS_XTF_GPS = config?.iosRuntime?.enableXtfGpsTracking === true
 const USE_IOS_KEEP_LIVE = config?.iosRuntime?.enableKeepAlivePlugin === true
+const USE_ANDROID_XTF_GPS = config?.androidRuntime?.enableXtfGpsTracking !== false
+const USE_ANDROID_UTS_GPS = config?.androidRuntime?.enableNativeGpsTracking === true
+const USE_HARMONY_XTF_GPS = config?.harmonyRuntime?.enableXtfGpsTracking === true
+const USE_HARMONY_NATIVE_GPS = config?.harmonyRuntime?.enableNativeGpsTracking === true
+const USE_HARMONY_FOREGROUND_GPS = config?.harmonyFeatures?.foregroundLocation === true
+const USE_HARMONY_KEEP_LIVE = config?.harmonyFeatures?.keepAlive === true ||
+  config?.harmonyRuntime?.enableKeepAlivePlugin === true
 
 class LocationServiceV2 {
   constructor() {
@@ -61,7 +86,83 @@ class LocationServiceV2 {
     this._nativePluginUploadSuccessCount = 0
     this._nativePluginGateTimers = []
     this._nativePluginGateFailed = false
+    this._nativePluginLastError = ''
+    this.lastStartFailureReason = ''
+    this._usingXtfProvider = false
     this._usingIosXtfProvider = false
+    this._usingHarmonyNativeProvider = false
+    this._harmonyNativeEventCount = 0
+    this._lastHarmonyLocation = null
+    this._harmonyNativeQueueEnabled = false
+    this._harmonyStrictNativeTracking = false
+    this._harmonyNativeQueueSize = 0
+    this._harmonyNativeFlushCount = 0
+    this._harmonyNativeUploadEnabled = false
+    this._harmonyNativeUploadInFlight = false
+    this._harmonyNativeUploadSuccessCount = 0
+    this._harmonyNativeUploadFailureCount = 0
+    this._harmonyNativeUploadLastAttemptAt = 0
+    this._harmonyNativeUploadLastAt = 0
+    this._harmonyNativeUploadLastError = ''
+    this._harmonyNativeDedupSkipCount = 0
+    this._harmonyNativeStaleSkipCount = 0
+    this._harmonyNativeBackgroundTaskSkipCount = 0
+    this._harmonyNativePollUploadSkipCount = 0
+    this._harmonyLastNativeBackgroundTaskSkipReason = ''
+    this._harmonyLastLocationCallbackAt = 0
+    this._harmonyLastContinuousLocationAt = 0
+    this._harmonyLastPollSuccessAt = 0
+    this._harmonyLastFreshLocationAt = 0
+    this._harmonyLastNativeQueuedAt = 0
+    this._harmonyFreshnessWatchdogRestartCount = 0
+    this._harmonyFreshnessWatchdogLastReason = ''
+    this._harmonyPermissionRequestInFlight = false
+    this._harmonyPermissionRequestCount = 0
+    this._harmonyPermissionRequestLastAt = 0
+    this._harmonyPermissionRequestLastError = ''
+    this._harmonyPermissionRequestLastResult = ''
+    this._harmonyBackgroundTaskActive = false
+    this._harmonyBackgroundTaskStarting = false
+    this._harmonyBackgroundTaskStartCount = 0
+    this._harmonyBackgroundTaskStopCount = 0
+    this._harmonyBackgroundTaskHasLocation = false
+    this._harmonyBackgroundTaskHasDataTransfer = false
+    this._harmonyBackgroundTaskUseStructuredRequest = false
+    this._harmonyBackgroundTaskModeSupported = false
+    this._harmonyBackgroundTaskReportedSuspendState = false
+    this._harmonyBackgroundTaskRequestLastResult = ''
+    this._harmonyBackgroundTaskLastError = ''
+    this._harmonyLocationEngine = 'amap'
+    this._harmonyAmapLocationActive = false
+    this._harmonyAmapLocationStartCount = 0
+    this._harmonyAmapLocationStopCount = 0
+    this._harmonyAmapLocationRestartCount = 0
+    this._harmonyAmapLocationLastAt = 0
+    this._harmonyAmapLocationLastError = ''
+    this._harmonyAmapAllowsBackgroundLocationUpdates = false
+    this._harmonyAmapContinuousTaskActive = false
+    this._harmonyAmapContinuousTaskStartCount = 0
+    this._harmonyAmapContinuousTaskStopCount = 0
+    this._harmonyAmapContinuousTaskLastError = ''
+    this._harmonyLocationSubscriptionActive = false
+    this._harmonyLocationSubscriptionStartCount = 0
+    this._harmonyLocationSubscriptionRestartCount = 0
+    this._harmonyLocationSubscriptionLastAt = 0
+    this._harmonyLocationSubscriptionLastError = ''
+    this._harmonyNativePollEnabled = false
+    this._harmonyNativePollInFlight = false
+    this._harmonyNativePollCount = 0
+    this._harmonyNativePollLastAt = 0
+    this._harmonyNativePollStartedAt = 0
+    this._harmonyNativePollLastError = ''
+    this._harmonyNativePollInterval = 0
+    this._lastHarmonyNativeEventAt = 0
+    this._harmonyKeepAliveTimer = null
+    this._harmonyKeepAliveRunning = false
+    this._harmonyKeepAliveLastCheckAt = 0
+    this._harmonyKeepAliveRestartCount = 0
+    this._harmonyKeepAliveLastRestartAt = 0
+    this._harmonyKeepAliveLastError = ''
     this._iosNativePermissionReady = false
     this._iosNativePermissionPreparing = false
     this._iosPermissionGuideShown = false
@@ -155,17 +256,16 @@ class LocationServiceV2 {
     const clockOutRecords = records.filter(item => Number(item?.clockType) === 2)
 
     const morningOff = hasOffOnlyRecord(morningRecords)
-    const hasClockInRecord = clockInRecords.length > 0
     const hasValidClockInRecord = clockInRecords.some(item => !isOffRecord(item))
-    const afternoonLockedByClockIn = hasClockInRecord && !hasValidClockInRecord
+    const hasValidClockOutRecord = clockOutRecords.some(item => !isOffRecord(item))
     const afternoonOff = hasOffOnlyRecord(clockOutRecords)
-    const allowAfternoon = !afternoonLockedByClockIn && !afternoonOff
+    const allowAfternoon = hasValidClockInRecord && !hasValidClockOutRecord && !afternoonOff
 
-    return { allowMorning: !morningOff, allowAfternoon, hasRecords: true }
+    return { allowMorning: hasValidClockInRecord && !morningOff, allowAfternoon, hasRecords: true }
   }
 
   _shouldRefreshAfternoonAttendancePermission() {
-    if (!this.isTracking || !this._usingIosXtfProvider) return false
+    if (!this.isTracking || !this._usingXtfProvider) return false
     if (!this.allowAfternoon) return false
     const now = new Date()
     const currentMinutes = now.getHours() * 60 + now.getMinutes()
@@ -242,6 +342,7 @@ class LocationServiceV2 {
       console.log('GPS追踪已在运行中')
       return
     }
+    this.lastStartFailureReason = ''
 
     const platform = uni.getSystemInfoSync().platform
 
@@ -272,13 +373,34 @@ class LocationServiceV2 {
     this.restoreFromLocalStorage()
     try { this._requestLocationPermission() } catch (e) { /* ignore */ }
 
-    if (platform === 'ios' && USE_IOS_XTF_GPS) {
-      this._startIosXtfTracking(interval)
+    if (this._isHarmonyPlatform(platform) && (USE_HARMONY_FOREGROUND_GPS || USE_HARMONY_NATIVE_GPS) && isHarmonyFeatureEnabled('foregroundLocation')) {
+      console.log(`[GPS][Harmony] native branch selected platform=${platform || 'unknown'} foreground=${USE_HARMONY_FOREGROUND_GPS} native=${USE_HARMONY_NATIVE_GPS}`)
+      if (this._startHarmonyNativeTracking(interval)) {
+        return
+      }
+      this.isTracking = false
+      this.trackingEmployeeId = null
+      this.locationCallback = null
+      console.error('[GPS][Harmony] QCY native GPS start failed:', this.lastStartFailureReason)
+      try {
+        uni.showToast({
+          title: '鸿蒙GPS原生服务启动失败',
+          icon: 'none',
+          duration: 2500
+        })
+      } catch (e) { /* ignore */ }
       return
     }
 
-    const useNativeUts = platform === 'android' || (platform === 'ios' && USE_IOS_UTS_GPS)
-    // Android 始终走 UTS；iOS 仅当 USE_IOS_UTS_GPS 为 true 时走 UTS（需 iOS 自定义基座）
+    if ((platform === 'ios' && USE_IOS_XTF_GPS) ||
+        (platform === 'android' && USE_ANDROID_XTF_GPS) ||
+        (this._isHarmonyPlatform(platform) && USE_HARMONY_XTF_GPS)) {
+      this._startXtfTracking(interval)
+      return
+    }
+
+    const useNativeUts = (platform === 'android' && USE_ANDROID_UTS_GPS) || (platform === 'ios' && USE_IOS_UTS_GPS)
+    // Android 默认走 xtf-gpslocation；仅显式开启 USE_ANDROID_UTS_GPS 时回到自研 UTS 链路。
     if (useNativeUts) {
       if (platform === 'ios') {
         this._prepareIOSNativeTracking(interval)
@@ -359,16 +481,23 @@ class LocationServiceV2 {
     this._lastAttendancePermissionRefreshAt = 0
     this._afternoonAttendanceConfirmedDate = ''
 
-    if (this._usingIosXtfProvider) {
+    if (this._usingHarmonyNativeProvider) {
+      this._stopHarmonyNativeTracking()
+      console.log('GPS tracking stopped (Harmony QCY native mode)')
+      return
+    }
+
+    if (this._usingXtfProvider || this._usingIosXtfProvider) {
       this._stopIosKeepAlive()
+      this._usingXtfProvider = false
       this._usingIosXtfProvider = false
-      IosXtfGpsProvider.stopTracking(true)
+      XtfGpsProvider.stopTracking(true)
       if (this.uploadTimer) {
         clearInterval(this.uploadTimer)
         this.uploadTimer = null
       }
       this.uploadCachedLocations()
-      console.log('GPS追踪已停止(XTF iOS定位模式)')
+      console.log('GPS追踪已停止(XTF定位模式)')
       return
     }
 
@@ -402,9 +531,10 @@ class LocationServiceV2 {
       const platform = uni.getSystemInfoSync().platform
       if (platform !== 'android' && !(platform === 'ios' && USE_IOS_UTS_GPS)) return false
       // #ifdef APP-PLUS
-      if (typeof startUtsGpsTracking !== 'function' ||
-          typeof stopUtsGpsTracking !== 'function' ||
-          typeof getUtsGpsPluginVersion !== 'function') {
+      const utsGpsTracker = getUtsGpsTrackerModule()
+      if (typeof utsGpsTracker?.startForegroundTracking !== 'function' ||
+          typeof utsGpsTracker?.stopForegroundTracking !== 'function' ||
+          typeof utsGpsTracker?.getPluginVersion !== 'function') {
         console.error('[GPS门禁][G1] UTS插件未识别，请检查uni_modules/uts-gps-tracker与自定义基座')
         return false
       }
@@ -428,6 +558,7 @@ class LocationServiceV2 {
       this._nativePluginLocationCount = 0
       this._nativePluginUploadSuccessCount = 0
       this._nativePluginGateFailed = false
+      this._nativePluginLastError = ''
 
       this._clearNativePluginGateTimers()
       if (hasValidPluginVersion) {
@@ -485,11 +616,12 @@ class LocationServiceV2 {
             return
           }
           if (eventType === 'error') {
-            console.warn('[原生服务] 错误:', event.message || '')
+            this._nativePluginLastError = event.message || ''
+            console.warn('[原生服务] 错误:', this._nativePluginLastError)
           }
         })
 
-      startRes = startUtsGpsTracking({
+      startRes = utsGpsTracker.startForegroundTracking({
         title: 'GPS追踪中',
         content: '正在后台记录位置信息（UTS原生服务）',
         interval,
@@ -578,8 +710,9 @@ class LocationServiceV2 {
     }
     try {
       // #ifdef APP-PLUS
-      if (typeof getUtsGpsRuntimeState === 'function') {
-        const runtimeState = getUtsGpsRuntimeState() || {}
+      const utsGpsTracker = getUtsGpsTrackerModule()
+      if (typeof utsGpsTracker?.getRuntimeState === 'function') {
+        const runtimeState = utsGpsTracker.getRuntimeState() || {}
         const raw = Number(runtimeState.authorizationStatusRaw)
         const name = `${runtimeState.authorizationStatusName || ''}`.trim()
         if (Number.isFinite(raw)) {
@@ -767,15 +900,16 @@ class LocationServiceV2 {
 
   _startIosKeepAlive(interval) {
     try {
-      if (!USE_IOS_KEEP_LIVE || typeof plus === 'undefined') return false
       const platform = uni.getSystemInfoSync().platform
-      if (platform !== 'ios') return false
-      // #ifdef APP-PLUS
-      if (typeof KeepLive !== 'function') return false
-      // #endif
+      const isHarmony = this._isHarmonyPlatform(platform)
+      if (platform !== 'ios' && !isHarmony) return false
+      if (platform === 'ios' && (!USE_IOS_KEEP_LIVE || typeof plus === 'undefined')) return false
+      if (isHarmony && !USE_HARMONY_KEEP_LIVE) return false
+      const KeepLiveClass = getKeepLiveClass()
+      if (typeof KeepLiveClass !== 'function') return false
 
       if (!this._iosKeepLive) {
-        this._iosKeepLive = new KeepLive()
+        this._iosKeepLive = new KeepLiveClass()
       }
 
       const timerSeconds = Math.max(15, Math.ceil((Number(interval) || 15000) / 1000))
@@ -799,14 +933,14 @@ class LocationServiceV2 {
 
       if (typeof this._iosKeepLive.onStartCSystemTimer === 'function') {
         this._iosKeepLive.onStartCSystemTimer(timerSeconds, () => {
-          this._onIosKeepAliveTick()
+          this._onXtfKeepAliveTick()
         })
       }
 
-      console.log(`[GPS][iOS][KeepLive] started timer=${timerSeconds}s`)
+      console.log(`[GPS][${isHarmony ? 'harmony' : 'ios'}][KeepLive] started timer=${timerSeconds}s`)
       return true
     } catch (e) {
-      console.warn('[GPS][iOS][KeepLive] start failed:', e)
+      console.warn('[GPS][KeepLive] start failed:', e)
       return false
     }
   }
@@ -828,9 +962,9 @@ class LocationServiceV2 {
     }
   }
 
-  _onIosKeepAliveTick() {
-    if (!this.isTracking || !this._usingIosXtfProvider) return
-    IosXtfGpsProvider.getLastLocation()
+  _onXtfKeepAliveTick() {
+    if (!this.isTracking || !this._usingXtfProvider) return
+    XtfGpsProvider.getLastLocation()
       .then((location) => {
         if (!location) return
         this.addToCache(location)
@@ -839,27 +973,26 @@ class LocationServiceV2 {
         }
       })
       .catch((error) => {
-        console.warn('[GPS][iOS][KeepLive] last location unavailable:', error)
+        console.warn('[GPS][XTF][KeepLive] last location unavailable:', error)
       })
       .finally(() => {
         this.uploadCachedLocations()
       })
   }
 
-  _startIosXtfTracking(interval) {
+  _startXtfTracking(interval) {
+    const platform = uni.getSystemInfoSync().platform
     this._iosNativePermissionPreparing = true
     this._iosNativePermissionReady = false
     this._iosNativeBootstrapStartedAt = Date.now()
+    this._usingXtfProvider = false
     this._usingIosXtfProvider = false
     this._usingNativePlugin = false
 
     try {
-      IosXtfGpsProvider.requestPermission()
-      if (!IosXtfGpsProvider.ensureProviderEnabled()) {
-        throw new Error('系统定位服务未开启')
-      }
+      XtfGpsProvider.requestPermission()
 
-      const startResult = IosXtfGpsProvider.startTracking({
+      const startResult = XtfGpsProvider.startTracking({
         interval,
         title: 'GPS追踪中',
         content: '正在后台记录位置信息',
@@ -868,6 +1001,7 @@ class LocationServiceV2 {
           this._iosNativePermissionPreparing = false
           this._iosNativePermissionReady = true
           this._iosNativeBootstrapStartedAt = Date.now()
+          this._usingXtfProvider = true
           this._usingIosXtfProvider = true
           this.addToCache(location)
           if (this.locationCallback) {
@@ -875,16 +1009,19 @@ class LocationServiceV2 {
           }
         },
         errorCallback: (error) => {
-          console.warn('[GPS][iOS][XTF] 定位回调异常:', error)
+          console.warn(`[GPS][${platform}][XTF] 定位回调异常:`, error)
         }
       })
 
       if (!startResult || startResult.started !== true) {
-        throw new Error(startResult?.reason || 'XTF iOS GPS start failed')
+        throw new Error(startResult?.reason || `XTF ${platform} GPS start failed`)
       }
 
+      this._usingXtfProvider = true
       this._usingIosXtfProvider = true
-      this._startIosKeepAlive(interval)
+      if (platform === 'ios' || this._isHarmonyPlatform(platform)) {
+        this._startIosKeepAlive(interval)
+      }
       if (this.trackingTimer) {
         clearInterval(this.trackingTimer)
         this.trackingTimer = null
@@ -895,7 +1032,7 @@ class LocationServiceV2 {
         }, 60000)
       }
 
-      IosXtfGpsProvider.getLastLocation()
+      XtfGpsProvider.getLastLocation()
         .then((location) => {
           if (!this.isTracking || !location) return
           this._iosNativePermissionPreparing = false
@@ -907,11 +1044,12 @@ class LocationServiceV2 {
         })
         .catch(() => {})
 
-      console.log(`[GPS][iOS][XTF] tracking started interval=${interval}ms`)
+      console.log(`[GPS][${platform}][XTF] tracking started interval=${interval}ms`)
       return true
     } catch (error) {
       this._iosNativePermissionPreparing = false
       this._iosNativePermissionReady = false
+      this._usingXtfProvider = false
       this._usingIosXtfProvider = false
       this.isTracking = false
       this.trackingEmployeeId = null
@@ -922,12 +1060,13 @@ class LocationServiceV2 {
       }
       this._stopIosKeepAlive()
       try {
-        IosXtfGpsProvider.stopTracking(true)
+        XtfGpsProvider.stopTracking(true)
       } catch (e) { /* ignore */ }
-      console.error('[GPS][iOS][XTF] start failed:', error)
+      this.lastStartFailureReason = error?.message || 'XTF GPS start failed'
+      console.error(`[GPS][${platform}][XTF] start failed:`, error)
       try {
         uni.showToast({
-          title: error?.message || 'iOS定位启动失败',
+          title: error?.message || '定位启动失败',
           icon: 'none',
           duration: 2500
         })
@@ -942,15 +1081,526 @@ class LocationServiceV2 {
     if (this._iosNativePermissionPreparing) return true
     if (!USE_IOS_UTS_GPS && !USE_IOS_XTF_GPS) return false
     const elapsed = Date.now() - (this._iosNativeBootstrapStartedAt || 0)
-    return !!this.isTracking && !this._usingNativePlugin && !this._usingIosXtfProvider && elapsed >= 0 && elapsed < 20000
+    return !!this.isTracking && !this._usingNativePlugin && !this._usingXtfProvider && elapsed >= 0 && elapsed < 20000
+  }
+
+  _isHarmonyPlatform(platform = '') {
+    const value = String(platform || '').toLowerCase()
+    return isHarmonyRuntime() || value === 'harmony' || value === 'harmonyos' || value === 'ohos'
+  }
+
+  _startHarmonyNativeTracking(interval) {
+    try {
+      const userStore = useUserStore()
+      const token = getToken()
+      if (!userStore.id || !token) {
+        this.lastStartFailureReason = 'missing user id or token'
+        return false
+      }
+      const harmonyAmapLocationKey = String(config?.harmonyAmapLocationKey || '').trim()
+      if (!harmonyAmapLocationKey) {
+        this.lastStartFailureReason = 'missing Harmony AMap location key'
+        return false
+      }
+
+      const startResult = QcyHarmonyGpsProvider.startTracking({
+        interval,
+        baseUrl: config.baseUrl,
+        token,
+        employeeId: userStore.id,
+        trackMode: this.trackMode,
+        locationEngine: 'amap',
+        amapKey: harmonyAmapLocationKey,
+        workStartTime: this.workStartTime,
+        morningEndTime: this.morningEndTime,
+        afternoonStartTime: this.afternoonStartTime,
+        workEndTime: this.workEndTime,
+        title: 'GPS追踪中',
+        content: '正在记录前台位置信息',
+        enableBackground: config?.harmonyFeatures?.backgroundGps === true,
+        enableNativeQueue: config?.harmonyFeatures?.backgroundGps === true,
+        uploadInNative: config?.harmonyFeatures?.backgroundGps === true
+      }, (event) => {
+        if (!event) return
+        this._harmonyNativeEventCount += 1
+        this._lastHarmonyNativeEventAt = Date.now()
+        this._harmonyNativeQueueSize = Number(event.queueSize || this._harmonyNativeQueueSize || 0)
+        if (typeof event.backgroundTaskActive === 'boolean') {
+          this._harmonyBackgroundTaskActive = event.backgroundTaskActive
+        }
+        if (typeof event.backgroundTaskStarting === 'boolean') {
+          this._harmonyBackgroundTaskStarting = event.backgroundTaskStarting
+        }
+        this._harmonyBackgroundTaskStartCount = Number(event.backgroundTaskStartCount || this._harmonyBackgroundTaskStartCount || 0)
+        this._harmonyBackgroundTaskStopCount = Number(event.backgroundTaskStopCount || this._harmonyBackgroundTaskStopCount || 0)
+        this._harmonyBackgroundTaskLastError = event.backgroundTaskLastError || this._harmonyBackgroundTaskLastError || ''
+        this._harmonyNativePollEnabled = event.nativePollEnabled === true || this._harmonyNativePollEnabled
+        this._harmonyNativePollInFlight = event.nativePollInFlight === true
+        this._harmonyNativePollCount = Number(event.nativePollCount || this._harmonyNativePollCount || 0)
+        this._harmonyNativePollLastAt = Number(event.nativePollLastAt || this._harmonyNativePollLastAt || 0)
+        this._harmonyNativePollStartedAt = Number(event.nativePollStartedAt || this._harmonyNativePollStartedAt || 0)
+        this._harmonyNativePollLastError = event.nativePollLastError || this._harmonyNativePollLastError || ''
+        this._harmonyNativeUploadEnabled = event.nativeUploadEnabled === true || this._harmonyNativeUploadEnabled
+        this._harmonyNativeUploadInFlight = event.nativeUploadInFlight === true
+        this._harmonyNativeUploadSuccessCount = Number(event.nativeUploadSuccessCount || this._harmonyNativeUploadSuccessCount || 0)
+        this._harmonyNativeUploadFailureCount = Number(event.nativeUploadFailureCount || this._harmonyNativeUploadFailureCount || 0)
+        this._harmonyNativeUploadLastAttemptAt = Number(event.nativeUploadLastAttemptAt || this._harmonyNativeUploadLastAttemptAt || 0)
+        this._harmonyNativeUploadLastAt = Number(event.nativeUploadLastAt || this._harmonyNativeUploadLastAt || 0)
+        this._harmonyNativeUploadLastError = event.nativeUploadLastError || this._harmonyNativeUploadLastError || ''
+        this._harmonyNativeDedupSkipCount = Number(event.nativeDedupSkipCount || this._harmonyNativeDedupSkipCount || 0)
+        this._harmonyNativeStaleSkipCount = Number(event.nativeStaleSkipCount || this._harmonyNativeStaleSkipCount || 0)
+        this._harmonyNativeBackgroundTaskSkipCount = Number(event.nativeBackgroundTaskSkipCount || this._harmonyNativeBackgroundTaskSkipCount || 0)
+        this._harmonyNativePollUploadSkipCount = Number(event.nativePollUploadSkipCount || this._harmonyNativePollUploadSkipCount || 0)
+        this._harmonyLastNativeBackgroundTaskSkipReason = event.lastNativeBackgroundTaskSkipReason || this._harmonyLastNativeBackgroundTaskSkipReason || ''
+        this._harmonyLastLocationCallbackAt = Number(event.lastLocationCallbackAt || this._harmonyLastLocationCallbackAt || 0)
+        this._harmonyLastContinuousLocationAt = Number(event.lastContinuousLocationAt || this._harmonyLastContinuousLocationAt || 0)
+        this._harmonyLastPollSuccessAt = Number(event.lastPollSuccessAt || this._harmonyLastPollSuccessAt || 0)
+        this._harmonyLastFreshLocationAt = Number(event.lastFreshLocationAt || this._harmonyLastFreshLocationAt || 0)
+        this._harmonyLastNativeQueuedAt = Number(event.lastNativeQueuedAt || this._harmonyLastNativeQueuedAt || 0)
+        this._harmonyFreshnessWatchdogRestartCount = Number(event.freshnessWatchdogRestartCount || this._harmonyFreshnessWatchdogRestartCount || 0)
+        this._harmonyFreshnessWatchdogLastReason = event.freshnessWatchdogLastReason || this._harmonyFreshnessWatchdogLastReason || ''
+        if (typeof event.backgroundTaskHasLocation === 'boolean') {
+          this._harmonyBackgroundTaskHasLocation = event.backgroundTaskHasLocation
+        }
+        if (typeof event.backgroundTaskHasDataTransfer === 'boolean') {
+          this._harmonyBackgroundTaskHasDataTransfer = event.backgroundTaskHasDataTransfer
+        }
+        if (typeof event.backgroundTaskUseStructuredRequest === 'boolean') {
+          this._harmonyBackgroundTaskUseStructuredRequest = event.backgroundTaskUseStructuredRequest
+        }
+        if (typeof event.backgroundTaskModeSupported === 'boolean') {
+          this._harmonyBackgroundTaskModeSupported = event.backgroundTaskModeSupported
+        }
+        if (typeof event.backgroundTaskReportedSuspendState === 'boolean') {
+          this._harmonyBackgroundTaskReportedSuspendState = event.backgroundTaskReportedSuspendState
+        }
+        this._harmonyBackgroundTaskRequestLastResult = event.backgroundTaskRequestLastResult || this._harmonyBackgroundTaskRequestLastResult || ''
+        if (typeof event.locationSubscriptionActive === 'boolean') {
+          this._harmonyLocationSubscriptionActive = event.locationSubscriptionActive
+        }
+        this._harmonyLocationEngine = event.locationEngine || this._harmonyLocationEngine || 'amap'
+        if (typeof event.amapLocationActive === 'boolean') {
+          this._harmonyAmapLocationActive = event.amapLocationActive
+        }
+        this._harmonyAmapLocationStartCount = Number(event.amapLocationStartCount || this._harmonyAmapLocationStartCount || 0)
+        this._harmonyAmapLocationStopCount = Number(event.amapLocationStopCount || this._harmonyAmapLocationStopCount || 0)
+        this._harmonyAmapLocationRestartCount = Number(event.amapLocationRestartCount || this._harmonyAmapLocationRestartCount || 0)
+        this._harmonyAmapLocationLastAt = Number(event.amapLocationLastAt || this._harmonyAmapLocationLastAt || 0)
+        this._harmonyAmapLocationLastError = event.amapLocationLastError || this._harmonyAmapLocationLastError || ''
+        if (typeof event.amapAllowsBackgroundLocationUpdates === 'boolean') {
+          this._harmonyAmapAllowsBackgroundLocationUpdates = event.amapAllowsBackgroundLocationUpdates
+        }
+        if (typeof event.amapContinuousTaskActive === 'boolean') {
+          this._harmonyAmapContinuousTaskActive = event.amapContinuousTaskActive
+        }
+        this._harmonyAmapContinuousTaskStartCount = Number(event.amapContinuousTaskStartCount || this._harmonyAmapContinuousTaskStartCount || 0)
+        this._harmonyAmapContinuousTaskStopCount = Number(event.amapContinuousTaskStopCount || this._harmonyAmapContinuousTaskStopCount || 0)
+        this._harmonyAmapContinuousTaskLastError = event.amapContinuousTaskLastError || this._harmonyAmapContinuousTaskLastError || ''
+        this._harmonyLocationSubscriptionStartCount = Number(event.locationSubscriptionStartCount || this._harmonyLocationSubscriptionStartCount || 0)
+        this._harmonyLocationSubscriptionRestartCount = Number(event.locationSubscriptionRestartCount || this._harmonyLocationSubscriptionRestartCount || 0)
+        this._harmonyLocationSubscriptionLastAt = Number(event.locationSubscriptionLastAt || this._harmonyLocationSubscriptionLastAt || 0)
+        this._harmonyLocationSubscriptionLastError = event.locationSubscriptionLastError || this._harmonyLocationSubscriptionLastError || ''
+        this._harmonyPermissionRequestInFlight = event.permissionRequestInFlight === true
+        this._harmonyPermissionRequestCount = Number(event.permissionRequestCount || this._harmonyPermissionRequestCount || 0)
+        this._harmonyPermissionRequestLastAt = Number(event.permissionRequestLastAt || this._harmonyPermissionRequestLastAt || 0)
+        this._harmonyPermissionRequestLastError = event.permissionRequestLastError || this._harmonyPermissionRequestLastError || ''
+        this._harmonyPermissionRequestLastResult = event.permissionRequestLastResult || this._harmonyPermissionRequestLastResult || ''
+        if (event.type === 'location' && event.success === true) {
+          const location = {
+            latitude: Number(event.latitude),
+            longitude: Number(event.longitude),
+            accuracy: Number(event.accuracy || 0),
+            speed: Number(event.speed || 0),
+            altitude: Number(event.altitude || 0),
+            timestamp: event.timestamp || Date.now(),
+            provider: event.provider || 'qcy-harmony-location',
+            coordinateType: event.coordinateType || 'wgs84'
+          }
+          this._lastHarmonyLocation = location
+          if (!this._harmonyStrictNativeTracking && !this._harmonyNativeQueueEnabled) {
+            this.addToCache(location)
+          }
+          if (!this._harmonyStrictNativeTracking && this._harmonyNativeQueueEnabled && !this._harmonyNativeUploadEnabled && this._harmonyNativeQueueSize > 0) {
+            this.uploadCachedLocations()
+          }
+          if (this.locationCallback) this.locationCallback(location)
+          return
+        }
+        if (event.type === 'error' || event.success === false) {
+          this.lastStartFailureReason = event.message || event.reason || this.lastStartFailureReason
+        }
+      })
+
+      if (!startResult?.started) {
+        this.lastStartFailureReason = startResult?.reason || 'qcy harmony gps start failed'
+        this._usingHarmonyNativeProvider = false
+        return false
+      }
+
+      this._usingHarmonyNativeProvider = true
+      this._harmonyStrictNativeTracking = config?.harmonyFeatures?.backgroundGps === true
+      this._harmonyNativeEventCount = 0
+      this._lastHarmonyLocation = null
+      this._harmonyNativeQueueEnabled = startResult?.result?.nativeQueueEnabled === true
+      this._harmonyNativeQueueSize = Number(startResult?.result?.queueSize || 0)
+      this._harmonyNativeFlushCount = 0
+      this._harmonyNativeUploadEnabled = startResult?.result?.nativeUploadEnabled === true
+      this._harmonyNativeUploadInFlight = startResult?.result?.nativeUploadInFlight === true
+      this._harmonyNativeUploadSuccessCount = Number(startResult?.result?.nativeUploadSuccessCount || 0)
+      this._harmonyNativeUploadFailureCount = Number(startResult?.result?.nativeUploadFailureCount || 0)
+      this._harmonyNativeUploadLastAttemptAt = Number(startResult?.result?.nativeUploadLastAttemptAt || 0)
+      this._harmonyNativeUploadLastAt = Number(startResult?.result?.nativeUploadLastAt || 0)
+      this._harmonyNativeUploadLastError = startResult?.result?.nativeUploadLastError || ''
+      this._harmonyNativeDedupSkipCount = Number(startResult?.result?.nativeDedupSkipCount || 0)
+      this._harmonyNativeStaleSkipCount = Number(startResult?.result?.nativeStaleSkipCount || 0)
+      this._harmonyNativeBackgroundTaskSkipCount = Number(startResult?.result?.nativeBackgroundTaskSkipCount || 0)
+      this._harmonyNativePollUploadSkipCount = Number(startResult?.result?.nativePollUploadSkipCount || 0)
+      this._harmonyLastNativeBackgroundTaskSkipReason = startResult?.result?.lastNativeBackgroundTaskSkipReason || ''
+      this._harmonyLastLocationCallbackAt = Number(startResult?.result?.lastLocationCallbackAt || 0)
+      this._harmonyLastContinuousLocationAt = Number(startResult?.result?.lastContinuousLocationAt || 0)
+      this._harmonyLastPollSuccessAt = Number(startResult?.result?.lastPollSuccessAt || 0)
+      this._harmonyLastFreshLocationAt = Number(startResult?.result?.lastFreshLocationAt || 0)
+      this._harmonyLastNativeQueuedAt = Number(startResult?.result?.lastNativeQueuedAt || 0)
+      this._harmonyFreshnessWatchdogRestartCount = Number(startResult?.result?.freshnessWatchdogRestartCount || 0)
+      this._harmonyFreshnessWatchdogLastReason = startResult?.result?.freshnessWatchdogLastReason || ''
+      this._harmonyBackgroundTaskActive = startResult?.result?.backgroundTaskActive === true
+      this._harmonyBackgroundTaskStarting = startResult?.result?.backgroundTaskStarting === true
+      this._harmonyBackgroundTaskHasLocation = startResult?.result?.backgroundTaskHasLocation === true
+      this._harmonyBackgroundTaskHasDataTransfer = startResult?.result?.backgroundTaskHasDataTransfer === true
+      this._harmonyBackgroundTaskUseStructuredRequest = startResult?.result?.backgroundTaskUseStructuredRequest === true
+      this._harmonyBackgroundTaskModeSupported = startResult?.result?.backgroundTaskModeSupported === true
+      this._harmonyBackgroundTaskReportedSuspendState = startResult?.result?.backgroundTaskReportedSuspendState === true
+      this._harmonyBackgroundTaskRequestLastResult = startResult?.result?.backgroundTaskRequestLastResult || ''
+      this._harmonyBackgroundTaskLastError = startResult?.result?.backgroundTaskLastError || ''
+      this._harmonyLocationEngine = startResult?.result?.locationEngine || 'amap'
+      this._harmonyAmapLocationActive = startResult?.result?.amapLocationActive === true
+      this._harmonyAmapLocationStartCount = Number(startResult?.result?.amapLocationStartCount || 0)
+      this._harmonyAmapLocationStopCount = Number(startResult?.result?.amapLocationStopCount || 0)
+      this._harmonyAmapLocationRestartCount = Number(startResult?.result?.amapLocationRestartCount || 0)
+      this._harmonyAmapLocationLastAt = Number(startResult?.result?.amapLocationLastAt || 0)
+      this._harmonyAmapLocationLastError = startResult?.result?.amapLocationLastError || ''
+      this._harmonyAmapAllowsBackgroundLocationUpdates = startResult?.result?.amapAllowsBackgroundLocationUpdates === true
+      this._harmonyAmapContinuousTaskActive = startResult?.result?.amapContinuousTaskActive === true
+      this._harmonyAmapContinuousTaskStartCount = Number(startResult?.result?.amapContinuousTaskStartCount || 0)
+      this._harmonyAmapContinuousTaskStopCount = Number(startResult?.result?.amapContinuousTaskStopCount || 0)
+      this._harmonyAmapContinuousTaskLastError = startResult?.result?.amapContinuousTaskLastError || ''
+      this._harmonyLocationSubscriptionActive = startResult?.result?.locationSubscriptionActive === true
+      this._harmonyLocationSubscriptionStartCount = Number(startResult?.result?.locationSubscriptionStartCount || 0)
+      this._harmonyLocationSubscriptionRestartCount = Number(startResult?.result?.locationSubscriptionRestartCount || 0)
+      this._harmonyLocationSubscriptionLastAt = Number(startResult?.result?.locationSubscriptionLastAt || 0)
+      this._harmonyLocationSubscriptionLastError = startResult?.result?.locationSubscriptionLastError || ''
+      this._harmonyNativePollEnabled = startResult?.result?.nativePollEnabled === true
+      this._harmonyNativePollInFlight = startResult?.result?.nativePollInFlight === true
+      this._harmonyNativePollCount = Number(startResult?.result?.nativePollCount || 0)
+      this._harmonyNativePollLastAt = Number(startResult?.result?.nativePollLastAt || 0)
+      this._harmonyNativePollStartedAt = Number(startResult?.result?.nativePollStartedAt || 0)
+      this._harmonyNativePollLastError = startResult?.result?.nativePollLastError || ''
+      this._harmonyNativePollInterval = Number(startResult?.result?.nativePollInterval || 0)
+      this._lastHarmonyNativeEventAt = Date.now()
+      if (this._harmonyStrictNativeTracking || this._harmonyNativeUploadEnabled) {
+        this.locationCache = []
+        this.saveToLocalStorage()
+      }
+      if (!this._harmonyStrictNativeTracking && !this._harmonyNativeUploadEnabled && !this.uploadTimer) {
+        this.uploadTimer = setInterval(() => {
+          this.uploadCachedLocations()
+        }, 60000)
+      }
+      this._startHarmonyKeepAliveMonitor(interval)
+      console.log(`[GPS][Harmony] QCY native tracking started interval=${interval}ms trackMode=${this.trackMode}`)
+      return true
+    } catch (e) {
+      this.lastStartFailureReason = e?.message || 'qcy harmony gps start exception'
+      this._usingHarmonyNativeProvider = false
+      return false
+    }
+  }
+
+  _stopHarmonyNativeTracking() {
+    try {
+      this._stopHarmonyKeepAliveMonitor()
+      if (this._harmonyNativeQueueEnabled) {
+        this._flushHarmonyNativeQueue()
+      }
+      QcyHarmonyGpsProvider.stopTracking()
+    } catch (e) {
+      console.warn('[GPS][Harmony] stop QCY native tracking failed:', e)
+    }
+    this._usingHarmonyNativeProvider = false
+    this._harmonyNativeEventCount = 0
+    this._harmonyStrictNativeTracking = false
+    this._harmonyNativeQueueEnabled = false
+    this._harmonyNativeQueueSize = 0
+    this._harmonyNativeUploadEnabled = false
+    this._harmonyNativeUploadInFlight = false
+    this._harmonyNativeUploadLastAttemptAt = 0
+    this._harmonyNativeDedupSkipCount = 0
+    this._harmonyNativeStaleSkipCount = 0
+    this._harmonyNativeBackgroundTaskSkipCount = 0
+    this._harmonyNativePollUploadSkipCount = 0
+    this._harmonyLastNativeBackgroundTaskSkipReason = ''
+    this._harmonyLastLocationCallbackAt = 0
+    this._harmonyLastContinuousLocationAt = 0
+    this._harmonyLastPollSuccessAt = 0
+    this._harmonyLastFreshLocationAt = 0
+    this._harmonyLastNativeQueuedAt = 0
+    this._harmonyFreshnessWatchdogRestartCount = 0
+    this._harmonyFreshnessWatchdogLastReason = ''
+    this._harmonyBackgroundTaskActive = false
+    this._harmonyBackgroundTaskStarting = false
+    this._harmonyBackgroundTaskHasLocation = false
+    this._harmonyBackgroundTaskHasDataTransfer = false
+    this._harmonyBackgroundTaskUseStructuredRequest = false
+    this._harmonyBackgroundTaskModeSupported = false
+    this._harmonyBackgroundTaskReportedSuspendState = false
+    this._harmonyBackgroundTaskRequestLastResult = ''
+    this._harmonyLocationEngine = 'amap'
+    this._harmonyAmapLocationActive = false
+    this._harmonyAmapLocationStartCount = 0
+    this._harmonyAmapLocationStopCount = 0
+    this._harmonyAmapLocationRestartCount = 0
+    this._harmonyAmapLocationLastAt = 0
+    this._harmonyAmapLocationLastError = ''
+    this._harmonyAmapAllowsBackgroundLocationUpdates = false
+    this._harmonyAmapContinuousTaskActive = false
+    this._harmonyAmapContinuousTaskStartCount = 0
+    this._harmonyAmapContinuousTaskStopCount = 0
+    this._harmonyAmapContinuousTaskLastError = ''
+    this._harmonyLocationSubscriptionActive = false
+    this._harmonyLocationSubscriptionLastError = ''
+    this._harmonyNativePollEnabled = false
+    this._harmonyNativePollInFlight = false
+    this._harmonyNativePollStartedAt = 0
+    this._harmonyNativePollLastError = ''
+    if (this.uploadTimer) {
+      clearInterval(this.uploadTimer)
+      this.uploadTimer = null
+    }
+    this.uploadCachedLocations()
+  }
+
+  _startHarmonyKeepAliveMonitor(interval) {
+    if (!USE_HARMONY_KEEP_LIVE || !this._usingHarmonyNativeProvider) return false
+    if (this._harmonyKeepAliveTimer) return true
+    const configuredInterval = Number(config?.harmonyRuntime?.keepAliveCheckIntervalMs || 0)
+    const checkInterval = Math.max(
+      20000,
+      configuredInterval > 0 ? configuredInterval : 0,
+      Math.ceil((Number(interval) || this.recordInterval || 15000) * 2)
+    )
+    this._harmonyKeepAliveRunning = true
+    this._harmonyKeepAliveLastError = ''
+    this._harmonyKeepAliveTimer = setInterval(() => {
+      this._checkHarmonyNativeProvider('timer')
+    }, checkInterval)
+    this._checkHarmonyNativeProvider('start')
+    return true
+  }
+
+  _stopHarmonyKeepAliveMonitor() {
+    if (this._harmonyKeepAliveTimer) {
+      clearInterval(this._harmonyKeepAliveTimer)
+      this._harmonyKeepAliveTimer = null
+    }
+    this._harmonyKeepAliveRunning = false
+  }
+
+  _checkHarmonyNativeProvider(reason = 'manual') {
+    if (!USE_HARMONY_KEEP_LIVE || !this.isTracking || !this._usingHarmonyNativeProvider) return
+    this._harmonyKeepAliveLastCheckAt = Date.now()
+    try {
+      const state = QcyHarmonyGpsProvider.getState()
+      this._harmonyNativeQueueEnabled = state.nativeQueueEnabled === true || this._harmonyNativeQueueEnabled
+      this._harmonyNativeQueueSize = Number(state.queueSize || this._harmonyNativeQueueSize || 0)
+      this._harmonyNativeUploadEnabled = state.nativeUploadEnabled === true || this._harmonyNativeUploadEnabled
+      this._harmonyNativeUploadInFlight = state.nativeUploadInFlight === true
+      this._harmonyNativeUploadSuccessCount = Number(state.nativeUploadSuccessCount || this._harmonyNativeUploadSuccessCount || 0)
+      this._harmonyNativeUploadFailureCount = Number(state.nativeUploadFailureCount || this._harmonyNativeUploadFailureCount || 0)
+      this._harmonyNativeUploadLastAttemptAt = Number(state.nativeUploadLastAttemptAt || this._harmonyNativeUploadLastAttemptAt || 0)
+      this._harmonyNativeUploadLastAt = Number(state.nativeUploadLastAt || this._harmonyNativeUploadLastAt || 0)
+      this._harmonyNativeUploadLastError = state.nativeUploadLastError || ''
+      this._harmonyNativeDedupSkipCount = Number(state.nativeDedupSkipCount || this._harmonyNativeDedupSkipCount || 0)
+      this._harmonyNativeStaleSkipCount = Number(state.nativeStaleSkipCount || this._harmonyNativeStaleSkipCount || 0)
+      this._harmonyNativeBackgroundTaskSkipCount = Number(state.nativeBackgroundTaskSkipCount || this._harmonyNativeBackgroundTaskSkipCount || 0)
+      this._harmonyNativePollUploadSkipCount = Number(state.nativePollUploadSkipCount || this._harmonyNativePollUploadSkipCount || 0)
+      this._harmonyLastNativeBackgroundTaskSkipReason = state.lastNativeBackgroundTaskSkipReason || ''
+      this._harmonyLastLocationCallbackAt = Number(state.lastLocationCallbackAt || this._harmonyLastLocationCallbackAt || 0)
+      this._harmonyLastContinuousLocationAt = Number(state.lastContinuousLocationAt || this._harmonyLastContinuousLocationAt || 0)
+      this._harmonyLastPollSuccessAt = Number(state.lastPollSuccessAt || this._harmonyLastPollSuccessAt || 0)
+      this._harmonyLastFreshLocationAt = Number(state.lastFreshLocationAt || this._harmonyLastFreshLocationAt || 0)
+      this._harmonyLastNativeQueuedAt = Number(state.lastNativeQueuedAt || this._harmonyLastNativeQueuedAt || 0)
+      this._harmonyFreshnessWatchdogRestartCount = Number(state.freshnessWatchdogRestartCount || this._harmonyFreshnessWatchdogRestartCount || 0)
+      this._harmonyFreshnessWatchdogLastReason = state.freshnessWatchdogLastReason || ''
+      this._harmonyPermissionRequestInFlight = state.permissionRequestInFlight === true
+      this._harmonyPermissionRequestCount = Number(state.permissionRequestCount || this._harmonyPermissionRequestCount || 0)
+      this._harmonyPermissionRequestLastAt = Number(state.permissionRequestLastAt || this._harmonyPermissionRequestLastAt || 0)
+      this._harmonyPermissionRequestLastError = state.permissionRequestLastError || ''
+      this._harmonyPermissionRequestLastResult = state.permissionRequestLastResult || ''
+      this._harmonyBackgroundTaskActive = state.backgroundTaskActive === true
+      this._harmonyBackgroundTaskStarting = state.backgroundTaskStarting === true
+      this._harmonyBackgroundTaskStartCount = Number(state.backgroundTaskStartCount || this._harmonyBackgroundTaskStartCount || 0)
+      this._harmonyBackgroundTaskStopCount = Number(state.backgroundTaskStopCount || this._harmonyBackgroundTaskStopCount || 0)
+      this._harmonyBackgroundTaskHasLocation = state.backgroundTaskHasLocation === true
+      this._harmonyBackgroundTaskHasDataTransfer = state.backgroundTaskHasDataTransfer === true
+      this._harmonyBackgroundTaskUseStructuredRequest = state.backgroundTaskUseStructuredRequest === true
+      this._harmonyBackgroundTaskModeSupported = state.backgroundTaskModeSupported === true
+      this._harmonyBackgroundTaskReportedSuspendState = state.backgroundTaskReportedSuspendState === true
+      this._harmonyBackgroundTaskRequestLastResult = state.backgroundTaskRequestLastResult || ''
+      this._harmonyBackgroundTaskLastError = state.backgroundTaskLastError || ''
+      this._harmonyLocationEngine = state.locationEngine || this._harmonyLocationEngine || 'amap'
+      this._harmonyAmapLocationActive = state.amapLocationActive === true
+      this._harmonyAmapLocationStartCount = Number(state.amapLocationStartCount || this._harmonyAmapLocationStartCount || 0)
+      this._harmonyAmapLocationStopCount = Number(state.amapLocationStopCount || this._harmonyAmapLocationStopCount || 0)
+      this._harmonyAmapLocationRestartCount = Number(state.amapLocationRestartCount || this._harmonyAmapLocationRestartCount || 0)
+      this._harmonyAmapLocationLastAt = Number(state.amapLocationLastAt || this._harmonyAmapLocationLastAt || 0)
+      this._harmonyAmapLocationLastError = state.amapLocationLastError || ''
+      this._harmonyAmapAllowsBackgroundLocationUpdates = state.amapAllowsBackgroundLocationUpdates === true
+      this._harmonyAmapContinuousTaskActive = state.amapContinuousTaskActive === true
+      this._harmonyAmapContinuousTaskStartCount = Number(state.amapContinuousTaskStartCount || this._harmonyAmapContinuousTaskStartCount || 0)
+      this._harmonyAmapContinuousTaskStopCount = Number(state.amapContinuousTaskStopCount || this._harmonyAmapContinuousTaskStopCount || 0)
+      this._harmonyAmapContinuousTaskLastError = state.amapContinuousTaskLastError || ''
+      this._harmonyLocationSubscriptionActive = state.locationSubscriptionActive === true
+      this._harmonyLocationSubscriptionStartCount = Number(state.locationSubscriptionStartCount || this._harmonyLocationSubscriptionStartCount || 0)
+      this._harmonyLocationSubscriptionRestartCount = Number(state.locationSubscriptionRestartCount || this._harmonyLocationSubscriptionRestartCount || 0)
+      this._harmonyLocationSubscriptionLastAt = Number(state.locationSubscriptionLastAt || this._harmonyLocationSubscriptionLastAt || 0)
+      this._harmonyLocationSubscriptionLastError = state.locationSubscriptionLastError || ''
+      this._harmonyNativePollEnabled = state.nativePollEnabled === true
+      this._harmonyNativePollInFlight = state.nativePollInFlight === true
+      this._harmonyNativePollCount = Number(state.nativePollCount || this._harmonyNativePollCount || 0)
+      this._harmonyNativePollLastAt = Number(state.nativePollLastAt || this._harmonyNativePollLastAt || 0)
+      this._harmonyNativePollStartedAt = Number(state.nativePollStartedAt || this._harmonyNativePollStartedAt || 0)
+      this._harmonyNativePollLastError = state.nativePollLastError || ''
+      this._harmonyNativePollInterval = Number(state.nativePollInterval || this._harmonyNativePollInterval || 0)
+      if (!this._harmonyStrictNativeTracking && this._harmonyNativeQueueEnabled && !this._harmonyNativeUploadEnabled && this._harmonyNativeQueueSize > 0) {
+        this.uploadCachedLocations()
+      }
+      if (state.running === true) {
+        this._harmonyKeepAliveLastError = ''
+        return
+      }
+      const now = Date.now()
+      if (now - this._harmonyKeepAliveLastRestartAt < 15000) return
+      this._harmonyKeepAliveLastRestartAt = now
+      this._harmonyKeepAliveRestartCount += 1
+      console.warn(`[GPS][Harmony][KeepAlive] provider stopped, restart reason=${reason}`)
+      try { QcyHarmonyGpsProvider.stopTracking() } catch (e) { /* ignore */ }
+      if (!this._startHarmonyNativeTracking(this.recordInterval)) {
+        this._harmonyKeepAliveLastError = this.lastStartFailureReason || 'harmony provider restart failed'
+      }
+    } catch (e) {
+      this._harmonyKeepAliveLastError = e?.message || 'harmony keepalive check failed'
+      console.warn('[GPS][Harmony][KeepAlive] check failed:', e)
+    }
+  }
+
+  ensureHarmonyTrackingAlive(reason = 'manual') {
+    if (!this.isTracking) return false
+    if (!this._usingHarmonyNativeProvider) return false
+    this._checkHarmonyNativeProvider(reason)
+    return true
+  }
+
+  getDebugState() {
+    const unsyncedSize = this.locationCache.filter(item => item?.isSynced === 0).length
+    return {
+      isTracking: this.isTracking,
+      trackingEmployeeId: this.trackingEmployeeId,
+      trackMode: this.trackMode,
+      recordInterval: this.recordInterval,
+      cacheSize: this.locationCache.length,
+      unsyncedSize,
+      uploadInProgress: this._uploading === true,
+      usingNativePlugin: this._usingNativePlugin,
+      usingXtfProvider: this._usingXtfProvider,
+      usingIosXtfProvider: this._usingIosXtfProvider,
+      usingHarmonyNativeProvider: this._usingHarmonyNativeProvider,
+      harmonyNativeEventCount: this._harmonyNativeEventCount,
+      harmonyStrictNativeTracking: this._harmonyStrictNativeTracking,
+      harmonyNativeQueueEnabled: this._harmonyNativeQueueEnabled,
+      harmonyNativeQueueSize: this._harmonyNativeQueueSize,
+      harmonyNativeFlushCount: this._harmonyNativeFlushCount,
+      harmonyNativeUploadEnabled: this._harmonyNativeUploadEnabled,
+      harmonyNativeUploadInFlight: this._harmonyNativeUploadInFlight,
+      harmonyNativeUploadSuccessCount: this._harmonyNativeUploadSuccessCount,
+      harmonyNativeUploadFailureCount: this._harmonyNativeUploadFailureCount,
+      harmonyNativeUploadLastAttemptAt: this._harmonyNativeUploadLastAttemptAt,
+      harmonyNativeUploadLastAt: this._harmonyNativeUploadLastAt,
+      harmonyNativeUploadLastError: this._harmonyNativeUploadLastError,
+      harmonyNativeDedupSkipCount: this._harmonyNativeDedupSkipCount,
+      harmonyNativeStaleSkipCount: this._harmonyNativeStaleSkipCount,
+      harmonyNativeBackgroundTaskSkipCount: this._harmonyNativeBackgroundTaskSkipCount,
+      harmonyNativePollUploadSkipCount: this._harmonyNativePollUploadSkipCount,
+      harmonyLastNativeBackgroundTaskSkipReason: this._harmonyLastNativeBackgroundTaskSkipReason,
+      harmonyLastLocationCallbackAt: this._harmonyLastLocationCallbackAt,
+      harmonyLastContinuousLocationAt: this._harmonyLastContinuousLocationAt,
+      harmonyLastPollSuccessAt: this._harmonyLastPollSuccessAt,
+      harmonyLastFreshLocationAt: this._harmonyLastFreshLocationAt,
+      harmonyLastNativeQueuedAt: this._harmonyLastNativeQueuedAt,
+      harmonyFreshnessWatchdogRestartCount: this._harmonyFreshnessWatchdogRestartCount,
+      harmonyFreshnessWatchdogLastReason: this._harmonyFreshnessWatchdogLastReason,
+      harmonyPermissionRequestInFlight: this._harmonyPermissionRequestInFlight,
+      harmonyPermissionRequestCount: this._harmonyPermissionRequestCount,
+      harmonyPermissionRequestLastAt: this._harmonyPermissionRequestLastAt,
+      harmonyPermissionRequestLastError: this._harmonyPermissionRequestLastError,
+      harmonyPermissionRequestLastResult: this._harmonyPermissionRequestLastResult,
+      harmonyBackgroundTaskActive: this._harmonyBackgroundTaskActive,
+      harmonyBackgroundTaskStarting: this._harmonyBackgroundTaskStarting,
+      harmonyBackgroundTaskStartCount: this._harmonyBackgroundTaskStartCount,
+      harmonyBackgroundTaskStopCount: this._harmonyBackgroundTaskStopCount,
+      harmonyBackgroundTaskHasLocation: this._harmonyBackgroundTaskHasLocation,
+      harmonyBackgroundTaskHasDataTransfer: this._harmonyBackgroundTaskHasDataTransfer,
+      harmonyBackgroundTaskUseStructuredRequest: this._harmonyBackgroundTaskUseStructuredRequest,
+      harmonyBackgroundTaskModeSupported: this._harmonyBackgroundTaskModeSupported,
+      harmonyBackgroundTaskReportedSuspendState: this._harmonyBackgroundTaskReportedSuspendState,
+      harmonyBackgroundTaskRequestLastResult: this._harmonyBackgroundTaskRequestLastResult,
+      harmonyBackgroundTaskLastError: this._harmonyBackgroundTaskLastError,
+      harmonyLocationEngine: this._harmonyLocationEngine,
+      harmonyAmapLocationActive: this._harmonyAmapLocationActive,
+      harmonyAmapLocationStartCount: this._harmonyAmapLocationStartCount,
+      harmonyAmapLocationStopCount: this._harmonyAmapLocationStopCount,
+      harmonyAmapLocationRestartCount: this._harmonyAmapLocationRestartCount,
+      harmonyAmapLocationLastAt: this._harmonyAmapLocationLastAt,
+      harmonyAmapLocationLastError: this._harmonyAmapLocationLastError,
+      harmonyAmapAllowsBackgroundLocationUpdates: this._harmonyAmapAllowsBackgroundLocationUpdates,
+      harmonyAmapContinuousTaskActive: this._harmonyAmapContinuousTaskActive,
+      harmonyAmapContinuousTaskStartCount: this._harmonyAmapContinuousTaskStartCount,
+      harmonyAmapContinuousTaskStopCount: this._harmonyAmapContinuousTaskStopCount,
+      harmonyAmapContinuousTaskLastError: this._harmonyAmapContinuousTaskLastError,
+      harmonyLocationSubscriptionActive: this._harmonyLocationSubscriptionActive,
+      harmonyLocationSubscriptionStartCount: this._harmonyLocationSubscriptionStartCount,
+      harmonyLocationSubscriptionRestartCount: this._harmonyLocationSubscriptionRestartCount,
+      harmonyLocationSubscriptionLastAt: this._harmonyLocationSubscriptionLastAt,
+      harmonyLocationSubscriptionLastError: this._harmonyLocationSubscriptionLastError,
+      harmonyNativePollEnabled: this._harmonyNativePollEnabled,
+      harmonyNativePollInFlight: this._harmonyNativePollInFlight,
+      harmonyNativePollCount: this._harmonyNativePollCount,
+      harmonyNativePollLastAt: this._harmonyNativePollLastAt,
+      harmonyNativePollStartedAt: this._harmonyNativePollStartedAt,
+      harmonyNativePollLastError: this._harmonyNativePollLastError,
+      harmonyNativePollInterval: this._harmonyNativePollInterval,
+      harmonyLastNativeEventAt: this._lastHarmonyNativeEventAt,
+      harmonyKeepAliveRunning: this._harmonyKeepAliveRunning,
+      harmonyKeepAliveLastCheckAt: this._harmonyKeepAliveLastCheckAt,
+      harmonyKeepAliveRestartCount: this._harmonyKeepAliveRestartCount,
+      harmonyKeepAliveLastRestartAt: this._harmonyKeepAliveLastRestartAt,
+      harmonyKeepAliveLastError: this._harmonyKeepAliveLastError,
+      lastLocation: this._lastHarmonyLocation,
+      lastStartFailureReason: this.lastStartFailureReason,
+      allowedTrackingTime: this.isInAllowedTrackingTime(),
+      workStartTime: this.workStartTime,
+      morningEndTime: this.morningEndTime,
+      afternoonStartTime: this.afternoonStartTime,
+      workEndTime: this.workEndTime
+    }
   }
 
   _stopNativePluginTracking() {
     this._clearNativePluginGateTimers()
     try {
       // #ifdef APP-PLUS
-      if (typeof stopUtsGpsTracking === 'function') {
-        stopUtsGpsTracking()
+      const utsGpsTracker = getUtsGpsTrackerModule()
+      if (typeof utsGpsTracker?.stopForegroundTracking === 'function') {
+        utsGpsTracker.stopForegroundTracking()
       }
       // #endif
     } catch (e) {
@@ -962,14 +1612,16 @@ class LocationServiceV2 {
     this._nativePluginStartSuccess = false
     this._nativePluginLocationCount = 0
     this._nativePluginUploadSuccessCount = 0
+    this._nativePluginLastError = ''
     this._nativePluginGateFailed = false
   }
 
   _safeGetUtsPluginVersion() {
     try {
       // #ifdef APP-PLUS
-      if (typeof getUtsGpsPluginVersion === 'function') {
-        const version = getUtsGpsPluginVersion()
+      const utsGpsTracker = getUtsGpsTrackerModule()
+      if (typeof utsGpsTracker?.getPluginVersion === 'function') {
+        const version = utsGpsTracker.getPluginVersion()
         const text = `${version || ''}`.trim()
         return text || 'unknown'
       }
@@ -1008,9 +1660,10 @@ class LocationServiceV2 {
           console.warn('[GPS门禁][G3] iOS 原生定位尚未拿到首个坐标，继续保持原生链路等待系统返回位置')
           return
         }
-        this._failNativePluginGate('G3', '15秒内未收到location事件')
+        const lastError = this._nativePluginLastError ? `；最后原生错误: ${this._nativePluginLastError}` : ''
+        this._failNativePluginGate('G3', `45秒内未收到location事件${lastError}`)
       }
-    }, platform === 'ios' ? 90000 : 15000)
+    }, platform === 'ios' ? 90000 : 45000)
 
     const g4 = setTimeout(() => {
       if (!this.isTracking || !this._usingNativePlugin || this._nativePluginGateFailed) return
@@ -1113,12 +1766,18 @@ class LocationServiceV2 {
    */
   resumeAfterWake() {
     if (!this.isTracking) return
-    if (this._usingIosXtfProvider) {
-      console.log('[GPS恢复] iOS XTF 模式运行中，无需重启 JS 定位链路')
+    if (this._usingXtfProvider || this._usingIosXtfProvider) {
+      console.log('[GPS恢复] XTF 模式运行中，无需重启 JS 定位链路')
       return
     }
     if (this._usingNativePlugin) {
       console.log('[GPS恢复] 原生服务模式，无需重启JS定位引擎')
+      return
+    }
+    if (this._usingHarmonyNativeProvider) {
+      this._checkHarmonyNativeProvider('foreground')
+      this.uploadCachedLocations()
+      console.log('[GPS恢复] 鸿蒙原生定位状态已检查')
       return
     }
 
@@ -1188,11 +1847,20 @@ class LocationServiceV2 {
    */
   getCurrentLocation() {
     const platform = uni.getSystemInfoSync().platform
+    if (this._isHarmonyPlatform(platform) && (USE_HARMONY_FOREGROUND_GPS || USE_HARMONY_NATIVE_GPS) && isHarmonyFeatureEnabled('foregroundLocation')) {
+      return QcyHarmonyGpsProvider.getCurrentLocation()
+        .catch(() => this._getCurrentLocationWithFallback())
+    }
+    if ((platform === 'ios' && USE_IOS_XTF_GPS) ||
+        (platform === 'android' && USE_ANDROID_XTF_GPS) ||
+        (this._isHarmonyPlatform(platform) && USE_HARMONY_XTF_GPS)) {
+      return XtfGpsProvider.getLastLocation()
+        .catch(() => {
+          if (platform === 'ios') return this._getIOSCurrentLocationWithRetry()
+          return this._getCurrentLocationWithFallback()
+        })
+    }
     if (platform === 'ios') {
-      if (USE_IOS_XTF_GPS) {
-        return IosXtfGpsProvider.getLastLocation()
-          .catch(() => this._getIOSCurrentLocationWithRetry())
-      }
       return this._getIOSCurrentLocationWithRetry()
     }
     return new Promise((resolve, reject) => {
@@ -2025,6 +2693,15 @@ class LocationServiceV2 {
       trackMode: this.trackMode,
       isSynced: 0
     }
+    if (location.deviceInfo) {
+      gpsData.deviceInfo = location.deviceInfo
+    }
+    if (location.provider) {
+      gpsData.provider = location.provider
+    }
+    if (location.coordinateType) {
+      gpsData.coordinateType = location.coordinateType
+    }
 
     this.locationCache.push(gpsData)
 
@@ -2038,6 +2715,11 @@ class LocationServiceV2 {
 
   async uploadCachedLocations() {
     if (this._usingNativePlugin) return
+    if (this._usingHarmonyNativeProvider && this._harmonyStrictNativeTracking) return
+    if (this._usingHarmonyNativeProvider && this._harmonyNativeUploadEnabled) return
+    if (this._usingHarmonyNativeProvider && this._harmonyNativeQueueEnabled && !this._harmonyNativeUploadEnabled) {
+      await this._flushHarmonyNativeQueue()
+    }
     if (this._uploading || this.locationCache.length === 0) return
 
     // 先清除脏数据（lat/lng为空的记录永远上传不了，直接丢弃）
@@ -2067,7 +2749,8 @@ class LocationServiceV2 {
           speed: Number.isNaN(Number(item.speed)) ? 0 : Number(item.speed),
           recordTime: item.recordTime,
           trackMode: item.trackMode || 1,
-          isSynced: 0
+          isSynced: 0,
+          deviceInfo: item.deviceInfo || null
         }))
         try {
           const res = await batchUploadGps(cleanBatch)
@@ -2094,6 +2777,30 @@ class LocationServiceV2 {
     }
   }
 
+  async _flushHarmonyNativeQueue() {
+    if (this._uploading) return
+    if (this._harmonyStrictNativeTracking) return
+    const flushResult = QcyHarmonyGpsProvider.flushQueue()
+    const records = Array.isArray(flushResult?.records) ? flushResult.records : []
+    this._harmonyNativeQueueSize = Number(flushResult?.queueSize || 0)
+    if (!flushResult?.success || records.length === 0) {
+      if (flushResult?.reason) {
+        this.lastStartFailureReason = flushResult.reason
+      }
+      return
+    }
+    records.forEach(record => {
+      if (record?.employeeId && record?.gpsLat && record?.gpsLng && record?.recordTime) {
+        this.locationCache.push(record)
+      }
+    })
+    this._harmonyNativeFlushCount += records.length
+    if (this.locationCache.length > 200) {
+      this.locationCache = this.locationCache.slice(-200)
+    }
+    this.saveToLocalStorage()
+  }
+
   async _uploadOneByOne(batch) {
     for (const item of batch) {
       try {
@@ -2106,7 +2813,8 @@ class LocationServiceV2 {
           speed: Number.isNaN(Number(item.speed)) ? 0 : Number(item.speed),
           recordTime: item.recordTime,
           trackMode: item.trackMode || 1,
-          isSynced: 0
+          isSynced: 0,
+          deviceInfo: item.deviceInfo || null
         }
         const res = await batchUploadGps([clean])
         if (res.code === 200) {
@@ -2149,7 +2857,8 @@ class LocationServiceV2 {
             speed: Number.isNaN(Number(item.speed)) ? 0 : Number(item.speed),
             recordTime: item.recordTime,
             trackMode: item.trackMode || 1,
-            isSynced: item.isSynced || 0
+            isSynced: item.isSynced || 0,
+            deviceInfo: item.deviceInfo || null
           }))
         if (raw.length !== this.locationCache.length) {
           console.log(`清理无效缓存: ${raw.length - this.locationCache.length}条`)

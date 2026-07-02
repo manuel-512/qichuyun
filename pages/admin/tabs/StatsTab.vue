@@ -37,7 +37,7 @@
         <view class="status-icon" :class="'icon-status-' + item.statusClass"></view>
       </view>
       <view class="record-body">
-        <text class="record-title">{{ item.dateCN }} · {{ item.statusText }}</text>
+        <text class="record-title">{{ item.dateCN }} · {{ item.statusText }}{{ item.riskText ? ' · ' + item.riskText : '' }}</text>
         <text class="record-desc">{{ item.clockInTime || '--:--' }} 上班 — {{ item.clockOutTime || '--:--' }} 下班{{ item.duration ? ' · ' + item.duration : '' }}</text>
       </view>
     </view>
@@ -50,6 +50,7 @@ import { ref, computed, onMounted } from 'vue'
 import { getMyMonthRecord } from '@/api/attendance'
 import { getPersonalStatistics } from '@/api/statistics'
 import { useUserStore } from '@/store/modules/user'
+import { formatDeviceRisk } from '@/utils/attendanceRiskText'
 
 const userStore = useUserStore()
 const weekDays = ['日', '一', '二', '三', '四', '五', '六']
@@ -67,7 +68,6 @@ const isFutureMonth = computed(() => {
 })
 
 const statusPriority = { 4: 7, 3: 6, 1: 5, 2: 4, 5: 3, 6: 2, 0: 1 }
-const statusCalMap = { 0: 'ok', 1: 'late', 2: 'early', 3: 'absent', 4: 'absent', 5: 'leave', 6: 'dayoff' }
 const statusTextMap = { 0: '正常出勤', 1: '迟到', 2: '早退', 3: '缺卡', 4: '缺勤', 5: '请假', 6: '调休' }
 const statusClassMap = { 0: 'ok', 1: 'late', 2: 'early', 3: 'absent', 4: 'absent', 5: 'leave', 6: 'dayoff' }
 
@@ -80,6 +80,21 @@ function isOffRecord(record) {
   const status = Number(record.status)
   const attendanceType = Number(record.attendanceType)
   return status === 5 || status === 6 || (status === 0 && attendanceType === 3)
+}
+
+function isLegalPaidHolidayRecord(record) {
+  return record && Number(record.status) === 6
+    && (Number(record.quotaType || 1) === 2 || String(record.remark || '').includes('法定带薪假期'))
+}
+
+function resolveStatusClass(status, records = []) {
+  if (Number(status) === 6 && records.some(isLegalPaidHolidayRecord)) return 'legalPaidHoliday'
+  return statusClassMap[status] || 'ok'
+}
+
+function resolveStatusText(status, records = []) {
+  if (Number(status) === 6 && records.some(isLegalPaidHolidayRecord)) return '法定带薪假期'
+  return statusTextMap[status] || '正常出勤'
 }
 
 function recordTimestamp(record) {
@@ -126,13 +141,13 @@ const calendarDays = computed(() => {
   const grouped = buildGroupedByDate(monthRecords.value)
   const dayStatusMap = {}
   Object.keys(grouped).forEach(date => {
-    const slotStatuses = [grouped[date].clockIn, grouped[date].clockOut]
-      .filter(Boolean)
-      .map(r => Number(r.status))
+    const slotRecords = [grouped[date].clockIn, grouped[date].clockOut].filter(Boolean)
+    const slotStatuses = slotRecords.map(r => Number(r.status))
     if (!slotStatuses.length) return
-    dayStatusMap[date] = slotStatuses.reduce((worst, s) => {
+    const worstStatus = slotStatuses.reduce((worst, s) => {
       return (statusPriority[s] || 0) > (statusPriority[worst] || 0) ? s : worst
     }, slotStatuses[0])
+    dayStatusMap[date] = resolveStatusClass(worstStatus, slotRecords)
   })
 
   const prevLastDay = new Date(year.value, month.value - 1, 0).getDate()
@@ -142,8 +157,7 @@ const calendarDays = computed(() => {
   for (let d = 1; d <= totalDays; d++) {
     const isToday = d === today.getDate() && month.value === today.getMonth() + 1 && year.value === today.getFullYear()
     const dateStr = `${year.value}-${String(month.value).padStart(2, '0')}-${String(d).padStart(2, '0')}`
-    const worstStatus = dayStatusMap[dateStr]
-    const status = worstStatus !== undefined ? (statusCalMap[worstStatus] || 'ok') : null
+    const status = dayStatusMap[dateStr] || null
     days.push({ day: d, isCurrentMonth: true, isToday, status, dateStr })
   }
   const remaining = 42 - days.length
@@ -159,16 +173,19 @@ const allRecords = computed(() => {
   return Object.entries(grouped)
     .sort((a, b) => b[0].localeCompare(a[0]))
     .map(([date, data]) => {
-      const slotStatuses = [data.clockIn, data.clockOut].filter(Boolean).map(r => Number(r.status))
+      const slotRecords = [data.clockIn, data.clockOut].filter(Boolean)
+      const slotStatuses = slotRecords.map(r => Number(r.status))
       const s = slotStatuses.length
         ? slotStatuses.reduce((worst, st) => (statusPriority[st] || 0) > (statusPriority[worst] || 0) ? st : worst, slotStatuses[0])
         : 0
       const inTime = data.clockIn ? formatTime(data.clockIn.clockTime) : null
       const outTime = data.clockOut ? formatTime(data.clockOut.clockTime) : null
+      const deviceRiskType = data.clockIn?.deviceRiskType || data.clockOut?.deviceRiskType || ''
       return {
         dateStr: date, dateCN: formatDateCN(date),
         clockInTime: inTime, clockOutTime: outTime, duration: calcDuration(inTime, outTime),
-        statusText: statusTextMap[s] || '正常出勤', statusClass: statusClassMap[s] || 'ok'
+        statusText: resolveStatusText(s, slotRecords), statusClass: resolveStatusClass(s, slotRecords),
+        riskText: getDeviceRiskName(deviceRiskType)
       }
     })
 })
@@ -188,6 +205,9 @@ function formatDateCN(d) {
   if (!d) return ''
   const p = d.split('-')
   return `${Number.parseInt(p[1])}月${Number.parseInt(p[2])}日`
+}
+function getDeviceRiskName(type) {
+  return type ? formatDeviceRisk(type, '疑似异常设备') : ''
 }
 function calcDuration(inTime, outTime) {
   if (!inTime || !outTime) return ''
@@ -264,6 +284,7 @@ onMounted(() => loadData())
 .day-dot.absent { background: var(--error); }
 .day-dot.leave { background: var(--info); }
 .day-dot.dayoff { background: var(--purple); }
+.day-dot.legalPaidHoliday { background: #F97316; }
 
 .stats-row { display: flex; gap: 16rpx; margin: 24rpx 0; }
 .stat-chip { flex: 1; background: rgba(255,255,255,0.7); backdrop-filter: blur(24px); border-radius: 20rpx; padding: 24rpx 0; text-align: center; border: 1px solid rgba(255,255,255,0.6); box-shadow: var(--shadow-sm); }
@@ -286,6 +307,7 @@ onMounted(() => loadData())
 .record-icon.absent { background: var(--error-bg); }
 .record-icon.leave { background: var(--info-bg); }
 .record-icon.dayoff { background: var(--purple-bg); }
+.record-icon.legalPaidHoliday { background: rgba(249,115,22,0.12); }
 
 .status-icon { width: 40rpx; height: 40rpx; position: relative; }
 
@@ -343,6 +365,18 @@ onMounted(() => loadData())
 .icon-status-dayoff::after {
   content: ''; position: absolute; width: 8rpx; height: 8rpx;
   border-top: 3rpx solid var(--purple); border-right: 3rpx solid var(--purple);
+  transform: rotate(45deg); left: 22rpx; top: 8rpx;
+}
+
+.icon-status-legalPaidHoliday::before {
+  content: ''; position: absolute; width: 20rpx; height: 20rpx;
+  border: 3rpx solid #F97316; border-radius: 50%;
+  border-right-color: transparent; left: 10rpx; top: 10rpx;
+  transform: rotate(-45deg);
+}
+.icon-status-legalPaidHoliday::after {
+  content: ''; position: absolute; width: 8rpx; height: 8rpx;
+  border-top: 3rpx solid #F97316; border-right: 3rpx solid #F97316;
   transform: rotate(45deg); left: 22rpx; top: 8rpx;
 }
 

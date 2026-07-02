@@ -96,6 +96,9 @@
               <view class="dayoff-type-badge" :class="item.dayOffType == 2 || item.dayOffType == '2' ? 'half' : 'full'">
                 <text>{{ item.dayOffType == 2 || item.dayOffType == '2' ? '半天' : '全天' }}</text>
               </view>
+              <view class="quota-type-badge" :class="getQuotaTypeClass(item.quotaType)">
+                <text>{{ getQuotaTypeText(item.quotaType) }}</text>
+              </view>
             </view>
 
             <!-- 理由 -->
@@ -129,12 +132,14 @@
         <text>— 已展示全部记录 —</text>
       </view>
     </scroll-view>
+    <AppOverlayHost />
   </view>
 </template>
 
 <script setup>
 import { ref, onMounted, getCurrentInstance } from 'vue'
 import { listDayoff, cancelDayoff } from '@/api/dayoff'
+import AppOverlayHost from '@/components/AppOverlayHost.vue'
 
 const { proxy } = getCurrentInstance()
 const list = ref([])
@@ -163,6 +168,14 @@ function getStatusText(s) {
 
 function getDayoffTypeClass(type) {
   return type == 2 || type == '2' ? 'half-day' : 'full-day'
+}
+
+function getQuotaTypeText(type) {
+  return Number(type || 1) === 2 ? '法定带薪假期' : '普通调休'
+}
+
+function getQuotaTypeClass(type) {
+  return Number(type || 1) === 2 ? 'legal' : 'normal'
 }
 
 function getEmptyTitle() {
@@ -562,6 +575,22 @@ onMounted(() => loadList())
     &.half {
       background: var(--amber-bg);
       color: #E69500;
+    }
+  }
+
+  .quota-type-badge {
+    font-size: 20rpx;
+    padding: 4rpx 12rpx;
+    border-radius: 8rpx;
+    font-weight: 600;
+
+    &.normal {
+      background: rgba(38, 198, 218, 0.12);
+      color: var(--cyan);
+    }
+    &.legal {
+      background: rgba(255, 138, 101, 0.14);
+      color: var(--coral);
     }
   }
 }

@@ -1,0 +1,19 @@
+function getProbe(): IosLocationRiskProbe {
+  return IosLocationRiskProbe.shared
+}
+
+function fromSwiftDictionary(dict: [String: Any]): UTSJSONObject {
+  return dict as UTSJSONObject
+}
+
+export function isSupported(): boolean {
+  return getProbe().isSupported()
+}
+
+@UTSJS.keepAlive
+export function requestEvidence(callback: (event: UTSJSONObject) => void): UTSJSONObject {
+  const swiftResult = getProbe().requestEvidence(cb = (swiftEvent: [String: Any]) => {
+    callback(fromSwiftDictionary(swiftEvent))
+  })
+  return fromSwiftDictionary(swiftResult)
+}

@@ -27,7 +27,7 @@ import AMapLocationClient from "com.amap.api.location.AMapLocationClient"
 import AMapLocationClientOption from "com.amap.api.location.AMapLocationClientOption"
 import AMapLocationListener from "com.amap.api.location.AMapLocationListener"
 
-const PLUGIN_VERSION = "2026.04.22-uts-v7-attendance-gate"
+const PLUGIN_VERSION = "2026.05.15-uts-v8-g3-health"
 const CHANNEL_ID = "gps_uts_tracking_channel"
 const NOTIFICATION_ID_INT = 1001
 const MAX_QUEUE_SIZE = 300
@@ -383,12 +383,17 @@ function handleLocation(location: AMapLocation): void {
   const lat = location.getLatitude()
   const lng = location.getLongitude()
   if (!isValidCoordinate(lat, lng)) return
+  if (employeeId <= 0) return
+
+  // Emit first so the JS-side startup gate can confirm native GPS is alive.
+  emitLocationEvent(location, pendingRecords.length)
+
+  if (!isInAllowedTrackingTime()) return
+
   if (shouldRefreshAfternoonAttendancePermission()) {
     refreshAfternoonAttendancePermissionAsync()
     return
   }
-  if (!isInAllowedTrackingTime()) return
-  if (employeeId <= 0) return
 
   const ts = location.getTime() > 0 ? location.getTime() : Date.now()
   const speedKmh = Math.max(0, location.getSpeed() * 3.6)
@@ -409,18 +414,20 @@ function handleLocation(location: AMapLocation): void {
     pendingRecords.shift()
   }
 
-  const event = buildBaseEvent("location")
-  event["latitude"] = lat
-  event["longitude"] = lng
-  event["accuracy"] = location.getAccuracy()
-  event["speed"] = speedKmh
-  event["altitude"] = location.getAltitude()
-  event["queueSize"] = pendingRecords.length
-  emitEvent(event)
-
   if (pendingRecords.length >= UPLOAD_TRIGGER_SIZE) {
     triggerUploadAsync()
   }
+}
+
+function emitLocationEvent(location: AMapLocation, queueSize: number): void {
+  const event = buildBaseEvent("location")
+  event["latitude"] = location.getLatitude()
+  event["longitude"] = location.getLongitude()
+  event["accuracy"] = location.getAccuracy()
+  event["speed"] = Math.max(0, location.getSpeed() * 3.6)
+  event["altitude"] = location.getAltitude()
+  event["queueSize"] = queueSize
+  emitEvent(event)
 }
 
 function shouldRefreshAfternoonAttendancePermission(): boolean {

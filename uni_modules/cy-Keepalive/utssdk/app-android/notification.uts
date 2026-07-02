@@ -1,0 +1,216 @@
+import { NotificationConfig, createDefaultNotificationConfig } from './types.uts'
+
+export class NotificationManager {
+  private config: NotificationConfig = createDefaultNotificationConfig()
+  private notificationManager: android.app.NotificationManager | null = null
+  private context: android.content.Context
+
+  constructor(context: android.content.Context) {
+    this.context = context
+    this.notificationManager = context.getSystemService(android.content.Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+  }
+
+  setTitle(title: string): void {
+    this.config.title = title
+  }
+
+  setContent(content: string): void {
+    this.config.content = content
+  }
+
+  setSmallIcon(iconName: string): void {
+    this.config.smallIconName = iconName
+  }
+
+  setLargeIcon(iconName: string): void {
+    this.config.largeIconName = iconName
+  }
+
+  setChannelId(channelId: string): void {
+    this.config.channelId = channelId
+  }
+
+  setChannelName(channelName: string): void {
+    this.config.channelName = channelName
+  }
+
+  setChannelImportance(importance: number): void {
+    this.config.channelImportance = importance
+  }
+
+  setLockscreenVisibility(visibility: number): void {
+    this.config.lockscreenVisibility = visibility
+  }
+
+  enableVibration(enable: boolean): void {
+    this.config.vibrationEnabled = enable
+  }
+
+  setNotifaicationSoundEnable(enable: boolean): void {
+    this.config.soundEnabled = enable
+  }
+
+  setNotifationId(id: number): void {
+    this.config.notificationId = id
+  }
+
+  setNotifationMsgGroup(group: string): void {
+    this.config.notificationGroup = group
+  }
+
+  setNotifationExterData(data: string): void {
+    this.config.notificationExterData = data
+  }
+
+  setAutoCancel(autoCancel: boolean): void {
+    this.config.autoCancel = autoCancel
+  }
+
+  private createNotificationChannel(): void {
+    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+      let importance: Int = android.app.NotificationManager.IMPORTANCE_DEFAULT
+      if (this.config.channelImportance == 1) {
+        importance = android.app.NotificationManager.IMPORTANCE_LOW
+      } else if (this.config.channelImportance == 3) {
+        importance = android.app.NotificationManager.IMPORTANCE_HIGH
+      }
+      
+      const channel = new android.app.NotificationChannel(this.config.channelId, this.config.channelName, importance)
+      channel.setDescription("应用后台保活服务")
+      channel.setShowBadge(false)
+      channel.enableLights(false)
+      channel.enableVibration(this.config.vibrationEnabled)
+      
+      if (!this.config.soundEnabled) {
+        channel.setSound(null, null)
+      }
+      
+      channel.setLockscreenVisibility(this.config.lockscreenVisibility as Int)
+      
+      if (this.notificationManager != null) {
+        this.notificationManager!.createNotificationChannel(channel)
+      }
+    }
+  }
+
+  private getSmallIconResId(): number {
+    const resources = this.context.getResources()
+    const packageName = this.context.getPackageName()
+    
+    let resId = resources.getIdentifier(this.config.smallIconName, "drawable", packageName)
+    if (resId == 0) {
+      resId = resources.getIdentifier(this.config.smallIconName, "mipmap", packageName)
+    }
+    if (resId == 0) {
+      resId = this.context.getApplicationInfo().icon
+    }
+    return resId
+  }
+
+  private getLargeIconResId(): number {
+    if (this.config.largeIconName.length == 0) {
+      return 0
+    }
+    const resources = this.context.getResources()
+    const packageName = this.context.getPackageName()
+    
+    let resId = resources.getIdentifier(this.config.largeIconName, "drawable", packageName)
+    if (resId == 0) {
+      resId = resources.getIdentifier(this.config.largeIconName, "mipmap", packageName)
+    }
+    return resId
+  }
+
+  private buildNotification(): android.app.Notification {
+    const packageName = this.context.getPackageName()
+    const intent = this.context.getPackageManager().getLaunchIntentForPackage(packageName)
+    
+    if (intent != null) {
+      intent.addFlags(android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP)
+      if (this.config.notificationExterData.length > 0) {
+        intent.putExtra("notificationData", this.config.notificationExterData)
+      }
+    }
+    
+    let pendingIntentFlags: Int = android.app.PendingIntent.FLAG_UPDATE_CURRENT
+    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+      pendingIntentFlags = android.app.PendingIntent.FLAG_UPDATE_CURRENT | android.app.PendingIntent.FLAG_IMMUTABLE
+    }
+    
+    const pendingIntent = android.app.PendingIntent.getActivity(this.context, this.config.notificationId as Int, intent!!, pendingIntentFlags)
+    
+    const builder = new android.app.Notification.Builder(this.context, this.config.channelId)
+    builder.setContentTitle(this.config.title)
+    builder.setContentText(this.config.content)
+    builder.setSmallIcon(android.graphics.drawable.Icon.createWithResource(this.context.getPackageName(), this.getSmallIconResId() as Int))
+    builder.setContentIntent(pendingIntent)
+    builder.setOngoing(true)
+    builder.setAutoCancel(this.config.autoCancel)
+    
+    if (this.config.notificationGroup.length > 0) {
+      builder.setGroup(this.config.notificationGroup)
+    }
+    
+    const largeIconResId = this.getLargeIconResId()
+    if (largeIconResId != 0) {
+      builder.setLargeIcon(android.graphics.BitmapFactory.decodeResource(this.context.getResources(), largeIconResId as Int))
+    }
+    
+    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+      builder.setChannelId(this.config.channelId)
+    }
+    
+    return builder.build()
+  }
+
+  show(): void {
+    this.createNotificationChannel()
+    const notification = this.buildNotification()
+    
+    if (this.notificationManager != null) {
+      this.notificationManager!.notify(this.config.notificationId as Int, notification)
+    }
+  }
+
+  hide(): void {
+    if (this.notificationManager != null) {
+      this.notificationManager!.cancel(this.config.notificationId as Int)
+    }
+  }
+
+  update(): void {
+    this.show()
+  }
+
+  cancel(id: number): void {
+    if (this.notificationManager != null) {
+      this.notificationManager!.cancel(id as Int)
+    }
+  }
+
+  cancelGroup(group: string): void {
+    if (this.notificationManager != null) {
+      this.notificationManager!.cancel(this.config.notificationId as Int)
+    }
+  }
+
+  checkEnabled(): boolean {
+    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N) {
+      if (this.notificationManager != null) {
+        return this.notificationManager!.areNotificationsEnabled()
+      }
+    }
+    return true
+  }
+
+  openSettings(): void {
+    try {
+      const intent = new android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+      intent.putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, this.context.getPackageName())
+      intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+      this.context.startActivity(intent)
+    } catch (e: Exception) {
+      console.log("cy-Keepalive: 打开通知设置失败")
+    }
+  }
+}

@@ -24,13 +24,31 @@
 
 <script setup>
 import { ref, getCurrentInstance } from 'vue'
+import { useUserStore } from '@/store/modules/user'
+import { hasGMRole } from '@/constants/roles'
+
 const { proxy } = getCurrentInstance()
+const userStore = useUserStore()
+const MARKETING_DEPT_ID = 102
+
 const modules = ref([
-  { id: 1, name: '客户列表', desc: '查看和管理所有客户', emoji: '👥', gradient: 'linear-gradient(135deg, var(--brand), var(--brand-light))', path: '/pages/customer/list' },
-  { id: 2, name: '公海池', desc: '发现并认领公海客户资源', emoji: '🌊', gradient: 'linear-gradient(135deg, var(--cyan), #A5F3FC)', path: '/pages/customer/pool' },
-  { id: 3, name: '添加跟进', desc: '快速添加沟通纪要', emoji: '✍️', gradient: 'linear-gradient(135deg, var(--warning), #FCD34D)', path: '/pages/customer/follow-add' }
+  { id: 1, name: '客户管理', desc: '管理客户、公海与跟进记录', emoji: '客', gradient: 'linear-gradient(135deg, var(--brand), var(--brand-light))', path: '/pages/customer/list' },
+  { id: 2, name: '招商日报', desc: '填报并查看每日招商情况', emoji: '报', gradient: 'linear-gradient(135deg, #2563EB, #38BDF8)', path: '/pages/salesDaily/index' },
+  { id: 3, name: '销控看板', desc: '查看厂房、展厅和宿舍房号状态与面积', emoji: '控', gradient: 'linear-gradient(135deg, #0F766E, #14B8A6)', path: '/pages/salesControl/index' }
 ])
-function navigateTo(path) { proxy.$tab.navigateTo(path) }
+
+function navigateTo(path) {
+  if (path === '/pages/customer/list') {
+    proxy.$tab.navigateTo(path)
+    return
+  }
+  if (path === '/pages/salesDaily/index') {
+    const tab = hasGMRole(userStore.roles) || Number(userStore.deptId) !== MARKETING_DEPT_ID ? 'dashboard' : 'mine'
+    proxy.$tab.navigateTo(`${path}?tab=${tab}`)
+    return
+  }
+  proxy.$tab.navigateTo(path)
+}
 </script>
 
 <style lang="scss" scoped>

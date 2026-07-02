@@ -4,7 +4,8 @@ import storage from '@/utils/storage'
 import constant from '@/utils/constant'
 import { isEmpty } from "@/utils/validate"
 import { resolveAvatarUrl } from '@/utils/avatarUrl'
-import { getInfo, login, logout } from '@/api/login'
+import { appleAppLogin, bindAppleBySmsTicket, bindAppleByTicket, bindWechatBySmsTicket, bindWechatByTicket, getInfo, login, smsBindFirst, smsLogin, logout, wechatAppLogin } from '@/api/login'
+import { bindCurrentDeviceAsPrimary, clearTrustedDevice, ensureTrustedDeviceRegistered, saveTrustedDevice } from '@/utils/TrustedDeviceService'
 import {
   clearAuthStorage,
   getToken,
@@ -14,6 +15,8 @@ import {
   setToken
 } from '@/utils/auth'
 
+const TRUSTED_DEVICE_EXEMPT_ROLE_KEYS = ['admin', 'general_manager']
+
 /** 个人中心展示名统一优先真实姓名 realName，与业务字段一致 */
 function resolveDisplayName(user) {
   if (isEmpty(user)) return ''
@@ -21,6 +24,10 @@ function resolveDisplayName(user) {
   const real = pick(user.realName)
   if (real) return real
   return pick(user.nickName) || pick(user.userName) || ''
+}
+
+function isTrustedDeviceExemptRoleList(roleList) {
+  return Array.isArray(roleList) && roleList.some(role => TRUSTED_DEVICE_EXEMPT_ROLE_KEYS.includes(String(role || '').trim()))
 }
 
 export const useUserStore = defineStore('user', () => {
@@ -36,6 +43,7 @@ export const useUserStore = defineStore('user', () => {
   const roleId = ref(storage.get('roleId'))
   const roleName = ref(storage.get('roleName') || '')
   const profileComplete = ref(true)
+  const trustedPrimaryBindRequired = ref(false)
 
   const SET_TOKEN = (val) => {
     token.value = val
@@ -44,6 +52,7 @@ export const useUserStore = defineStore('user', () => {
     SET_TOKEN('')
     SET_ROLES([])
     SET_PERMISSIONS([])
+    SET_TRUSTED_PRIMARY_BIND_REQUIRED(false)
     clearAuthStorage()
     storage.clean()
   }
@@ -84,6 +93,23 @@ export const useUserStore = defineStore('user', () => {
     storage.set('roleName', val)
   }
 
+  const rememberLoginTrustedDevice = (res) => {
+    if (res && res.trustedDeviceId) {
+      saveTrustedDevice({
+        deviceId: res.trustedDeviceId,
+        status: res.trustedDeviceStatus || ''
+      })
+    }
+  }
+
+  const SET_TRUSTED_PRIMARY_BIND_REQUIRED = (val) => {
+    trustedPrimaryBindRequired.value = !!val
+  }
+
+  const trustedPrimaryBindPayload = (res = {}) => ({
+    trustedPrimaryBindRequired: !!res.trustedPrimaryBindRequired
+  })
+
   // 登录
   const loginAction = (userInfo) => {
     const username = userInfo.username.trim()
@@ -93,12 +119,177 @@ export const useUserStore = defineStore('user', () => {
     const rememberMe = !!userInfo.rememberMe
     return new Promise((resolve, reject) => {
       login(username, password, code, uuid, rememberMe).then(res => {
+        rememberLoginTrustedDevice(res)
         setToken(res.token)
         setRefreshToken(res.refreshToken, rememberMe)
         setRememberMe(rememberMe)
         setRememberedUsername(rememberMe ? username : '')
         SET_TOKEN(res.token)
-        resolve()
+        SET_TRUSTED_PRIMARY_BIND_REQUIRED(res.trustedPrimaryBindRequired)
+        resolve(trustedPrimaryBindPayload(res))
+      }).catch(error => {
+        reject(error)
+      })
+    })
+  }
+
+  // 短信验证码登录
+  const smsLoginAction = (userInfo) => {
+    const phonenumber = userInfo.phonenumber.trim()
+    const smsCode = userInfo.smsCode
+    const rememberMe = !!userInfo.rememberMe
+    return new Promise((resolve, reject) => {
+      smsLogin(phonenumber, smsCode, rememberMe).then(res => {
+        if (res.bindRequired) {
+          resolve({
+            bindRequired: true,
+            bindTicket: res.bindTicket,
+            phonenumber: res.phonenumber || phonenumber
+          })
+          return
+        }
+        rememberLoginTrustedDevice(res)
+        applyTokenResult(res, rememberMe, phonenumber)
+        resolve({ bindRequired: false, ...trustedPrimaryBindPayload(res) })
+      }).catch(error => {
+        reject(error)
+      })
+    })
+  }
+
+  const applyTokenResult = (res, rememberMe, rememberedUsername = '') => {
+    setToken(res.token)
+    setRefreshToken(res.refreshToken, rememberMe)
+    setRememberMe(rememberMe)
+    setRememberedUsername(rememberMe ? rememberedUsername : '')
+    SET_TOKEN(res.token)
+    SET_TRUSTED_PRIMARY_BIND_REQUIRED(res.trustedPrimaryBindRequired)
+  }
+
+  const smsBindFirstAction = (userInfo) => {
+    const username = userInfo.username.trim()
+    const password = userInfo.password
+    const ticket = userInfo.ticket
+    const phonenumber = (userInfo.phonenumber || '').trim()
+    const rememberMe = !!userInfo.rememberMe
+    return new Promise((resolve, reject) => {
+      smsBindFirst(ticket, username, password, rememberMe).then(res => {
+        rememberLoginTrustedDevice(res)
+        applyTokenResult(res, rememberMe, phonenumber || username)
+        resolve(trustedPrimaryBindPayload(res))
+      }).catch(error => {
+        reject(error)
+      })
+    })
+  }
+
+  // 微信移动应用登录
+  const wechatLoginAction = (userInfo) => {
+    const code = userInfo.code
+    const rememberMe = !!userInfo.rememberMe
+    return new Promise((resolve, reject) => {
+      wechatAppLogin(code, rememberMe).then(res => {
+        if (res.bindRequired) {
+          resolve({
+            bindRequired: true,
+            bindTicket: res.bindTicket
+          })
+          return
+        }
+        rememberLoginTrustedDevice(res)
+        applyTokenResult(res, rememberMe)
+        resolve({ bindRequired: false, ...trustedPrimaryBindPayload(res) })
+      }).catch(error => {
+        reject(error)
+      })
+    })
+  }
+
+  const appleLoginAction = (userInfo) => {
+    const rememberMe = !!userInfo.rememberMe
+    return new Promise((resolve, reject) => {
+      appleAppLogin({
+        identityToken: userInfo.identityToken,
+        user: userInfo.user,
+        email: userInfo.email,
+        fullName: userInfo.fullName,
+        rememberMe
+      }).then(res => {
+        if (res.bindRequired) {
+          resolve({
+            bindRequired: true,
+            bindTicket: res.bindTicket
+          })
+          return
+        }
+        rememberLoginTrustedDevice(res)
+        applyTokenResult(res, rememberMe)
+        resolve({ bindRequired: false, ...trustedPrimaryBindPayload(res) })
+      }).catch(error => {
+        reject(error)
+      })
+    })
+  }
+
+  // 首次微信登录时绑定已有系统账号
+  const bindWechatAction = (userInfo) => {
+    const username = userInfo.username.trim()
+    const password = userInfo.password
+    const ticket = userInfo.ticket
+    const rememberMe = !!userInfo.rememberMe
+    return new Promise((resolve, reject) => {
+      bindWechatByTicket(ticket, username, password, rememberMe).then(res => {
+        rememberLoginTrustedDevice(res)
+        applyTokenResult(res, rememberMe, username)
+        resolve(trustedPrimaryBindPayload(res))
+      }).catch(error => {
+        reject(error)
+      })
+    })
+  }
+
+  const bindWechatBySmsAction = (userInfo) => {
+    const phonenumber = userInfo.phonenumber.trim()
+    const smsCode = userInfo.smsCode
+    const ticket = userInfo.ticket
+    const rememberMe = !!userInfo.rememberMe
+    return new Promise((resolve, reject) => {
+      bindWechatBySmsTicket(ticket, phonenumber, smsCode, rememberMe).then(res => {
+        rememberLoginTrustedDevice(res)
+        applyTokenResult(res, rememberMe, phonenumber)
+        resolve(trustedPrimaryBindPayload(res))
+      }).catch(error => {
+        reject(error)
+      })
+    })
+  }
+
+  const bindAppleAction = (userInfo) => {
+    const username = userInfo.username.trim()
+    const password = userInfo.password
+    const ticket = userInfo.ticket
+    const rememberMe = !!userInfo.rememberMe
+    return new Promise((resolve, reject) => {
+      bindAppleByTicket(ticket, username, password, rememberMe).then(res => {
+        rememberLoginTrustedDevice(res)
+        applyTokenResult(res, rememberMe, username)
+        resolve(trustedPrimaryBindPayload(res))
+      }).catch(error => {
+        reject(error)
+      })
+    })
+  }
+
+  const bindAppleBySmsAction = (userInfo) => {
+    const phonenumber = userInfo.phonenumber.trim()
+    const smsCode = userInfo.smsCode
+    const ticket = userInfo.ticket
+    const rememberMe = !!userInfo.rememberMe
+    return new Promise((resolve, reject) => {
+      bindAppleBySmsTicket(ticket, phonenumber, smsCode, rememberMe).then(res => {
+        rememberLoginTrustedDevice(res)
+        applyTokenResult(res, rememberMe, phonenumber)
+        resolve(trustedPrimaryBindPayload(res))
       }).catch(error => {
         reject(error)
       })
@@ -106,7 +297,8 @@ export const useUserStore = defineStore('user', () => {
   }
 
   // 获取用户信息
-  const getInfoAction = () => {
+  const getInfoAction = (options = {}) => {
+    const requireTrustedDevice = !!options.requireTrustedDevice
     return new Promise((resolve, reject) => {
       getInfo().then(res => {
         const user = res.user
@@ -153,7 +345,32 @@ export const useUserStore = defineStore('user', () => {
         // 与 Web 一致：注册阶段已收集资料，登录后不再强制跳转「完善信息」
         profileComplete.value = true
 
-        resolve(res)
+        if (isTrustedDeviceExemptRoleList(res.roles)) {
+          clearTrustedDevice()
+          SET_TRUSTED_PRIMARY_BIND_REQUIRED(false)
+          resolve(res)
+          return
+        }
+
+        if (!requireTrustedDevice) {
+          resolve(res)
+          return
+        }
+
+        ensureTrustedDeviceRegistered({
+          silent: false,
+          force: true
+        })
+          .then(device => {
+            if (requireTrustedDevice && (!device || !device.deviceId)) {
+              throw new Error('手机校验注册未完成，请重新登录后再试')
+            }
+            resolve(res)
+          })
+          .catch(error => {
+            console.warn('[trusted-device] register skipped or failed:', error)
+            reject(error)
+          })
       }).catch(error => {
         reject(error)
       })
@@ -161,6 +378,13 @@ export const useUserStore = defineStore('user', () => {
   }
 
   // 退出系统
+  const bindPrimaryTrustedDeviceAction = () => {
+    return bindCurrentDeviceAsPrimary({ silent: false }).then(device => {
+      SET_TRUSTED_PRIMARY_BIND_REQUIRED(false)
+      return device
+    })
+  }
+
   const logOutAction = () => {
     return new Promise((resolve) => {
       logout().catch(() => null).finally(() => {
@@ -185,9 +409,19 @@ export const useUserStore = defineStore('user', () => {
     roleId,
     roleName,
     profileComplete,
+    trustedPrimaryBindRequired,
     SET_AVATAR,
     clearLocalAuth,
     login: loginAction,
+    smsLogin: smsLoginAction,
+    smsBindFirst: smsBindFirstAction,
+    wechatLogin: wechatLoginAction,
+    appleLogin: appleLoginAction,
+    bindWechat: bindWechatAction,
+    bindWechatBySms: bindWechatBySmsAction,
+    bindApple: bindAppleAction,
+    bindAppleBySms: bindAppleBySmsAction,
+    bindPrimaryTrustedDevice: bindPrimaryTrustedDeviceAction,
     getInfo: getInfoAction,
     logOut: logOutAction
   }

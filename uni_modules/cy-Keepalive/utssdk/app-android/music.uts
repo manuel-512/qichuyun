@@ -1,0 +1,64 @@
+import { MusicConfig, createDefaultMusicConfig } from './types.uts'
+
+export class MusicManager {
+  private config: MusicConfig = createDefaultMusicConfig()
+  private mediaPlayer: android.media.MediaPlayer | null = null
+  private context: android.content.Context
+
+  constructor(context: android.content.Context) {
+    this.context = context
+  }
+
+  setEnabled(enabled: boolean): void {
+    this.config.enabled = enabled
+    if (!enabled && this.mediaPlayer != null) {
+      this.stop()
+    }
+  }
+
+  setVolume(vol: number): void {
+    this.config.volume = vol
+    if (this.mediaPlayer != null) {
+      this.mediaPlayer!.setVolume(vol as Float, vol as Float)
+    }
+  }
+
+  setResId(resId: string): void {
+    this.config.resId = resId
+  }
+
+  start(): void {
+    if (!this.config.enabled) {
+      return
+    }
+    
+    try {
+      const resources = this.context.getResources()
+      const packageName = this.context.getPackageName()
+      const resId = resources.getIdentifier(this.config.resId, "raw", packageName)
+      
+      if (resId != 0) {
+        this.mediaPlayer = android.media.MediaPlayer.create(this.context, resId)
+        if (this.mediaPlayer != null) {
+          this.mediaPlayer!.setLooping(true)
+          this.mediaPlayer!.setVolume(this.config.volume as Float, this.config.volume as Float)
+          this.mediaPlayer!.start()
+        }
+      }
+    } catch (e: Exception) {
+      console.log("cy-Keepalive: 启动后台音乐失败: " + (e as Exception).message)
+    }
+  }
+
+  stop(): void {
+    if (this.mediaPlayer != null) {
+      try {
+        this.mediaPlayer!.stop()
+        this.mediaPlayer!.release()
+      } catch (e: Exception) {
+        console.log("cy-Keepalive: 停止后台音乐失败")
+      }
+      this.mediaPlayer = null
+    }
+  }
+}

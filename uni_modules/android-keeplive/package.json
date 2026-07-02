@@ -1,7 +1,7 @@
 {
   "id": "android-keeplive",
   "displayName": "安卓保活 ios保活 鸿蒙保活 保应用程序稳定后台运行(2025插件大赛二等奖)",
-  "version": "1.1.75",
+  "version": "1.1.81",
   "description": "android保活/ios保活/鸿蒙保活 为应用程序提供一个稳定的后台运行环境，为您的应用程序保驾护航，防止程序后台被杀，程序唤醒，息屏唤醒，增加程序活性,优化代码执行,保活稳定",
   "keywords": [
     "保活",
@@ -74,7 +74,8 @@
             "jd": "-",
             "harmony": "-",
             "qq": "-",
-            "lark": "-"
+            "lark": "-",
+            "xhs": "-"
           },
           "quickapp": {
             "huawei": "-",

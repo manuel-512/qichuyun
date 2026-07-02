@@ -21,6 +21,30 @@
     <view class="form-card">
       <view class="form-title">调休时间</view>
 
+      <view class="quota-type-row">
+        <view class="quota-option" :class="{ active: form.quotaType === 1 }" @click="setQuotaType(1)">
+          <text>普通调休</text>
+        </view>
+        <view class="quota-option legal" :class="{ active: form.quotaType === 2 }" @click="setQuotaType(2)">
+          <text>法定带薪假期</text>
+        </view>
+      </view>
+
+      <view class="quota-summary" :class="{ legal: form.quotaType === 2 }">
+        <view class="quota-main">
+          <text class="quota-label">{{ selectedQuota.label }}</text>
+          <text class="quota-month">{{ selectedQuotaMonth }}</text>
+        </view>
+        <view class="quota-values" v-if="!quotaLoading">
+          <view class="quota-value-block">
+            <text class="quota-num">{{ formatQuota(selectedQuota.remainingDays) }}</text>
+            <text class="quota-unit">天可用</text>
+          </view>
+          <text class="quota-meta">已用 {{ formatQuota(selectedQuota.usedDays) }} 天 / 共 {{ formatQuota(selectedQuota.quotaDays) }} 天</text>
+        </view>
+        <text v-else class="quota-loading">额度加载中...</text>
+      </view>
+
       <!-- 开始日期 -->
       <view class="date-row" @click="showStartPicker = true">
         <view class="date-label-wrap">
@@ -179,22 +203,27 @@
         </view>
       </view>
     </view>
+    <AppOverlayHost />
   </view>
 </template>
 
 <script setup>
 import { ref, computed, getCurrentInstance, onMounted } from 'vue'
-import { addDayoff } from '@/api/dayoff'
+import { addDayoff, getDayoffQuota } from '@/api/dayoff'
 import { getOccupiedDates } from '@/api/leave'
+import AppOverlayHost from '@/components/AppOverlayHost.vue'
 
 const { proxy } = getCurrentInstance()
 const submitting = ref(false)
 const occupiedDates = ref([])
 const occupiedDateSet = computed(() => new Set(occupiedDates.value))
+const dayOffQuota = ref({})
+const quotaLoading = ref(false)
 
 const form = ref({
   dayOffDate: '',
   dayOffEndDate: '',
+  quotaType: 1,
   startPeriod: 3,
   endPeriod: 3,
   reason: ''
@@ -223,6 +252,24 @@ const selectedEndPeriod = ref(3)
 
 const startPeriodLabel = computed(() => startPeriodOptions.find(o => o.value === form.value.startPeriod)?.label || '全天')
 const endPeriodLabel = computed(() => endPeriodOptions.find(o => o.value === form.value.endPeriod)?.label || '全天')
+const selectedQuotaMonth = computed(() => (form.value.dayOffDate || todayStr.value).slice(0, 7))
+const selectedQuota = computed(() => {
+  const quota = dayOffQuota.value || {}
+  if (form.value.quotaType === 2) {
+    return {
+      label: '法定带薪假期额度',
+      quotaDays: quota.legalHolidayQuotaDays,
+      usedDays: quota.legalHolidayUsedDays,
+      remainingDays: quota.legalHolidayRemainingDays
+    }
+  }
+  return {
+    label: '普通调休额度',
+    quotaDays: quota.normalQuotaDays,
+    usedDays: quota.normalUsedDays,
+    remainingDays: quota.normalRemainingDays
+  }
+})
 
 const dayOffDays = computed(() => {
   if (!form.value.dayOffDate || !form.value.dayOffEndDate) return 0
@@ -252,11 +299,13 @@ const calCells = computed(() => {
     const dateStr = `${year}-${String(month).padStart(2,'0')}-${String(d).padStart(2,'0')}`
     const isPast = dateStr < todayStr.value
     const isBeforeStart = showEndPicker.value && form.value.dayOffDate && dateStr < form.value.dayOffDate
+    const isLegalCrossMonth = showEndPicker.value && form.value.quotaType === 2
+      && form.value.dayOffDate && dateStr.slice(0, 7) !== form.value.dayOffDate.slice(0, 7)
     const isConflict = occupiedDateSet.value.has(dateStr)
     cells.push({
       day: d,
       dateStr,
-      disabled: isPast || isConflict || isBeforeStart,
+      disabled: isPast || isConflict || isBeforeStart || isLegalCrossMonth,
       isToday: dateStr === todayStr.value,
       conflict: isConflict
     })
@@ -276,15 +325,34 @@ function selectCalDate(cell) {
       form.value.dayOffEndDate = ''
     }
     form.value.dayOffDate = cell.dateStr
+    if (form.value.quotaType === 2 && form.value.dayOffEndDate
+      && form.value.dayOffEndDate.slice(0, 7) !== form.value.dayOffDate.slice(0, 7)) {
+      form.value.dayOffEndDate = ''
+    }
     showStartPicker.value = false
+    loadDayoffQuota()
   } else {
     if (form.value.dayOffDate && cell.dateStr < form.value.dayOffDate) {
       uni.showToast({ title: '结束日期不能早于开始日期', icon: 'none' })
       return
     }
+    if (form.value.quotaType === 2 && form.value.dayOffDate
+      && cell.dateStr.slice(0, 7) !== form.value.dayOffDate.slice(0, 7)) {
+      uni.showToast({ title: '法定带薪假期调休暂不支持跨月', icon: 'none' })
+      return
+    }
     form.value.dayOffEndDate = cell.dateStr
     showEndPicker.value = false
   }
+}
+
+function setQuotaType(type) {
+  form.value.quotaType = type
+  if (type === 2 && form.value.dayOffDate && form.value.dayOffEndDate
+    && form.value.dayOffDate.slice(0, 7) !== form.value.dayOffEndDate.slice(0, 7)) {
+    form.value.dayOffEndDate = ''
+  }
+  loadDayoffQuota()
 }
 
 function closeDatePickers() { showStartPicker.value = false; showEndPicker.value = false }
@@ -327,19 +395,58 @@ async function loadOccupiedDates() {
     const res = await getOccupiedDates()
     const raw = res?.data || res?.rows || []
     occupiedDates.value = normalizeDateList(raw)
-  } catch (e) { console.error('?????????', e) }
+  } catch (e) { console.error('加载已占用日期失败', e) }
+}
+
+function formatQuota(value) {
+  if (value === null || value === undefined || value === '') return '0'
+  return value
+}
+
+function quotaToNumber(value) {
+  const numberValue = Number(value)
+  return Number.isFinite(numberValue) ? numberValue : 0
+}
+
+async function loadDayoffQuota() {
+  try {
+    quotaLoading.value = true
+    const res = await getDayoffQuota(selectedQuotaMonth.value)
+    dayOffQuota.value = res?.data || {}
+  } catch (e) {
+    console.error('获取调休额度失败', e)
+    dayOffQuota.value = {}
+  } finally {
+    quotaLoading.value = false
+  }
+}
+
+function validateQuotaBalance() {
+  const remainingDays = quotaToNumber(selectedQuota.value.remainingDays)
+  if (dayOffDays.value > remainingDays) {
+    proxy.$modal.msgError(`${selectedQuota.value.label}不足，剩余${formatQuota(selectedQuota.value.remainingDays)}天`)
+    return false
+  }
+  return true
 }
 
 async function handleSubmit() {
   if (!form.value.dayOffDate) { proxy.$modal.msgError('请选择开始日期'); return }
   if (!form.value.dayOffEndDate) { proxy.$modal.msgError('请选择结束日期'); return }
+  if (form.value.quotaType === 2 && form.value.dayOffDate.slice(0, 7) !== form.value.dayOffEndDate.slice(0, 7)) {
+    proxy.$modal.msgError('法定带薪假期调休暂不支持跨月，请按月份拆分提交')
+    return
+  }
   if (dayOffDays.value <= 0) { proxy.$modal.msgError('结束日期不能早于开始日期'); return }
+  await loadDayoffQuota()
+  if (!validateQuotaBalance()) return
   if (!form.value.reason || !form.value.reason.trim()) { proxy.$modal.msgError('请输入调休原因'); return }
   try {
     submitting.value = true
     const data = {
       dayOffDate: form.value.dayOffDate,
       dayOffEndDate: form.value.dayOffEndDate,
+      quotaType: form.value.quotaType,
       startPeriod: form.value.startPeriod,
       endPeriod: form.value.endPeriod,
       dayOffDays: dayOffDays.value,
@@ -354,7 +461,10 @@ async function handleSubmit() {
   finally { submitting.value = false }
 }
 
-onMounted(() => { loadOccupiedDates() })
+onMounted(() => {
+  loadOccupiedDates()
+  loadDayoffQuota()
+})
 </script>
 
 <style lang="scss" scoped>
@@ -434,6 +544,108 @@ onMounted(() => { loadOccupiedDates() })
     gap: 4rpx;
 
     .required { color: var(--coral); font-size: 28rpx; }
+  }
+}
+
+.quota-type-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16rpx;
+  margin-bottom: 20rpx;
+}
+
+.quota-option {
+  height: 72rpx;
+  border-radius: var(--r-warm-md);
+  border: 1rpx solid var(--border);
+  background: rgba(255, 255, 255, 0.6);
+  color: var(--text-secondary);
+  font-size: 26rpx;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  &.active {
+    border-color: rgba(102, 187, 106, 0.55);
+    background: rgba(102, 187, 106, 0.12);
+    color: var(--success-warm);
+  }
+
+  &.legal.active {
+    border-color: rgba(255, 138, 101, 0.55);
+    background: rgba(255, 138, 101, 0.12);
+    color: var(--coral);
+  }
+}
+
+.quota-summary {
+  margin-bottom: 20rpx;
+  padding: 22rpx 24rpx;
+  border-radius: var(--r-warm-md);
+  border: 1rpx solid rgba(102, 187, 106, 0.16);
+  background: rgba(102, 187, 106, 0.08);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20rpx;
+
+  &.legal {
+    border-color: rgba(255, 138, 101, 0.18);
+    background: rgba(255, 138, 101, 0.08);
+
+    .quota-num,
+    .quota-unit {
+      color: var(--coral);
+    }
+  }
+
+  .quota-main {
+    display: flex;
+    flex-direction: column;
+    gap: 6rpx;
+    min-width: 0;
+  }
+
+  .quota-label {
+    font-size: 26rpx;
+    font-weight: 700;
+    color: var(--text-title);
+  }
+
+  .quota-month,
+  .quota-meta,
+  .quota-loading {
+    font-size: 22rpx;
+    color: var(--text-muted);
+  }
+
+  .quota-values {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6rpx;
+    min-width: 210rpx;
+  }
+
+  .quota-value-block {
+    display: flex;
+    align-items: baseline;
+    gap: 6rpx;
+  }
+
+  .quota-num {
+    font-size: 42rpx;
+    line-height: 1;
+    font-weight: 800;
+    color: var(--success-warm);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .quota-unit {
+    font-size: 22rpx;
+    color: var(--success-warm);
+    font-weight: 700;
   }
 }
 

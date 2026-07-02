@@ -46,6 +46,23 @@ export function hideAllNotifications(): void {
   manager.hideAll()
 }
 
+export function setAppBadgeNumber(count: number): void {
+  const manager = getManager()
+  manager.setBadgeNumber(count)
+}
+
+export function showBusinessNotification(options: UTSJSONObject): void {
+  const manager = getManager()
+  const swiftOptions = toSwiftOptions(options, ["businessType", "title", "content", "count", "businessId", "customerId"])
+  manager.showBusiness(options = swiftOptions as [String: Any])
+}
+
+export function hideBusinessNotification(options: UTSJSONObject): void {
+  const manager = getManager()
+  const swiftOptions = toSwiftOptions(options, ["businessType"])
+  manager.hideBusiness(options = swiftOptions as [String: Any])
+}
+
 export function checkNotificationPermission(): boolean {
   return getManager().checkPermission()
 }

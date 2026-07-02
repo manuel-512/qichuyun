@@ -1,0 +1,120 @@
+import { TimerCallback } from '../interface.uts'
+
+export class TimerManager {
+  private systemTimerHandlers: Map<number, TimerCallback> = new Map()
+  private systemTimerCounter: number = 0
+  private systemTimerRunnables: Map<number, java.lang.Runnable> = new Map()
+  private alarmTimerCallback: TimerCallback | null = null
+  private alarmPendingIntent: android.app.PendingIntent | null = null
+  private context: android.content.Context
+
+  constructor(context: android.content.Context) {
+    this.context = context
+  }
+
+  getCallback(timerId: number): TimerCallback | null {
+    return this.systemTimerHandlers.get(timerId) ?? null
+  }
+
+  @UTSJS.keepAlive
+  startSystemTimer(intervalSeconds: number, callback: TimerCallback): void {
+    this.systemTimerCounter = this.systemTimerCounter + 1
+    const timerId = this.systemTimerCounter
+    this.systemTimerHandlers.set(timerId, callback)
+    
+    const delayMs: number = intervalSeconds * 1000
+    const handler = new android.os.Handler(android.os.Looper.getMainLooper())
+    const runnable = this.createRunnable(timerId, delayMs, handler)
+    this.systemTimerRunnables.set(timerId, runnable)
+    handler.postDelayed(runnable, delayMs.toLong())
+  }
+
+  cancelSystemTimer(): void {
+    this.systemTimerHandlers.clear()
+    for (entry in this.systemTimerRunnables) {
+      const runnable = entry.value
+      const handler = new android.os.Handler(android.os.Looper.getMainLooper())
+      handler.removeCallbacks(runnable)
+    }
+    this.systemTimerRunnables.clear()
+  }
+
+  clearAll(): void {
+    this.cancelSystemTimer()
+  }
+
+  @UTSJS.keepAlive
+  startAlarmTimer(startTime: number, interval: number, callback: TimerCallback): void {
+    this.alarmTimerCallback = callback
+    
+    const alarmManager = this.context.getSystemService(android.content.Context.ALARM_SERVICE) as android.app.AlarmManager
+    
+    const intent = new android.content.Intent("cy-Keepalive.ALARM_TIMER")
+    intent.setPackage(this.context.getPackageName())
+    
+    let flags: Int = android.app.PendingIntent.FLAG_UPDATE_CURRENT
+    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+      flags = android.app.PendingIntent.FLAG_UPDATE_CURRENT | android.app.PendingIntent.FLAG_IMMUTABLE
+    }
+    
+    this.alarmPendingIntent = android.app.PendingIntent.getBroadcast(this.context, 0 as Int, intent, flags)
+    
+    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+      alarmManager.setExactAndAllowWhileIdle(
+        android.app.AlarmManager.RTC_WAKEUP,
+        java.lang.System.currentTimeMillis() + startTime.toLong(),
+        this.alarmPendingIntent!
+      )
+    } else {
+      alarmManager.setExact(
+        android.app.AlarmManager.RTC_WAKEUP,
+        java.lang.System.currentTimeMillis() + startTime.toLong(),
+        this.alarmPendingIntent!
+      )
+    }
+  }
+
+  cancelAlarmTimer(): void {
+    if (this.alarmPendingIntent != null) {
+      const alarmManager = this.context.getSystemService(android.content.Context.ALARM_SERVICE) as android.app.AlarmManager
+      alarmManager.cancel(this.alarmPendingIntent!)
+    }
+    this.alarmTimerCallback = null
+    this.alarmPendingIntent = null
+  }
+
+  private createRunnable(timerId: number, delayMs: number, handler: android.os.Handler): java.lang.Runnable {
+    return new TimerRunnableImpl(this, timerId, delayMs, handler)
+  }
+}
+
+class TimerRunnableImpl extends java.lang.Object implements java.lang.Runnable {
+  private manager: TimerManager
+  private timerId: number
+  private delayMs: number
+  private handler: android.os.Handler
+
+  constructor(manager: TimerManager, timerId: number, delayMs: number, handler: android.os.Handler) {
+    super()
+    this.manager = manager
+    this.timerId = timerId
+    this.delayMs = delayMs
+    this.handler = handler
+  }
+
+  override run(): void {
+    const cb = this.manager.getCallback(this.timerId)
+    if (cb != null) {
+      cb()
+      this.handler.postDelayed(this, this.delayMs.toLong())
+    }
+  }
+}
+
+export class AlarmReceiver extends android.content.BroadcastReceiver {
+  override onReceive(context: android.content.Context, intent: android.content.Intent): void {
+    if (intent.getAction() == "cy-Keepalive.ALARM_TIMER") {
+      console.log("cy-Keepalive: Alarm定时器触发")
+    }
+  }
+}

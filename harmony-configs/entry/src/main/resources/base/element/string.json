@@ -1,0 +1,28 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "module description"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "description"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "$string:app_name"
+    },
+    {
+      "name": "location_permission_reason",
+      "value": "Used for attendance clock-in, customer visit tracking, and map location"
+    },
+    {
+      "name": "background_running_permission_reason",
+      "value": "Used for attendance track recording and background data sync"
+    },
+    {
+      "name": "camera_permission_reason",
+      "value": "Used for attendance photo capture and device risk verification"
+    }
+  ]
+}

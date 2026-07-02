@@ -1,0 +1,268 @@
+import {
+  LocationInfo,
+  LocationConfig,
+  LocationCallback,
+  LocationErrorCallback
+} from '../interface.uts'
+
+export type LocationConfigInternal = {
+  priority: number
+  interval: number
+  minDistance: number
+}
+
+export function createDefaultLocationConfig(): LocationConfigInternal {
+  return {
+    priority: 0,
+    interval: 1000,
+    minDistance: 0
+  }
+}
+
+class LocationDelegate extends NSObject implements CLLocationManagerDelegate {
+  private manager: LocationManager
+
+  constructor(manager: LocationManager) {
+    super()
+    this.manager = manager
+  }
+
+  @Suppress("UTS_NATIVE_CLASS_EXTENDS")
+  static override alloc(): LocationDelegate {
+    return super.alloc() as LocationDelegate
+  }
+
+  @UTSJS.keepAlive
+  override locationManager(manager: CLLocationManager, didUpdateLocations locations: NSArray<CLLocation>): void {
+    let lastLocation = locations.lastObject
+    if (lastLocation != null) {
+      this.manager.onLocationResult(lastLocation!)
+    }
+  }
+
+  @UTSJS.keepAlive
+  override locationManager(manager: CLLocationManager, didFailWithError error: NSError): void {
+    this.manager.onLocationError(error.localizedDescription)
+  }
+
+  @UTSJS.keepAlive
+  override locationManager(manager: CLLocationManager, didChangeAuthorization status: CLAuthorizationStatus): void {
+    if (status == CLAuthorizationStatus.authorizedWhenInUse || status == CLAuthorizationStatus.authorizedAlways) {
+      this.manager.onAuthorizationGranted()
+    } else if (status == CLAuthorizationStatus.denied) {
+      this.manager.onLocationError("定位权限被拒绝")
+    }
+  }
+}
+
+export class LocationManager {
+  private clLocationManager: CLLocationManager | null = null
+  private delegate: LocationDelegate | null = null
+  private config: LocationConfigInternal = createDefaultLocationConfig()
+  private locationCallback: LocationCallback | null = null
+  private errorCallback: LocationErrorCallback | null = null
+  private bestLocation: CLLocation | null = null
+  private isTracking: boolean = false
+
+  constructor() {
+    this.clLocationManager = CLLocationManager()
+    this.delegate = LocationDelegate(this)
+    this.clLocationManager!.delegate = this.delegate!
+
+    this.clLocationManager!.desiredAccuracy = kCLLocationAccuracyBest
+    this.clLocationManager!.distanceFilter = 0
+    this.clLocationManager!.activityType = CLActivityType.otherNavigation
+    this.clLocationManager!.allowsBackgroundLocationUpdates = true
+    this.clLocationManager!.pausesLocationUpdatesAutomatically = false
+    this.clLocationManager!.showsBackgroundLocationIndicator = true
+  }
+
+  setConfig(config: LocationConfig): void {
+    this.config.priority = config.priority
+    this.config.interval = config.interval
+    this.config.minDistance = config.minDistance
+
+    if (this.clLocationManager != null) {
+      if (config.priority == 0) {
+        this.clLocationManager!.desiredAccuracy = kCLLocationAccuracyBest
+      } else if (config.priority == 1) {
+        this.clLocationManager!.desiredAccuracy = kCLLocationAccuracyHundredMeters
+      } else {
+        this.clLocationManager!.desiredAccuracy = kCLLocationAccuracyThreeKilometers
+      }
+
+      this.clLocationManager!.distanceFilter = config.minDistance
+    }
+  }
+
+  @UTSJS.keepAlive
+  startLocationUpdates(callback: LocationCallback, errorCallback: LocationErrorCallback | null): void {
+    this.locationCallback = callback
+    this.errorCallback = errorCallback
+
+    let status: CLAuthorizationStatus
+    if (CLLocationManager.authorizationStatus != null) {
+      status = CLLocationManager.authorizationStatus()
+    } else {
+      status = this.clLocationManager!.authorizationStatus
+    }
+
+    if status == CLAuthorizationStatus.notDetermined {
+      this.clLocationManager!.requestAlwaysAuthorization()
+      return
+    }
+
+    if status == CLAuthorizationStatus.denied {
+      if (errorCallback != null) {
+        errorCallback!("定位权限被拒绝")
+      }
+      return
+    }
+
+    if status == CLAuthorizationStatus.restricted {
+      if (errorCallback != null) {
+        errorCallback!("定位权限受限")
+      }
+      return
+    }
+
+    this.startTracking()
+  }
+
+  stopLocationUpdates(): void {
+    if (!this.isTracking) {
+      return
+    }
+
+    this.isTracking = false
+    if (this.clLocationManager != null) {
+      this.clLocationManager!.stopUpdatingLocation()
+    }
+
+    this.locationCallback = null
+    this.errorCallback = null
+    console.log("cy-Keepalive: iOS定位服务已停止")
+  }
+
+  getLastKnownLocation(): LocationInfo | null {
+    if (this.bestLocation != null) {
+      return this.convertLocation(this.bestLocation!)
+    }
+    return null
+  }
+
+  isLocationEnabled(): boolean {
+    if (CLLocationManager.locationServicesEnabled()) {
+      return true
+    }
+    return false
+  }
+
+  requestLocationPermission(): void {
+    if (this.clLocationManager != null) {
+      let status: CLAuthorizationStatus
+      if (CLLocationManager.authorizationStatus != null) {
+        status = CLLocationManager.authorizationStatus()
+      } else {
+        status = this.clLocationManager!.authorizationStatus
+      }
+
+      if (status == CLAuthorizationStatus.notDetermined) {
+        this.clLocationManager!.requestAlwaysAuthorization()
+      } else if (status == CLAuthorizationStatus.authorizedWhenInUse) {
+        this.clLocationManager!.requestAlwaysAuthorization()
+      }
+    }
+  }
+
+  @UTSJS.keepAlive
+  onLocationResult(location: CLLocation): void {
+    if (this.isBetterLocation(location, this.bestLocation)) {
+      this.bestLocation = location
+      if (this.locationCallback != null) {
+        this.locationCallback!(this.convertLocation(location))
+      }
+    } else {
+      console.log("cy-Keepalive: iOS忽略定位: 新位置精度不如当前最佳位置")
+    }
+  }
+
+  @UTSJS.keepAlive
+  onLocationError(message: string): void {
+    console.log("cy-Keepalive: iOS定位错误: " + message)
+    if (this.errorCallback != null) {
+      this.errorCallback!(message)
+    }
+  }
+
+  @UTSJS.keepAlive
+  onAuthorizationGranted(): void {
+    console.log("cy-Keepalive: iOS定位权限已授予")
+    if (this.isTracking || this.locationCallback != null) {
+      this.startTracking()
+    }
+  }
+
+  private startTracking(): void {
+    this.isTracking = true
+    if (this.clLocationManager != null) {
+      this.clLocationManager!.startUpdatingLocation()
+      console.log("cy-Keepalive: iOS定位服务已启动")
+    }
+  }
+
+  private isBetterLocation(newLocation: CLLocation, currentBestLocation: CLLocation | null): boolean {
+    if (currentBestLocation == null) {
+      return true
+    }
+
+    let timeDelta = newLocation.timestamp.timeIntervalSince1970 - currentBestLocation.timestamp.timeIntervalSince1970
+    let isSignificantlyNewer = timeDelta > 30
+    let isSignificantlyOlder = timeDelta < -30
+    let isNewer = timeDelta > 0
+
+    if (isSignificantlyNewer) {
+      return true
+    }
+
+    if (isSignificantlyOlder) {
+      return false
+    }
+
+    let accuracyDelta = newLocation.horizontalAccuracy - currentBestLocation.horizontalAccuracy
+    let isLessAccurate = accuracyDelta > 0
+    let isMoreAccurate = accuracyDelta < 0
+    let isSignificantlyLessAccurate = accuracyDelta > 50
+
+    if (isMoreAccurate) {
+      return true
+    }
+
+    if (isNewer && !isLessAccurate) {
+      return true
+    }
+
+    if (isNewer && !isSignificantlyLessAccurate) {
+      return true
+    }
+
+    if (timeDelta > 60) {
+      return true
+    }
+
+    return false
+  }
+
+  private convertLocation(location: CLLocation): LocationInfo {
+    return {
+      latitude: location.coordinate.latitude,
+      longitude: location.coordinate.longitude,
+      altitude: location.altitude,
+      accuracy: location.horizontalAccuracy,
+      speed: location.speed,
+      bearing: location.course,
+      timestamp: Int(location.timestamp.timeIntervalSince1970 * 1000),
+      provider: "gps"
+    }
+  }
+}

@@ -6,7 +6,25 @@ export function clockIn(data) {
     return request({
         url: '/system/record/clock',
         method: 'post',
+        data: data,
+        hideErrorToast: true
+    })
+}
+
+export function checkClockDevice(data) {
+    return request({
+        url: '/system/record/clock/device-check',
+        method: 'post',
         data: data
+    })
+}
+
+export function precheckClock(data) {
+    return request({
+        url: '/system/record/clock/precheck',
+        method: 'post',
+        data: data,
+        hideErrorToast: true
     })
 }
 

@@ -36,7 +36,8 @@ class LocationCache {
           speed: Number.isNaN(Number(item.speed)) ? 0 : Number(item.speed),
           recordTime: item.recordTime,
           trackMode: item.trackMode || 1,
-          isSynced: item.isSynced || 0
+          isSynced: item.isSynced || 0,
+          deviceInfo: item.deviceInfo || null
         }))
         console.log(`[GPS缓存] 从本地恢复 ${this.cache.length} 条数据`)
       }
@@ -82,6 +83,9 @@ class LocationCache {
       recordTime: this.formatDateTime(new Date()),
       trackMode,
       isSynced: 0
+    }
+    if (location.deviceInfo) {
+      gpsData.deviceInfo = location.deviceInfo
     }
 
     this.cache.push(gpsData)
@@ -137,7 +141,8 @@ class LocationCache {
           speed: Number.isNaN(Number(item.speed)) ? 0 : Number(item.speed),
           recordTime: item.recordTime,
           trackMode: item.trackMode || 1,
-          isSynced: 0
+          isSynced: 0,
+          deviceInfo: item.deviceInfo || null
         }))
 
         try {
@@ -181,7 +186,8 @@ class LocationCache {
           speed: Number.isNaN(Number(item.speed)) ? 0 : Number(item.speed),
           recordTime: item.recordTime,
           trackMode: item.trackMode || 1,
-          isSynced: 0
+          isSynced: 0,
+          deviceInfo: item.deviceInfo || null
         }
         const res = await batchUploadGps([clean])
         item.isSynced = res.code === 200 ? 1 : 1 // 失败也标记为已处理，避免无限重试

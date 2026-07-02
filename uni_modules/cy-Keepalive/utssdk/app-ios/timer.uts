@@ -1,0 +1,68 @@
+import { TimerCallback } from '../interface.uts'
+
+export class TimerManager {
+  private systemTimerIds: Map<number, number> = new Map()
+  private systemTimerCallbacks: Map<number, TimerCallback> = new Map()
+  private systemTimerCounter: number = 0
+  private alarmTimerHandle: number = 0
+  private alarmTimerCallback: TimerCallback | null = null
+
+  @UTSJS.keepAlive
+  startSystemTimer(intervalSeconds: number, callback: TimerCallback): void {
+    this.systemTimerCounter = this.systemTimerCounter + 1
+    const timerId = this.systemTimerCounter
+    this.systemTimerCallbacks.set(timerId, callback)
+    
+    const intervalMs = intervalSeconds * 1000
+    const timerHandle = setInterval(() => {
+      const cb = this.systemTimerCallbacks.get(timerId)
+      if (cb != null) {
+        cb()
+      }
+    }, intervalMs)
+    
+    this.systemTimerIds.set(timerId, timerHandle)
+    console.log("cy-Keepalive: iOS平台系统定时器已启动, timerId=" + timerId.toString())
+  }
+
+  cancelSystemTimer(): void {
+    for (entry in this.systemTimerIds) {
+      const timerHandle = entry.value
+      clearInterval(timerHandle)
+    }
+    this.systemTimerIds.clear()
+    this.systemTimerCallbacks.clear()
+    console.log("cy-Keepalive: iOS平台取消系统定时器")
+  }
+
+  clearAll(): void {
+    this.cancelSystemTimer()
+    this.cancelAlarmTimer()
+  }
+
+  @UTSJS.keepAlive
+  startAlarmTimer(startTime: number, interval: number, callback: TimerCallback): void {
+    this.cancelAlarmTimer()
+    this.alarmTimerCallback = callback
+    
+    const intervalMs = interval
+    const timerHandle = setInterval(() => {
+      const cb = this.alarmTimerCallback
+      if (cb != null) {
+        cb()
+      }
+    }, intervalMs)
+    
+    this.alarmTimerHandle = timerHandle
+    console.log("cy-Keepalive: iOS平台闹钟定时器已启动")
+  }
+
+  cancelAlarmTimer(): void {
+    if (this.alarmTimerHandle != 0) {
+      clearInterval(this.alarmTimerHandle)
+      this.alarmTimerHandle = 0
+      this.alarmTimerCallback = null
+      console.log("cy-Keepalive: iOS平台取消闹钟定时器")
+    }
+  }
+}

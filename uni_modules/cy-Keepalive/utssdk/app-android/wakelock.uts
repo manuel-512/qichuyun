@@ -1,0 +1,113 @@
+import { WakeLockConfig, createDefaultWakeLockConfig } from './types.uts'
+
+export class WakeLockManager {
+  private config: WakeLockConfig = createDefaultWakeLockConfig()
+  private powerManager: android.os.PowerManager | null = null
+  private wakeLock: android.os.PowerManager.WakeLock | null = null
+  private wifiLock: android.net.wifi.WifiManager.WifiLock | null = null
+  private context: android.content.Context
+
+  constructor(context: android.content.Context) {
+    this.context = context
+    this.powerManager = context.getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager
+  }
+
+  setConfig(type: number, tag: string): void {
+    this.config.type = type
+    this.config.tag = tag
+  }
+
+  acquire(timeout: number): void {
+    try {
+      if (this.powerManager != null && this.wakeLock == null) {
+        this.wakeLock = this.powerManager!.newWakeLock(
+          android.os.PowerManager.PARTIAL_WAKE_LOCK,
+          "cy-Keepalive:" + this.config.tag
+        )
+        this.wakeLock!.setReferenceCounted(false)
+        if (timeout > 0) {
+          this.wakeLock!.acquire(timeout.toLong())
+        } else {
+          this.wakeLock!.acquire()
+        }
+      }
+    } catch (e: Exception) {
+      console.log("cy-Keepalive: 获取WakeLock失败: " + (e as Exception).message)
+    }
+  }
+
+  release(): void {
+    if (this.wakeLock != null && this.wakeLock!.isHeld()) {
+      try {
+        this.wakeLock!.release()
+      } catch (e: Exception) {
+        console.log("cy-Keepalive: 释放WakeLock失败")
+      }
+    }
+    this.wakeLock = null
+  }
+
+  acquireWifi(): void {
+    try {
+      const wifiManager = this.context.getApplicationContext().getSystemService(android.content.Context.WIFI_SERVICE) as android.net.wifi.WifiManager
+      if (this.wifiLock == null) {
+        this.wifiLock = wifiManager.createWifiLock(android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF, "cy-Keepalive:WifiLock")
+        this.wifiLock!.acquire()
+      }
+    } catch (e: Exception) {
+      console.log("cy-Keepalive: WiFi锁定失败")
+    }
+  }
+
+  releaseWifi(): void {
+    if (this.wifiLock != null && this.wifiLock!.isHeld()) {
+      try {
+        this.wifiLock!.release()
+      } catch (e: Exception) {
+        console.log("cy-Keepalive: WiFi解锁失败")
+      }
+    }
+    this.wifiLock = null
+  }
+
+  isIgnoringBatteryOptimizations(): boolean {
+    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+      if (this.powerManager != null) {
+        return this.powerManager!.isIgnoringBatteryOptimizations(this.context.getPackageName())
+      }
+    }
+    return true
+  }
+
+  requestIgnoreBatteryOptimizations(): void {
+    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+      if (!this.isIgnoringBatteryOptimizations()) {
+        try {
+          const intent = new android.content.Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+          intent.setData(android.net.Uri.parse("package:" + this.context.getPackageName()))
+          intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+          this.context.startActivity(intent)
+        } catch (e: Exception) {
+          console.log("cy-Keepalive: 请求忽略电池优化失败")
+        }
+      }
+    }
+  }
+
+  openBatteryOptimizationSettings(): void {
+    try {
+      if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+        const intent = new android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+        intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        this.context.startActivity(intent)
+      }
+    } catch (e: Exception) {
+      console.log("cy-Keepalive: 打开电池优化设置失败")
+    }
+  }
+
+  cleanup(): void {
+    this.release()
+    this.releaseWifi()
+  }
+}

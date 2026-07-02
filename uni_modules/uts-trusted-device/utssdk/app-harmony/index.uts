@@ -1,0 +1,214 @@
+import common from '@ohos.app.ability.common'
+import preferences from '@ohos.data.preferences'
+import cryptoFramework from '@ohos.security.cryptoFramework'
+
+const PREF_NAME = 'qichuyun_trusted_device_harmony'
+const KEY_PUBLIC = 'public_key_der_b64'
+const KEY_PRIVATE = 'private_key_der_b64'
+const KEY_DEVICE_ID = 'device_id'
+const BASE64_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
+
+let cachedKeyPair: cryptoFramework.KeyPair | null = null
+let lastError: string = ''
+
+function rememberError(error: Error | null, fallback: string): string {
+  if (error == null) {
+    lastError = fallback
+    return lastError
+  }
+  const message = error.message
+  lastError = message.length > 0 ? message : fallback
+  return lastError
+}
+
+function getPrefs(): preferences.Preferences {
+  return preferences.getPreferencesSync(getContext() as common.UIAbilityContext, { name: PREF_NAME } as preferences.Options)
+}
+
+function readString(key: string): string {
+  const value = getPrefs().getSync(key, '')
+  if (value == null) {
+    return ''
+  }
+  return String(value)
+}
+
+function writeString(key: string, value: string): void {
+  const prefs = getPrefs()
+  prefs.putSync(key, value)
+  prefs.flush()
+}
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let output = ''
+  for (let i = 0; i < bytes.length; i += 3) {
+    const a = bytes[i]
+    const b = i + 1 < bytes.length ? bytes[i + 1] : 0
+    const c = i + 2 < bytes.length ? bytes[i + 2] : 0
+    const triplet = (a << 16) | (b << 8) | c
+    output += BASE64_CHARS.charAt((triplet >> 18) & 63)
+    output += BASE64_CHARS.charAt((triplet >> 12) & 63)
+    output += i + 1 < bytes.length ? BASE64_CHARS.charAt((triplet >> 6) & 63) : '='
+    output += i + 2 < bytes.length ? BASE64_CHARS.charAt(triplet & 63) : '='
+  }
+  return output
+}
+
+function base64Value(code: number): number {
+  if (code >= 65 && code <= 90) return code - 65
+  if (code >= 97 && code <= 122) return code - 71
+  if (code >= 48 && code <= 57) return code + 4
+  if (code === 43) return 62
+  if (code === 47) return 63
+  return -1
+}
+
+function base64ToBytes(text: string): Uint8Array {
+  const clean = text.replace(/\s+/g, '')
+  const values: number[] = []
+  for (let i = 0; i < clean.length; i += 1) {
+    const ch = clean.charCodeAt(i)
+    if (ch === 61) {
+      values.push(-2)
+    } else {
+      const value = base64Value(ch)
+      if (value >= 0) {
+        values.push(value)
+      }
+    }
+  }
+  const bytes: number[] = []
+  for (let i = 0; i < values.length; i += 4) {
+    const v0 = values[i]
+    const v1 = values[i + 1]
+    const v2 = values[i + 2]
+    const v3 = values[i + 3]
+    if (v0 == null || v1 == null || v0 < 0 || v1 < 0) break
+    bytes.push((v0 << 2) | (v1 >> 4))
+    if (v2 != null && v2 >= 0) {
+      bytes.push(((v1 & 15) << 4) | (v2 >> 2))
+    }
+    if (v3 != null && v3 >= 0 && v2 != null && v2 >= 0) {
+      bytes.push(((v2 & 3) << 6) | v3)
+    }
+  }
+  return new Uint8Array(bytes)
+}
+
+function stringToBytes(text: string): Uint8Array {
+  const bytes: number[] = []
+  for (let i = 0; i < text.length; i += 1) {
+    bytes.push(text.charCodeAt(i) & 0xff)
+  }
+  return new Uint8Array(bytes)
+}
+
+function blobFromBase64(value: string): cryptoFramework.DataBlob {
+  return { data: base64ToBytes(value) }
+}
+
+function blobFromString(value: string): cryptoFramework.DataBlob {
+  return { data: stringToBytes(value) }
+}
+
+function readStoredKeyPair(): cryptoFramework.KeyPair | null {
+  const publicKey = readString(KEY_PUBLIC)
+  const privateKey = readString(KEY_PRIVATE)
+  if (publicKey.length === 0 || privateKey.length === 0) {
+    return null
+  }
+  const generator = cryptoFramework.createAsyKeyGenerator('ECC256')
+  return generator.convertKeySync(blobFromBase64(publicKey), blobFromBase64(privateKey))
+}
+
+function generateAndStoreKeyPair(): cryptoFramework.KeyPair {
+  const generator = cryptoFramework.createAsyKeyGenerator('ECC256')
+  const keyPair = generator.generateKeyPairSync()
+  writeString(KEY_PUBLIC, bytesToBase64(keyPair.pubKey.getEncoded().data))
+  writeString(KEY_PRIVATE, bytesToBase64(keyPair.priKey.getEncoded().data))
+  return keyPair
+}
+
+function ensureHarmonyKeyPair(): cryptoFramework.KeyPair {
+  if (cachedKeyPair != null) {
+    return cachedKeyPair
+  }
+  const stored = readStoredKeyPair()
+  cachedKeyPair = stored != null ? stored : generateAndStoreKeyPair()
+  return cachedKeyPair
+}
+
+function randomSuffix(): string {
+  const random = cryptoFramework.createRandom().generateRandomSync(12).data
+  return bytesToBase64(random).replace(/[^A-Za-z0-9]/g, '').slice(0, 16)
+}
+
+export function isSupported(): boolean {
+  try {
+    cryptoFramework.createAsyKeyGenerator('ECC256')
+    cryptoFramework.createSign('ECC256|SHA256')
+    lastError = ''
+    return true
+  } catch (error) {
+    rememberError(error as Error, 'harmony_crypto_unsupported')
+    return false
+  }
+}
+
+export function ensureKeyPair(): boolean {
+  try {
+    ensureHarmonyKeyPair()
+    lastError = ''
+    return true
+  } catch (error) {
+    rememberError(error as Error, 'harmony_keypair_failed')
+    return false
+  }
+}
+
+export function getPublicKey(): string {
+  try {
+    const keyPair = ensureHarmonyKeyPair()
+    lastError = ''
+    return bytesToBase64(keyPair.pubKey.getEncoded().data)
+  } catch (error) {
+    rememberError(error as Error, 'harmony_public_key_failed')
+    return ''
+  }
+}
+
+export function sign(challenge: string): string {
+  try {
+    const keyPair = ensureHarmonyKeyPair()
+    const signer = cryptoFramework.createSign('ECC256|SHA256')
+    signer.initSync(keyPair.priKey)
+    const signature = signer.signSync(blobFromString(challenge))
+    lastError = ''
+    return bytesToBase64(signature.data)
+  } catch (error) {
+    rememberError(error as Error, 'harmony_sign_failed')
+    return ''
+  }
+}
+
+export function getKeyAlgorithm(): string {
+  return 'EC'
+}
+
+export function getDeviceIdentifier(): string {
+  try {
+    let deviceId = readString(KEY_DEVICE_ID)
+    if (deviceId.length === 0) {
+      deviceId = `harmony-native-${Date.now()}-${randomSuffix()}`
+      writeString(KEY_DEVICE_ID, deviceId)
+    }
+    return deviceId
+  } catch (error) {
+    rememberError(error as Error, 'harmony_device_id_failed')
+    return ''
+  }
+}
+
+export function getLastError(): string {
+  return lastError
+}

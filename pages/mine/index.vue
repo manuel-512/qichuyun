@@ -57,7 +57,7 @@
         <view class="cards-row">
           <view class="data-card">
             <view class="data-value">{{ perfData.totalCustomers || 0 }}</view>
-            <view class="data-label">客户总数</view>
+            <view class="data-label">一年内客户</view>
           </view>
           <view class="data-card">
             <view class="data-value">{{ perfData.dealCount || 0 }}</view>
@@ -199,6 +199,13 @@
             <text class="menu-text">修改密码</text>
             <text class="menu-arrow">›</text>
           </view>
+          <view class="menu-item" @click="handleToWechat">
+            <view class="menu-icon" style="background: #e8f8ef;">
+              <image src="/static/icons/menu/person.svg" class="menu-icon-img" mode="aspectFit" />
+            </view>
+            <text class="menu-text">微信绑定</text>
+            <text class="menu-arrow">›</text>
+          </view>
         </view>
 
         <view class="menu-group">
@@ -251,7 +258,7 @@
     </view>
 
     
-    <uni-popup ref="targetPopup" type="bottom" background-color="#F5F5F7" v-if="isSalesDept">
+    <AppBottomSheet v-if="isSalesDept" v-model="targetSheetVisible">
       <view class="popup-header">
         <text class="cancel" @click="closeTargetPopup">取消</text>
         <text class="title">设置目标</text>
@@ -261,9 +268,16 @@
         <view class="form-card">
           <view class="form-item" v-if="showTargetUserPicker">
             <text class="form-label">目标人员</text>
-            <picker :range="targetUsers" range-key="userName" :value="targetUserIndex" @change="onTargetUserChange">
+            <AppPickerField
+              :model-value="targetForm.userId"
+              :options="targetUsers"
+              range-key="userName"
+              value-key="userId"
+              title="选择目标人员"
+              @change="onTargetUserChange"
+            >
               <view class="picker-input">{{ targetUserLabel }}</view>
-            </picker>
+            </AppPickerField>
           </view>
           <view class="form-item" v-else>
             <text class="form-label">目标人员</text>
@@ -271,9 +285,9 @@
           </view>
           <view class="form-item">
             <text class="form-label">年份</text>
-            <picker :range="targetYearOptions" :value="targetYearIndex" @change="onTargetYearChange">
+            <AppPickerField v-model="targetYear" :options="targetYearOptions" title="选择年份" @change="onTargetYearChange">
               <view class="picker-input">{{ targetYear }}年</view>
-            </picker>
+            </AppPickerField>
           </view>
           <view class="form-item">
             <text class="form-label">一季度目标(㎡)</text>
@@ -297,9 +311,10 @@
           </view>
         </view>
       </view>
-    </uni-popup>
+    </AppBottomSheet>
 
-    <CustomTabBar :current="3" />
+    <CustomTabBar :current="4" />
+    <AppOverlayHost />
   </view>
 </template>
 
@@ -313,6 +328,9 @@ import { getDashboardData } from '@/api/dashboard'
 import { getTargetCompletion } from '@/api/salesTarget'
 import { getMarketingOverview, getSalesPerformanceData, getMarketingUsers, saveSalesTarget } from '@/api/salesPerformance'
 import CustomTabBar from '@/components/CustomTabBar.vue'
+import AppPickerField from '@/components/AppPickerField.vue'
+import AppBottomSheet from '@/components/AppBottomSheet.vue'
+import AppOverlayHost from '@/components/AppOverlayHost.vue'
 
 const { proxy } = getCurrentInstance()
 const userStore = useUserStore()
@@ -356,7 +374,7 @@ const canViewMarketingOverview = computed(() => {
 const marketingOverview = ref({ summary: {}, members: [] })
 const marketingSummary = computed(() => marketingOverview.value?.summary || {})
 const marketingMembers = computed(() => marketingOverview.value?.members || [])
-const targetPopup = ref(null)
+const targetSheetVisible = ref(false)
 const targetSaving = ref(false)
 const targetUsers = ref([])
 const targetUserIndex = ref(0)
@@ -380,14 +398,13 @@ const targetForm = ref({
 
 const canManageTargets = computed(() => {
   const roles = userStore.roles || []
-  return roles.includes('admin') || roles.includes('general_manager') || roles.includes('sales_manager')
+  return roles.includes('admin') || roles.includes('general_manager')
 })
 const showTargetUserPicker = computed(() => canManageTargets.value)
 const targetUserLabel = computed(() => {
   const user = targetUsers.value[targetUserIndex.value]
   return (user && user.userName) ? user.userName : '本人'
 })
-
 
 const sysInfo = uni.getSystemInfoSync()
 const statusBarHeight = ref(sysInfo.statusBarHeight || 44)
@@ -508,13 +525,13 @@ async function loadTargetForm() {
 
 async function openTargetPopup() {
   if (!isSalesDept.value) return
-  if (targetPopup.value) targetPopup.value.open()
+  targetSheetVisible.value = true
   await ensureTargetUsers()
   await loadTargetForm()
 }
 
 function closeTargetPopup() {
-  if (targetPopup.value) targetPopup.value.close()
+  targetSheetVisible.value = false
 }
 
 function onTargetUserChange(e) {
@@ -584,6 +601,9 @@ function handleToSetting() { proxy.$tab.navigateTo('/pages/mine/setting/index') 
 function handleToLogin() { proxy.$tab.reLaunch('/pages/login') }
 function handleToAvatar() { proxy.$tab.navigateTo('/pages/mine/avatar/index') } 
 function handleToPwd() { proxy.$tab.navigateTo('/pages/mine/pwd/index') }       
+function handleToWechat() {
+  proxy.$tab.navigateTo('/pages/mine/wechat/index')
+}
 function handleHelp() { proxy.$tab.navigateTo('/pages/mine/help/index') }       
 function handleAbout() { proxy.$tab.navigateTo('/pages/mine/about/index') }     
 function goSalary() { proxy.$tab.navigateTo('/pages/salary/index') }

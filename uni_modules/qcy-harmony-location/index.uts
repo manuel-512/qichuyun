@@ -1,0 +1,81 @@
+// #ifdef APP-HARMONY
+import {
+  requestPermission as requestPermissionHarmony,
+  openSettings as openSettingsHarmony,
+  getCurrentLocation as getCurrentLocationHarmony,
+  startTracking as startTrackingHarmony,
+  stopTracking as stopTrackingHarmony,
+  getState as getStateHarmony,
+  flushQueue as flushQueueHarmony,
+  getPluginVersion as getPluginVersionHarmony
+} from './utssdk/app-harmony/index.uts'
+// #endif
+
+export function requestPermission(): UTSJSONObject {
+  // #ifdef APP-HARMONY
+  return requestPermissionHarmony()
+  // #endif
+
+  return { success: false, supported: false, message: "qcy-harmony-location only supports APP-HARMONY" }
+}
+
+export function openSettings(): UTSJSONObject {
+  // #ifdef APP-HARMONY
+  return openSettingsHarmony()
+  // #endif
+
+  return { success: false, supported: false, message: "qcy-harmony-location only supports APP-HARMONY" }
+}
+
+export function getCurrentLocation(callback: (event: UTSJSONObject) => void): UTSJSONObject {
+  // #ifdef APP-HARMONY
+  return getCurrentLocationHarmony(callback)
+  // #endif
+
+  const event = { type: "location", success: false, supported: false, message: "qcy-harmony-location only supports APP-HARMONY" }
+  callback(event)
+  return event
+}
+
+@UTSJS.keepAlive
+export function startTracking(options: UTSJSONObject, callback: (event: UTSJSONObject) => void): UTSJSONObject {
+  // #ifdef APP-HARMONY
+  return startTrackingHarmony(options, callback)
+  // #endif
+
+  const event = { type: "start", success: false, supported: false, message: "qcy-harmony-location only supports APP-HARMONY" }
+  callback(event)
+  return event
+}
+
+export function stopTracking(): UTSJSONObject {
+  // #ifdef APP-HARMONY
+  return stopTrackingHarmony()
+  // #endif
+
+  return { type: "stop", success: true, supported: false, message: "qcy-harmony-location only supports APP-HARMONY" }
+}
+
+export function getState(): UTSJSONObject {
+  // #ifdef APP-HARMONY
+  return getStateHarmony()
+  // #endif
+
+  return { success: true, running: false, supported: false, queueSize: 0, pluginVersion: "unsupported" }
+}
+
+export function flushQueue(): UTSJSONObject {
+  // #ifdef APP-HARMONY
+  return flushQueueHarmony()
+  // #endif
+
+  return { success: true, supported: false, queueSize: 0, pluginVersion: "unsupported" }
+}
+
+export function getPluginVersion(): string {
+  // #ifdef APP-HARMONY
+  return getPluginVersionHarmony()
+  // #endif
+
+  return "unsupported"
+}

@@ -96,6 +96,35 @@ import UIKit
     @objc public func hideAll() {
         center.removeAllPendingNotificationRequests()
         center.removeAllDeliveredNotifications()
+        setBadgeNumber(0)
+    }
+
+    @objc public func setBadgeNumber(_ count: NSNumber) {
+        let badgeCount = min(99, max(0, count.intValue))
+        DispatchQueue.main.async {
+            UIApplication.shared.applicationIconBadgeNumber = badgeCount
+        }
+    }
+
+    @objc public func showBusiness(options: [String: Any]) {
+        let businessType = readString(options, "businessType", "customer_business")
+        let title = readString(options, "title", "Customer reminder")
+        let body = readString(options, "content", "You have customer business to handle.")
+        let count = readInt(options, "count", 1)
+        let businessId = readInt(options, "businessId", 0)
+        let customerId = readInt(options, "customerId", businessId)
+        let userInfo: [AnyHashable: Any] = [
+            "notification_type": "customer_business",
+            "business_type": businessType,
+            "business_id": businessId,
+            "customer_id": customerId,
+            "count": count
+        ]
+        scheduleNotification(identifier: "customer_business", title: title, body: body, userInfo: userInfo)
+    }
+
+    @objc public func hideBusiness(options: [String: Any]) {
+        removeNotification(identifier: "customer_business")
     }
 
     private func scheduleNotification(identifier: String, title: String, body: String, userInfo: [AnyHashable: Any]) {
@@ -132,6 +161,9 @@ import UIKit
         }
         if let value = options[key] as? Double {
             return Int(value)
+        }
+        if let value = options[key] as? NSNumber {
+            return value.intValue
         }
         if let value = options[key] as? String, let parsed = Int(value) {
             return parsed

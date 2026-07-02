@@ -7,6 +7,17 @@ import { redirectToLogin, refreshAccessTokenIfNeeded } from '@/utils/request'
 let timeout = 10000
 const baseUrl = config.baseUrl
 
+function getUploadRetryFilePath(filePath) {
+  const path = String(filePath || '')
+  if (path.startsWith('file://')) {
+    return path.replace(/^file:\/\//, '')
+  }
+  if (path.startsWith('/') && !path.startsWith('//')) {
+    return 'file://' + path
+  }
+  return ''
+}
+
 export default function upload(config) {
   const uploadConfig = config.header ? { ...config, header: { ...config.header } } : { ...config }
   const isToken = (uploadConfig.headers || {}).isToken === false
@@ -67,20 +78,35 @@ export default function upload(config) {
           }
         } else if (code === 500) {
           toast(msg)
-          reject('500')
+          reject(new Error(msg))
         } else if (code !== 200) {
           toast(msg)
-          reject(code)
+          reject(new Error(msg))
         }
       },
-      fail: (error) => {
-        let { message } = error
+      fail: async (error) => {
+        const retryFilePath = getUploadRetryFilePath(uploadConfig.filePath)
+        if (!uploadConfig.__filePathRetry && retryFilePath) {
+          try {
+            resolve(await upload({
+              ...config,
+              filePath: retryFilePath,
+              __filePathRetry: true
+            }))
+          } catch (retryError) {
+            reject(retryError)
+          }
+          return
+        }
+        let message = String(error?.message || error?.errMsg || '')
         if (message == 'Network Error') {
           message = '后端接口连接异常'
         } else if (message.includes('timeout')) {
           message = '系统接口请求超时'
         } else if (message.includes('Request failed with status code')) {
           message = '系统接口' + message.substr(message.length - 3) + '异常'
+        } else if (!message) {
+          message = '上传失败'
         }
         toast(message)
         reject(error)
@@ -88,4 +114,3 @@ export default function upload(config) {
     })
   })
 }
-

@@ -1,570 +1,739 @@
 # android-keeplive
-### 本插件支持uniapp/uniappx 双端
- 长期维护，有任何问题请在插件群联系作者
-### 功能介绍和注意事项
 
-### 源码版本安卓端不包含aar文件源码，其它端包含所有源码
+`android-keeplive` 是一个用于提升应用后台存活率的保活插件，适用于需要在后台持续维持连接、定时任务、蓝牙通信、推送协同等场景。
 
-#### 本插件为后台无声音乐保活，为推送蓝牙后台传数据等保驾护，增加程序存活率，防止程序进入后台后或者系统休眠后程序停止执行的问题(用本插件定时器1和定时器2可保证任何状态下准确执行)无定位需求直接集成即可，若需要定位则合并集成作者定位插件
+支持平台：
 
-1.android/iOS端需要自定义基座
+- uni-app
+- uni-app x
+- Android / iOS / Harmony（不同平台能力存在差异，以 Android 能力最完整）
 
-2.ios端如果是uniapp 端 需要在mainfest.json ‘安卓ios常用其它设置’  ->  ‘后台运行能力’ 配置 audio,fetch
- 
-3.推荐android端合井使用作者一像素保活效果更佳[链接](https://ext.dcloud.net.cn/plugin?id=20324)
+## 功能概述
 
+- 后台无声音乐保活
+- 前台通知常驻保活
+- 省电白名单引导
+- 通知权限检查与设置页跳转
+- 息屏后定时任务
+- 唤醒锁 `WakeLock`
+- WiFi 锁定
+- 通知点击回调
+- 前后台状态回调
+- 屏幕亮灭状态回调
 
-#### Android端 其它增加存活机会方法
-1.最近任务给程序加锁，2.在系统设置启动项开启应用程序后台运行
+## 使用前必读
 
+1. Android / iOS 需要使用自定义基座。
+2. iOS 若用于 uni-app，需要在 `manifest.json` 的后台运行能力中启用 `audio`、`fetch`。
+3. Android 端建议提醒用户：
+   - 锁定最近任务
+   - 开启自启动
+   - 允许后台运行
+   - 关闭省电限制
+4. Android 默认通知 `id` 为 `6234542`。
+5. Android 源码版本不包含 aar 源码；其它平台源码包含在插件内。
 
-#### 插件测试使用方法
-1. 选择试用，绑定要试用的项目appid，
+## 鸿蒙端额外配置
 
-2. 选择后下载到对应的本地项目，
+鸿蒙端如果只是引入插件并调用 `keep.register()`，但没有补充 `harmony-configs` 里的 `EntryAbility` 配置，后台保活不会生效。
 
-3. 按照文档 -》把插件引入项目（即 import { KeepLive } from '@/uni_modules/android-keeplive' 需要先引入），
+请在项目根目录新增或修改 `harmony-configs/entry/src/main/module.json5`，为 `EntryAbility` 增加 `backgroundModes`，并补充 `ohos.permission.KEEP_BACKGROUND_RUNNING` 权限声明。
 
-4. 发布-》云打包-》选择制作基座-》打包等基座制作完成 
+如果项目里还没有这个文件，可以先编译一次鸿蒙工程，再从生成的鸿蒙工程中复制 `entry/src/main/module.json5` 到项目根目录的 `harmony-configs/entry/src/main/module.json5` 后再修改。
 
-5. 运行 -》 运行到手机或模拟器-》运行到Androidapp基座-》选择使用自定义基座运行-》选择手机-》运行
+示例配置如下：
 
-6. 若之前手机安装过基座需要先卸载之前的基座
+```json5
+{
+  "module": {
+    "name": "entry",
+    "type": "entry",
+    "description": "$string:module_desc",
+    "mainElement": "EntryAbility",
+    "deviceTypes": [
+      "phone",
+      "tablet",
+      "2in1"
+    ],
+    "deliveryWithInstall": true,
+    "installationFree": false,
+    "pages": "$profile:main_pages",
+    "abilities": [
+      {
+        "name": "EntryAbility",
+        "srcEntry": "./ets/entryability/EntryAbility.ets",
+        "description": "$string:EntryAbility_desc",
+        "icon": "$media:layered_image",
+        "label": "$string:EntryAbility_label",
+        "startWindowIcon": "$media:startIcon",
+        "startWindowBackground": "$color:start_window_background",
+        "exported": true,
+        "skills": [
+          {
+            "entities": [
+              "entity.system.home"
+            ],
+            "actions": [
+              "action.system.home"
+            ]
+          }
+        ],
+        "backgroundModes": [
+          "dataTransfer"
+        ]
+      }
+    ],
+    "requestPermissions": [
+      {
+        "name": "ohos.permission.INTERNET"
+      },
+      {
+        "name": "ohos.permission.KEEP_BACKGROUND_RUNNING",
+        "reason": "$string:EntryAbility_label",
+        "usedScene": {
+          "abilities": [
+            "EntryAbility"
+          ],
+          "when": "always"
+        }
+      }
+    ]
+  }
+}
+```
 
-### 安卓默认通知id为 6234542
+注意事项：
 
-###  uniappx
-~~~
+- `backgroundModes` 需要配置在主应用的 `EntryAbility` 下，不能只配插件 `uni_modules/android-keeplive/utssdk/app-harmony/module.json5`
+- 推荐使用 `dataTransfer`，`taskKeeping` 只在部分设备支持，容易出现 `9800005`
+- `reason` 里的字符串资源请按你的项目实际情况调整
+- 修改完 `harmony-configs` 后需要重新编译并重新安装鸿蒙运行包
+
+## 安装与调试
+
+1. 通过插件市场导入到项目。
+2. 在页面或 `App` 中引入：
+
+```ts
 // #ifdef APP
-import { KeepLive } from '@/uni_modules/android-keeplive' // 放在页面导入的地方
+import { KeepLive } from '@/uni_modules/android-keeplive'
+// #endif
+```
+
+3. 制作自定义基座。
+4. 使用自定义基座运行到真机。
+5. 若手机已安装旧基座，请先卸载后再运行。
+
+## 重要兼容说明
+
+### uni-app x / uvue 页面调用
+
+从当前版本开始，`uni-app x / uvue` 页面请优先使用插件提供的 `Compat` 方法；页面层示例不再展示 `new UTSCallback(...)` 写法：
+
+- `onOpenNotificationSettingCompat`
+- `onAddNotificationClickListenerCompat`
+- `onAddBackgroundCallbackCompat`
+- `onAddScrrenListenerCallbackCompat`
+- `startCSystemTimerCompat`
+- `onStartCSystemTimerCompat`
+
+### uni-app 页面调用
+
+uni-app 页面直接传普通 `function(...) {}` 即可。
+
+## 快速开始
+
+### uni-app x / uvue 示例
+
+```ts
+// #ifdef APP
+import { KeepLive } from '@/uni_modules/android-keeplive'
 // #endif
 
-
-//<!-- ------------------------------下方代码需要放进方法中-------------------------------------------------- -->	
 // #ifdef APP
-var keep=new KeepLive();
-keep.setTitle("app");
-keep.setContent("app is runing");
-// keep.setLargeIcon("icon");
-keep.setSmallIcon("icon"); //图标名字  图标放在 插件下面的 uni_modules\android-keeplive\utssdk\app-android\res 文件夹下
-keep.onAddBackgroundCallback(function(res:boolean){
-	console.log("后台运行 "+res)
-	
-})
-keep.onAddScrrenListenerCallback(function(res:boolean){
-	console.log("屏幕开启状态 "+res)
-	
-})	
-keep.onAddNotificationClickListener(function(d:string){
-	// d 为点击通知栏信息 的json字符
-	console.log(d);
-})
-keep.setWakeLock(1,"keeptag");// 设置唤醒类型
+const keep = new KeepLive()
+
+const running = keep.isRunning()
+if(running){
+	console.log("保活正在运行")
+	return;
+}
+keep.setTitle('app')
+keep.setContent('app is running')
+keep.setSmallIcon('icon')
+keep.setWakeLock(1, 'keeptag')
 keep.setAutoStartEnable(true)
 
-if(!keep.checkAppNotification()){
-	keep.onOpenNotificationSetting(function(res:boolean){
-		keep.register();
-		var ignoring=  keep.isIgnoringBatteryOptimizations();
-		if(!ignoring){
-			keep.requestIgnoreBatteryOptimizations();
-		}
-	})
-}else{
-	keep.register();
-	var ignoring=  keep.isIgnoringBatteryOptimizations();
-	if(!ignoring){
-		keep.requestIgnoreBatteryOptimizations();
-	}
+keep.onAddBackgroundCallbackCompat(function(res: boolean) {
+  console.log('后台运行 ' + res)
+})
+
+keep.onAddScrrenListenerCallbackCompat(function(res: boolean) {
+  console.log('屏幕开启状态 ' + res)
+})
+
+keep.onAddNotificationClickListenerCompat(function(data: string) {
+  console.log(data)
+})
+
+if (!keep.checkAppNotification()) {
+  keep.onOpenNotificationSettingCompat(function(res: boolean) {
+    keep.register()
+    const ignoring = keep.isIgnoringBatteryOptimizations()
+    if (!ignoring) {
+      keep.requestIgnoreBatteryOptimizations()
+    }
+  })
+} else {
+  keep.register()
+  const ignoring = keep.isIgnoringBatteryOptimizations()
+  if (!ignoring) {
+    keep.requestIgnoreBatteryOptimizations()
+  }
 }
-// 稳定定时器 需要的用户使用（默认定时器1 ）
-keep.onStartCSystemTimer(60,function(){
-	console.log("onStartCSystemTimer ");
-	keep.acquire(1000);// 唤醒一秒钟
-});
-// 需要插件增加程序后台运行能力的可以加下面代码 想程序始终保持活性（即稳定推送 scocket等）（体验好） 还是建议用户打开系统设置 启动项 后台运行
-//keep.wifilock();//部分手机可能会断
-// 定时器时间改成10秒 去掉上方的
-//keep.onStartCSystemTimer(10,function(){
-//	console.log("onStartCSystemTimer ");
-//	keep.acquire(1000);// 唤醒一秒钟
-//});
+
+keep.onStartCSystemTimerCompat(60, function() {
+  console.log('onStartCSystemTimer')
+  keep.acquire(1000)
+})
 // #endif
-~~~
+```
 
+### uni-app 示例
 
-###  uniapp
-~~~
+```js
 // #ifdef APP
-import { KeepLive } from '@/uni_modules/android-keeplive' // 放在页面导入的地方
+import { KeepLive } from '@/uni_modules/android-keeplive'
 // #endif
 
-
-//<!-- ------------------------------下方代码需要放进方法中-------------------------------------------------- -->	
-// #ifdef APP	
-
-try{
-var keep=new KeepLive();
-keep.setTitle("app");
-keep.setContent("app is runing");
-// keep.setLargeIcon("icon");
-keep.setSmallIcon("icon"); //图标名字  图标放在 插件下面的 res/drawable 文件夹下
-keep.onAddBackgroundCallback(function(res){
-	console.log("后台运行 "+res)
-	
-})
-keep.onAddScrrenListenerCallback(function(res){
-	console.log("屏幕开启状态 "+res)
-	
-})
-keep.onAddNotificationClickListener(function(d){
-	// d 为点击通知栏信息 的json字符
-	console.log(d);
-})	
-keep.setWakeLock(1,"keeptag");// 设置唤醒类型
-
+// #ifdef APP
+const keep = new KeepLive()
+const running = keep.isRunning()
+if(running){
+	console.log("保活正在运行")
+	return;
+}
+keep.setTitle('app')
+keep.setContent('app is running')
+keep.setSmallIcon('icon')
+keep.setWakeLock(1, 'keeptag')
 keep.setAutoStartEnable(true)
-if(!keep.checkAppNotification()){
-	keep.onOpenNotificationSetting(function(res){
-		keep.register();
-		var ignoring=  keep.isIgnoringBatteryOptimizations();
-		if(!ignoring){
-			keep.requestIgnoreBatteryOptimizations();
-		}
-	})
-}else{
-	keep.register();
-	var ignoring=  keep.isIgnoringBatteryOptimizations();
-	if(!ignoring){
-		keep.requestIgnoreBatteryOptimizations();
-	}
+
+keep.onAddBackgroundCallback(function(res) {
+  console.log('后台运行 ' + res)
+})
+
+keep.onAddScrrenListenerCallback(function(res) {
+  console.log('屏幕开启状态 ' + res)
+})
+
+keep.onAddNotificationClickListener(function(data) {
+  console.log(data)
+})
+
+if (!keep.checkAppNotification()) {
+  keep.onOpenNotificationSetting(function(res) {
+    keep.register()
+    const ignoring = keep.isIgnoringBatteryOptimizations()
+    if (!ignoring) {
+      keep.requestIgnoreBatteryOptimizations()
+    }
+  })
+} else {
+  keep.register()
+  const ignoring = keep.isIgnoringBatteryOptimizations()
+  if (!ignoring) {
+    keep.requestIgnoreBatteryOptimizations()
+  }
 }
 
-keep.onStartCSystemTimer(60,function(){
-	console.log("onStartCSystemTimer ");
-		keep.acquire(1000);// 唤醒一秒钟
-});
-// 需要插件增加程序后台运行能力的可以加下面代码 想程序始终保持活性（即稳定推送 scocket等）（体验好） 还是建议用户打开系统设置 启动项 后台运行
-//keep.wifilock();//部分手机可能会断
-// 定时器时间改成3秒 去掉上方的
-//keep.onStartCSystemTimer(3,function(){
-//	console.log("onStartCSystemTimer ");
-//	keep.acquire(1000);// 唤醒一秒钟
-//});
+keep.onStartCSystemTimer(60, function() {
+  console.log('onStartCSystemTimer')
+  keep.acquire(1000)
+})
 // #endif
-}catch(e){
-	
-}
-~~~
+```
 
+## 与定位插件配合使用
 
+如需后台定位，可配合作者定位插件，在定时器回调中触发定位。
 
-### 需要gps定位用户 可合并作者定位插件（推荐使用作者定时器1 ，系统休眠后可执行）
-#### 
-[安卓 ios 鸿蒙 原生gps定位](https://ext.dcloud.net.cn/plugin?id=21745)
+推荐插件：
 
-[安卓ios 高德定位](https://ext.dcloud.net.cn/plugin?id=20916)
+- [安卓 ios 鸿蒙 原生gps定位](https://ext.dcloud.net.cn/plugin?id=21745)
+- [安卓 ios 高德定位](https://ext.dcloud.net.cn/plugin?id=20916)
+- [安卓 腾讯定位](https://ext.dcloud.net.cn/plugin?id=20875)
+- [安卓 ios 百度定位](https://ext.dcloud.net.cn/plugin?id=20562)
 
-[安卓腾讯定位](https://ext.dcloud.net.cn/plugin?id=20875)（后续支持ios）
+### uni-app x 定位示例
 
-[安卓ios 百度定位](https://ext.dcloud.net.cn/plugin?id=20562)
-
-#### uniappx
-
-~~~
+```ts
 // #ifdef APP
-import { isProviderEnabled, openLocSetting,  onStartLocs,LocData,stop,LocationData} from "@/uni_modules/xtf-gpslocation"
+import { isProviderEnabled, onStartLocs, type LocData, type LocationData } from '@/uni_modules/xtf-gpslocation'
 // #endif
+
 // #ifdef APP
-// 停用后台播放音乐
-keep.setBackgroundMusicEnabled(false);
+keep.setBackgroundMusicEnabled(false)
 
-// 后台定位则需要使用插件的定时器 息屏也能执行，自定定时器易休眠停止执行
-// 先启动定位
-var on=isProviderEnabled();// 是否开启gps
-if(on){
-	keep.onStartCSystemTimer(60,function(){
-onStartLocs({
-    backgroud:true,
-} as LocData,function(data:LocationData){
-    console.log(data)
-})
-	
-	});	
+const on = isProviderEnabled()
+if (on) {
+  keep.onStartCSystemTimerCompat(60, function() {
+    onStartLocs({
+      backgroud: true,
+    } as LocData, function(data: LocationData) {
+      console.log(data)
+    })
+  })
 }
 // #endif
+```
 
+### uni-app 定位示例
 
-~~~
+```js
+import { isProviderEnabled, onStartLocs } from '@/uni_modules/xtf-gpslocation'
 
-#### uniapp
+keep.setBackgroundMusicEnabled(false)
 
-~~~
-import { isProviderEnabled, openLocSetting,  onStartLocs,LocData,stop} from "@/uni_modules/xtf-gpslocation"
-
-
-// 停用后台播放音乐
-keep.setBackgroundMusicEnabled(false);
-
-// 后台定位则需要使用插件的定时器 息屏也能执行，自定定时器易休眠停止执行
-// 先启动定位
-var on=isProviderEnabled();// 是否开启gps
-if(on){
-	keep.onStartCSystemTimer(60,function(){
-onStartLocs({
-    backgroud:true,
-} ,function(res){
-    console.log(res)
-})
-	
-	});	
+const on = isProviderEnabled()
+if (on) {
+  keep.onStartCSystemTimer(60, function() {
+    onStartLocs({
+      backgroud: true,
+    }, function(res) {
+      console.log(res)
+    })
+  })
 }
+```
 
+## 常用 API
 
+### 生命周期
 
-~~~
+```ts
+keep.register()
+keep.restart()
+keep.unregister()
 
-### 注册开启运行
+const running = keep.isRunning()
+```
 
-#### register
-~~~
-keep.register();
-~~~
+### 通知权限与设置
 
-### 重启
+```ts
+const on = keep.checkAppNotification()
+keep.goNotificationSetting()
+keep.requestIgnoreBatteryOptimizations()
 
-#### restart
-~~~
-keep.restart();
-~~~
+const ignoring = keep.isIgnoringBatteryOptimizations()
+```
 
-### 取消运行
+uni-app x / uvue：
 
-#### unregister
-~~~
-keep.unregister();
-~~~
-
-### 是否运行
-#### isRunning
-return  boolean
-~~~
-var run=keep.isRunning();
-~~~
-### 判断通知权限是否开启（安卓有效,ios 无功能）
-#### checkAppNotification
-~~~
-var on=keep.checkAppNotification();
-~~~
-
-#### 打开应用通知设置（安卓有效,ios 无功能）
-#### goNotificationSetting
-~~~
-keep.goNotificationSetting();
-~~~
-#### 打开应用通知设置并返回状态（安卓有效,ios 无功能）
-uniappx
-~~~
-	keep.onOpenNotificationSetting(function(on:boolean){
-	
-	})
-~~~
-uniapp
-~~~
-	keep.onOpenNotificationSetting(function(on){
-	})
-~~~
-
-### 通过包名打开应用程序（安卓有效,ios 无功能）
-#### doStartApplicationWithPackageName
-参数1 应用包名 string 
-~~~
-keep.doStartApplicationWithPackageName("com.test");
-~~~
-
-
-### 开启应用省电后台运行 （安卓有效,ios 无功能）
-#### requestIgnoreBatteryOptimizations
-~~~
-keep.requestIgnoreBatteryOptimizations();
-~~~
-
-### 判断应用是否开启省电后台运行 （安卓有效,ios 无功能）
-#### isIgnoringBatteryOptimizations
-return  boolean 
-~~~
-var ignoring=  keep.isIgnoringBatteryOptimizations();
-~~~
-
-### 设置后台无声音乐是否开启 （安卓有效,ios 无功能）
-#### setBackgroundMusicEnabled
-参数1 boolean
-~~~
-keep.setBackgroundMusicEnabled(true);
-~~~
-
-### 设置安卓通知点击回调（安卓有效,ios 无功能）
-uniappx 
-~~~
-keep.onAddNotificationClickListener(function(d:string){
-	// d 为点击通知栏信息 的json字符
-	console.log(d);
+```ts
+keep.onOpenNotificationSettingCompat(function(on: boolean) {
+  console.log(on)
 })
-~~~
-uniapp 
-~~~
-keep.onAddNotificationClickListener(function(d){
-	// d 为点击通知栏信息 的json字符
-	console.log(d);
+```
+
+uni-app：
+
+```js
+keep.onOpenNotificationSetting(function(on) {
+  console.log(on)
 })
-~~~
+```
 
+### 通知点击回调
 
-### 是否隐藏通知栏 （弃用，后续删除）
-#### hideNotification（安卓有效,ios 无功能）
-参数1 boolean
-~~~
-keep.hideNotification(false);
-~~~
-### 静音通知
-#### setNotifaicationSoundEnable
- 参数1 boolean
- ~~~
- keep.setNotifaicationSoundEnable(true);
- ~~~
-### 设置通知id
-~~~
-keep.setNotifationId(333);// id 为随意 重复为更新通知  不同为发布新的
-~~~
- 
-### 设置通知栏 ChannelId 默认keeplive（安卓有效,ios 无功能）
-#### setChannelId
-参数1 string 
- ~~~
- keep.setChannelId("keeplive");
- ~~~
- 
-### 更新通知栏
-#### updateNotification
- ~~~
-keep.setTitle("Test");
-keep.setContent("test runing");
-keep.updateNotification();
- ~~~
- 
- 
+uni-app x / uvue：
 
-### 设置通知栏标题
-#### setTitle
-参数1 string 
- ~~~
- keep.setTitle("title");
- ~~~
+```ts
+keep.onAddNotificationClickListenerCompat(function(data: string) {
+  console.log(data)
+})
+```
 
-### 设置通知栏内容
-#### setContent
-参数1 string 
- ~~~
- keep.setContent("msg");
- ~~~
-### 设置通知重要性（安卓有效,ios 无功能）
-#### setChannelImportance
-参数1 number  1-3 低到高 
-~~~
-keep.setChannelImportance(3);
-~~~
-### 设置通知栏channel 锁屏可见性（安卓有效,ios 无功能）
-~~~
- keep.setLockscreenVisibility(1); 锁屏可见性，可选范围VISIBILITY_PRIVATE：0、VISIBILITY_PUBLIC：1、VISIBILITY_SECRET：-1、VISIBILITY_NO_OVERRIDE：-1000
-~~~
+uni-app：
 
-### 设置通知栏 channel 震动（安卓有效,ios 无功能）
-~~~
-keep.enableVibration(true);// true 开启  false 关闭
-~~~
+```js
+keep.onAddNotificationClickListener(function(data) {
+  console.log(data)
+})
+```
 
-### 设置通知分组（安卓有效,ios 无功能）
-~~~
-keep.setNotifationMsgGroup("test");// 设置后更新通知 通知在一个分组 通知 setNotifationId需要不同 
-~~~
-### 设置通知栏附属信息（安卓有效,ios 无功能）
-~~~
-keep.setNotifationExterData("data");
-~~~
+### 前后台与屏幕状态回调
 
-### 如何发送组通知
-~~~
- this.id=this.id+1;
-keep.setTitle("Test"+this.id);
-keep.setContent("test runing");
-keep.setNotifationExterData("xxxaa22233"+this.id);
-keep.setNotifationMsgGroup("test");
-keep.updateNotification();
-~~~
+uni-app x / uvue：
 
-### 设置通知栏小图标（安卓有效,ios 无功能）
-#### setSmallIcon
-参数1 string   插件的res  drawable 目录下 名称
+```ts
+keep.onAddBackgroundCallbackCompat(function(res: boolean) {
+  console.log(res)
+})
 
-~~~
- keep.setSmallIcon("icon");
+keep.onAddScrrenListenerCallbackCompat(function(res: boolean) {
+  console.log(res)
+})
+```
 
-~~~
+uni-app：
 
-### 设置通知栏大图标（安卓有效,ios 无功能）
-#### setLargeIcon
-参数1 string   插件的res  drawable 目录下 名称
-~~~
- keep.setLargeIcon("icon");
-~~~
+```js
+keep.onAddBackgroundCallback(function(res) {
+  console.log(res)
+})
 
+keep.onAddScrrenListenerCallback(function(res) {
+  console.log(res)
+})
+```
 
+### 定时器
 
-### 设置通知栏是否点击取消（安卓有效,ios 无功能）
-~~~
-keep.setAutoCancel(false);// false 表示不可取消 true 表示可取消
-~~~
+#### 定时器1：系统定时器
 
+uni-app x / uvue：
 
-### 取消组通知 （安卓有效,ios 无功能）
-~~~
-keep.cancelGroupNotifaon("test")
-~~~
+```ts
+keep.onStartCSystemTimerCompat(60, function() {
+  console.log('onStartCSystemTimer')
+})
+```
 
-### 取消指定id 的通知（安卓有效,ios 无功能）
-~~~
-keep.cancelNotifation(0)
-~~~
+uni-app：
 
+```js
+keep.onStartCSystemTimer(60, function() {
+  console.log('onStartCSystemTimer')
+})
+```
 
+取消：
 
+```ts
+keep.cancelCSystemTimer()
+keep.clearAllCTimer()
+```
 
-### 设置唤醒cpu类型（安卓有效,ios 无功能）
-#### setWakeLock
-参数1 number   
-1:保持CPU 运转，屏幕和键盘灯有可能是关闭的。
+#### 定时器2：原生闹钟定时器
 
-参数2 string tag
+说明：
 
-~~~
-keep.setWakeLock(1,"tag");
-~~~
+- 当前更推荐优先使用“定时器1”
+- `uni-app x / uvue` 当前没有对应 `Compat` 方法时，建议先在插件侧封装后再调用
 
-### 唤醒cpu  需先设置唤醒cpu 类型（安卓有效,ios 无功能）
-#### acquire
-参数1 number 时间
+uni-app x / uvue：
 
-~~~
-keep.acquire(-1);
-~~~
-### 释放cpu  需先设置唤醒cpu 类型（安卓有效,ios 无功能）
-####  releaseAcquire
-~~~
-keep.releaseAcquire();
-~~~
+```ts
+keep.startAleraTask(0, 65 * 1000, function() {
+  console.log('onAleraTaskListener')
+})
 
-
-### 后台背景音乐测试  启动保活之前调用 （安卓有效,ios 无功能）
-~~~
-keep.setMusicVol(0) // 0~1 范围
-keep.setMusicId("music")   // 将音乐放进  插件目录 /res/raw/music.mp3  
-~~~
-
-### 主动退出应用后台运行，相当于单击home （安卓有效,ios 无功能）
-~~~
-keep.toBackground();
-~~~
-
-
-### android 息屏准确执行定时器  (二者选择一个就可)
-
-#### 定时器1   android/iOS/ web 三端均可用无需判断平台
-~~~
-//开启定时器     60时间为秒
- keep.onStartCSystemTimer(60,function(){
-	console.log("onStartCSystemTimer ")
-});
-	
-//keep.cancelCSystemTimer();// 取消定时器
-//keep.clearAllCTimer();  // 取消全部定时器
-~~~
-
-
-
-
-#### 定时器2 
-~~~
-// android 原生定时任何状态一秒误差, 开始时间 1000为1秒0是马上执行, 开启周期 65*1000, 循环时间 大于60s 精准有效 低于60秒偏差误差
- keep.startAleraTask(0,65*1000,function(){
-   	console.log("onAleraTaskListener ")
- }); 
-     
-   	//取消循环定时
 keep.cancleAleraTask()
-~~~
+```
+
+uni-app：
+
+```js
+keep.startAleraTask(0, 65 * 1000, function() {
+  console.log('onAleraTaskListener')
+})
+
+keep.cancleAleraTask()
+```
+
+说明：
+
+- `startTime`：首次执行延迟，毫秒
+- `intervalTime`：循环时间，毫秒
+- Android 上推荐大于 `60s`
+
+#### 定时器3：时钟定时器
+
+说明：
+
+- 当前更推荐优先使用“定时器1”
+- `uni-app x / uvue` 当前没有对应 `Compat` 方法时，建议先在插件侧封装后再调用
+
+uni-app x / uvue：
+
+```ts
+keep.startKeepClcokTimer(3, function() {
+  console.log('startKeepClcokTimer')
+})
+
+keep.cancelKeepClcokTimer()
+keep.cancelAllKeepClcokTimer()
+```
+
+uni-app：
+
+```js
+keep.startKeepClcokTimer(3, function() {
+  console.log('startKeepClcokTimer')
+})
+
+keep.cancelKeepClcokTimer()
+keep.cancelAllKeepClcokTimer()
+```
+
+说明：当前更推荐优先使用“定时器1”。
+
+### 唤醒锁与 WiFi 锁
+
+```ts
+keep.setWakeLock(1, 'tag')
+keep.acquire(1000)
+keep.releaseAcquire()
+
+keep.wifilock()
+keep.wifiunlock()
+```
+
+### 通知栏配置
+
+```ts
+keep.setNotifationId(333)
+keep.setChannelId('keeplive')
+keep.setChannelName('保活')
+keep.setTitle('title')
+keep.setContent('content')
+keep.setSmallIcon('icon')
+keep.setLargeIcon('icon')
+keep.setAutoCancel(false)
+keep.setNotifaicationSoundEnable(false)
+keep.setChannelImportance(3)
+keep.setLockscreenVisibility(1)
+keep.enableVibration(true)
+keep.setAllowBubbles(true)
+keep.setShowChannelBrage(true)
+keep.setNotifationMsgGroup('group')
+keep.setNotifationExterData('data')
+keep.setGroupSummary(true)
+keep.updateNotification()
+```
+
+补充：
+
+- 不同 `id` 会生成不同通知
+- 相同 `id` 会更新已有通知
+- Android 通知 `channel` 首次创建后不可修改，修改配置请更换新的 `channelId`
+
+### 通知取消
+
+```ts
+keep.cancelNotifation(333)
+keep.cancelGroupNotifaon('group')
+keep.closeNotifation()
+```
+
+### 其它能力
+
+```ts
+keep.toBackground()
+keep.hideRecentTask(true)
+keep.goAndroidSystemAppSetting()
+keep.setCrashRestartUIEnabled(true)
+keep.doStartApplicationWithPackageName('com.test')
+keep.restartThisApp()
+keep.startAutoStart()
+keep.startHighBattery()
+
+const liveTime = keep.getLiveTime()
+const liveText = keep.getLiveStr()
+const notifationId = keep.getNotifationId()
+const pkgName = keep.getPkgName()
+```
+
+### 后台音乐相关
+
+```ts
+keep.setBackgroundMusicEnabled(true)
+keep.setMusicVol(0)
+keep.setMusicId('music')
+keep.setMusicInterval(6000)
+```
+
+说明：
+
+- `setMusicId('music')` 对应资源文件为 `res/raw/music.mp3`
+- 音量范围通常为 `0 ~ 1`
+
+## 完整方法清单
+
+以下表格按当前插件实现整理。
+
+平台标记说明：
+
+- `A` = Android
+- `I` = iOS
+- `H` = Harmony
+
+说明：
+
+- 表中“支持平台”表示该方法在对应平台存在实现或兼容占位，不代表每个平台效果完全一致
+- `Compat` 方法主要给 `uni-app x / uvue` 页面使用，用来避免页面层直接处理 `UTSCallback`
+- 表格中的 `uni-app x` 示例只保留 `uni-app x` 一种写法；如果当前方法没有对应 `Compat`，会明确标注“建议先封装 Compat”
+- 示例统一写成最短调用形式，实际项目中请结合 `#ifdef APP`、权限判断、异常处理一起使用
+
+### 权限与系统设置
+
+| 方法名 | 方法介绍 | 支持平台 | 参数 | 示例 |
+| --- | --- | --- | --- | --- |
+| `isHavePermision` | 检查某个系统权限当前是否已授权。 | A / I / H | `pername: string` | `keep.isHavePermision('android.permission.POST_NOTIFICATIONS')` |
+| `requestPermison` | 请求单个系统权限，结果通过回调返回。 | A / I / H | `pername: string`, `callback` | `uni-app x: 建议先在插件侧封装 Compat`<br>`uni-app: keep.requestPermison('permission', function(res){})` |
+| `requesMoretPermison` | 一次性请求多个系统权限。 | A / I / H | `pername: string[]`, `callback` | `uni-app x: 建议先在插件侧封装 Compat`<br>`uni-app: keep.requesMoretPermison(['p1', 'p2'], function(res){})` |
+| `checkAppNotification` | 检查应用通知是否处于可用状态。 | A / I / H | 无 | `const on = keep.checkAppNotification()` |
+| `checkNotificationPer` | 检查通知权限状态，主要兼容 Android 13+。 | A / I / H | 无 | `const on = keep.checkNotificationPer()` |
+| `goNotificationSetting` | 打开系统通知设置页。 | A / I / H | 无 | `keep.goNotificationSetting()` |
+| `requestNotifationPer` | 请求通知权限并通过回调返回结果。 | A / I / H | `callback` | `uni-app x: 建议先在插件侧封装 Compat`<br>`uni-app: keep.requestNotifationPer(function(res){})` |
+| `onOpenNotificationSetting` | 打开通知设置并在返回后通知当前状态。 | A / I / H | `callback: (on:boolean)=>void` | `uni-app x: keep.onOpenNotificationSettingCompat(function(on: boolean){})`<br>`uni-app: keep.onOpenNotificationSetting(function(on){})` |
+| `onOpenNotificationSettingCompat` | `uvue` 页面友好的通知设置回调写法。 | A / I | `callback: (on:boolean)=>void` | `keep.onOpenNotificationSettingCompat(function(on:boolean){})` |
+| `isIgnoringBatteryOptimizations` | 判断应用是否已加入省电白名单。 | A / I / H | 无 | `const ignoring = keep.isIgnoringBatteryOptimizations()` |
+| `requestIgnoreBatteryOptimizations` | 请求系统将应用加入省电白名单。 | A / I / H | 无 | `keep.requestIgnoreBatteryOptimizations()` |
+| `onRequestIgnoreBatteryOptimizations` | 监听白名单授权页返回后的结果。 | A / H | `callback` | `uni-app x: 建议先在插件侧封装 Compat`<br>`uni-app: keep.onRequestIgnoreBatteryOptimizations(function(on){})` |
+| `goKeepLiveSetting` | 跳转到厂商保活或后台运行相关设置页。 | A / I / H | 无 | `keep.goKeepLiveSetting()` |
+| `goAndroidSystemAppSetting` | 打开当前应用的系统详情设置页。 | A / I / H | 无 | `keep.goAndroidSystemAppSetting()` |
+| `startAutoStart` | 打开系统自启动管理页。 | A | 无 | `keep.startAutoStart()` |
+| `startHighBattery` | 打开高耗电或省电限制管理页。 | A | 无 | `keep.startHighBattery()` |
+| `getPkgName` | 获取当前应用包名。 | A / H | 无 | `const pkg = keep.getPkgName()` |
+
+### 生命周期与运行状态
+
+| 方法名 | 方法介绍 | 支持平台 | 参数 | 示例 |
+| --- | --- | --- | --- | --- |
+| `register` | 启动保活主逻辑。 | A / I / H | 无 | `keep.register()` |
+| `unregister` | 停止保活逻辑并清理相关状态。 | A / I / H | 无 | `keep.unregister()` |
+| `restart` | 重新启动保活流程。 | A / I | 无 | `keep.restart()` |
+| `isRunning` | 查询当前保活是否正在运行。 | A / I / H | 无 | `const running = keep.isRunning()` |
+| `restartThisApp` | 重新拉起当前应用。 | A / I / H | 无 | `keep.restartThisApp()` |
+| `toBackground` | 主动将应用切到后台。 | A / I / H | 无 | `keep.toBackground()` |
+| `doStartApplicationWithPackageName` | 通过包名启动指定应用。 | A / I / H | `packagename: string` | `keep.doStartApplicationWithPackageName('com.test')` |
+
+### 通知与通道配置
+
+| 方法名 | 方法介绍 | 支持平台 | 参数 | 示例 |
+| --- | --- | --- | --- | --- |
+| `setTitle` | 设置通知标题。 | A / I / H | `title: string` | `keep.setTitle('保活中')` |
+| `setContent` | 设置通知正文内容。 | A / I / H | `content: string` | `keep.setContent('应用正在运行')` |
+| `setSmallIcon` | 设置通知小图标资源名。 | A / I / H | `icon: string` | `keep.setSmallIcon('icon')` |
+| `setLargeIcon` | 设置通知大图标资源名。 | A / I / H | `icon: string` | `keep.setLargeIcon('icon')` |
+| `setNotifationId` | 设置通知 id，用于更新或区分通知。 | A / I / H | `id: number` | `keep.setNotifationId(333)` |
+| `getNotifationId` | 获取当前通知 id。 | A / I / H | 无 | `const id = keep.getNotifationId()` |
+| `setChannelId` | 设置通知通道 id。 | A / I / H | `id: string` | `keep.setChannelId('keeplive')` |
+| `setChannelName` | 设置通知通道名称。 | A / I / H | `title: string` | `keep.setChannelName('保活')` |
+| `setChannelImportance` | 设置通知重要级别。 | A / I / H | `im: number` | `keep.setChannelImportance(3)` |
+| `setLockscreenVisibility` | 设置通知在锁屏界面的可见性。 | A | `b: number` | `keep.setLockscreenVisibility(1)` |
+| `setAllowBubbles` | 设置通知是否允许气泡展示。 | A | `b: boolean` | `keep.setAllowBubbles(true)` |
+| `enableVibration` | 设置通知是否启用震动。 | A | `b: boolean` | `keep.enableVibration(true)` |
+| `setNotifaicationSoundEnable` | 设置通知是否播放声音。 | A / I / H | `on: boolean` | `keep.setNotifaicationSoundEnable(false)` |
+| `setShowChannelBrage` | 设置通知角标显示开关。 | A | `on: boolean` | `keep.setShowChannelBrage(true)` |
+| `setAutoCancel` | 设置点击通知后是否自动取消。 | A | `b: boolean` | `keep.setAutoCancel(false)` |
+| `setNotifationMsgGroup` | 设置通知所属分组名称。 | A | `group: string` | `keep.setNotifationMsgGroup('group1')` |
+| `setNotifationExterData` | 设置通知附加透传数据。 | A | `group: string` | `keep.setNotifationExterData('extra')` |
+| `setGroupSummary` | 设置通知是否为分组摘要。 | A | `hide: boolean` | `keep.setGroupSummary(true)` |
+| `preCreateNotificationChannel` | 提前创建通知通道。 | A / I / H | 无 | `keep.preCreateNotificationChannel()` |
+| `updateNotification` | 按当前配置刷新通知。 | A / I / H | 无 | `keep.updateNotification()` |
+| `hideNotification` | 控制通知隐藏状态，不建议常用。 | A / I / H | `hide: boolean` | `keep.hideNotification(false)` |
+| `cancelNotifation` | 取消指定 id 的通知。 | A / I / H | `id: number` | `keep.cancelNotifation(333)` |
+| `cancelGroupNotifaon` | 取消某个分组下的通知。 | A | `group: string` | `keep.cancelGroupNotifaon('group1')` |
+| `closeNotifation` | 关闭当前保活通知。 | A / I / H | 无 | `keep.closeNotifation()` |
+| `setNotifationAcIntent` | 设置通知点击后回到当前页面。 | A / I / H | 无 | `keep.setNotifationAcIntent()` |
+| `setNotifationBrodcastIntent` | 设置通知点击广播行为。 | A / I / H | 无 | `keep.setNotifationBrodcastIntent()` |
+| `setNewPendingIntent` | 预留给新的通知点击意图逻辑。 | A | 无 | `keep.setNewPendingIntent()` |
+
+### 通知、前后台、屏幕回调
+
+| 方法名 | 方法介绍 | 支持平台 | 参数 | 示例 |
+| --- | --- | --- | --- | --- |
+| `onAddNotificationClickListener` | 监听用户点击通知后的回调。 | A / I / H | `callback` | `uni-app x: keep.onAddNotificationClickListenerCompat(function(data: string){})`<br>`uni-app: keep.onAddNotificationClickListener(function(data){})` |
+| `onAddNotificationClickListenerCompat` | `uvue` 页面友好的通知点击回调写法。 | A / I | `callback: (d:string)=>void` | `keep.onAddNotificationClickListenerCompat(function(data:string){})` |
+| `onAddBackgroundCallback` | 监听应用前后台切换状态。 | A / I / H | `callback` | `uni-app x: keep.onAddBackgroundCallbackCompat(function(on: boolean){})`<br>`uni-app: keep.onAddBackgroundCallback(function(on){})` |
+| `onAddBackgroundCallbackCompat` | `uvue` 页面友好的前后台状态回调。 | A / I | `callback: (sth:boolean)=>void` | `keep.onAddBackgroundCallbackCompat(function(on:boolean){})` |
+| `onAddScrrenListenerCallback` | 监听屏幕亮屏或息屏状态变化。 | A / I / H | `callback` | `uni-app x: keep.onAddScrrenListenerCallbackCompat(function(on: boolean){})`<br>`uni-app: keep.onAddScrrenListenerCallback(function(on){})` |
+| `onAddScrrenListenerCallbackCompat` | `uvue` 页面友好的屏幕状态回调。 | A / I | `callback: (sth:boolean)=>void` | `keep.onAddScrrenListenerCallbackCompat(function(on:boolean){})` |
+| `checkAppNotifationPer` | 以数值形式返回通知权限状态。 | A / I / H | `callback` | `uni-app x: 建议先在插件侧封装 Compat`<br>`uni-app: keep.checkAppNotifationPer(function(res){})` |
+
+### 定时器与线程
+
+| 方法名 | 方法介绍 | 支持平台 | 参数 | 示例 |
+| --- | --- | --- | --- | --- |
+| `startCSystemTimer` | 启动系统定时器，适合周期性后台任务。 | A / I / H | `time: number`, `callback: ()=>void` | `uni-app x: keep.startCSystemTimerCompat(60, function(){})`<br>`uni-app: keep.startCSystemTimer(60, function(){})` |
+| `startCSystemTimerCompat` | `uvue` 页面友好的系统定时器。 | A / I / H | `time: number`, `callback: ()=>void` | `keep.startCSystemTimerCompat(60, function(){})` |
+| `onStartCSystemTimer` | 启动系统定时器的保留命名版本。 | A / I / H | `time: number`, `callback: ()=>void` | `uni-app x: keep.onStartCSystemTimerCompat(60, function(){})`<br>`uni-app: keep.onStartCSystemTimer(60, function(){})` |
+| `onStartCSystemTimerCompat` | `uvue` 页面友好的保留命名系统定时器。 | A / I / H | `time: number`, `callback: ()=>void` | `keep.onStartCSystemTimerCompat(60, function(){})` |
+| `startAleraTask` | 启动原生闹钟定时器，适合长周期任务。 | A / I / H | `startTime: number`, `intervalTime: number`, `callback` | `uni-app x: 建议先在插件侧封装 Compat`<br>`uni-app: keep.startAleraTask(0, 65000, function(){})` |
+| `cancleAleraTask` | 取消原生闹钟定时器。 | A / I | 无 | `keep.cancleAleraTask()` |
+| `startKeepClcokTimer` | 启动时钟定时器。 | A / I / H | `time: number`, `callback` | `uni-app x: 建议先在插件侧封装 Compat`<br>`uni-app: keep.startKeepClcokTimer(3, function(){})` |
+| `cancelKeepClcokTimer` | 取消当前时钟定时器。 | A / I / H | 无 | `keep.cancelKeepClcokTimer()` |
+| `cancelAllKeepClcokTimer` | 取消所有时钟定时器。 | A / I / H | 无 | `keep.cancelAllKeepClcokTimer()` |
+| `cancelCSystemTimer` | 取消系统定时器。 | A / I / H | 无 | `keep.cancelCSystemTimer()` |
+| `clearAllCTimer` | 清理全部系统定时器。 | A / I / H | 无 | `keep.clearAllCTimer()` |
+| `onStartWorkerTimer` | 启动 worker 定时器。 | A | `time: number`, `callback` | `uni-app x: 建议先在插件侧封装 Compat`<br>`uni-app: keep.onStartWorkerTimer(10, function(){})` |
+| `cancelWorker` | 取消 worker 定时器。 | A | 无 | `keep.cancelWorker()` |
+| `setWorkerEnabled` | 开关 worker 能力。 | A / I / H | `on: boolean` | `keep.setWorkerEnabled(true)` |
+| `onExecThreadTask` | 在线程池中执行一段任务。 | A / I / H | `callback` | `uni-app x: 建议先在插件侧封装 Compat`<br>`uni-app: keep.onExecThreadTask(function(){})` |
+| `onExecMainTask` | 在主线程中执行一段任务。 | A / H | `callback` | `uni-app x: 建议先在插件侧封装 Compat`<br>`uni-app: keep.onExecMainTask(function(){})` |
+| `setWorkOnMainThread` | 设置内部逻辑是否在主线程执行。 | A / I / H | `t: boolean` | `keep.setWorkOnMainThread(true)` |
+
+### 唤醒锁、后台音乐与保活辅助
+
+| 方法名 | 方法介绍 | 支持平台 | 参数 | 示例 |
+| --- | --- | --- | --- | --- |
+| `setWakeLock` | 配置 `WakeLock` 类型和标识。 | A / I | `state: number`, `tag: string` | `keep.setWakeLock(1, 'tag')` |
+| `acquire` | 获取唤醒锁，保持 CPU 唤醒。 | A / I | `time: number` | `keep.acquire(1000)` |
+| `releaseAcquire` | 释放当前唤醒锁。 | A / I | 无 | `keep.releaseAcquire()` |
+| `wifilock` | 锁定 WiFi，避免网络休眠。 | A / I / H | 无 | `keep.wifilock()` |
+| `wifiunlock` | 释放 WiFi 锁。 | A / I / H | 无 | `keep.wifiunlock()` |
+| `setBackgroundMusicEnabled` | 设置后台无声音乐保活开关。 | A / I / H | `on: boolean` | `keep.setBackgroundMusicEnabled(true)` |
+| `setMusicEnabled` | 设置音乐功能总开关。 | A / I / H | `en: boolean` | `keep.setMusicEnabled(true)` |
+| `setMusicId` | 设置后台播放的音频资源名。 | A / I / H | `musicId: string` | `keep.setMusicId('music')` |
+| `setMusicVol` | 设置后台音乐音量。 | A / I / H | `vol: number` | `keep.setMusicVol(0)` |
+| `setMusicInterval` | 设置后台音乐循环或播放间隔。 | A / I / H | `t: number` | `keep.setMusicInterval(6000)` |
+| `hideRecentTask` | 控制最近任务卡片是否隐藏。 | A / I | `hide: boolean` | `keep.hideRecentTask(true)` |
+| `setAutoStartEnable` | 标记或配置自启动相关状态。 | A / I / H | `en: boolean` | `keep.setAutoStartEnable(true)` |
+
+### 状态查询与调试辅助
+
+| 方法名 | 方法介绍 | 支持平台 | 参数 | 示例 |
+| --- | --- | --- | --- | --- |
+| `getLiveTime` | 获取保活运行时长，单位毫秒。 | A / I / H | 无 | `const liveTime = keep.getLiveTime()` |
+| `getLiveStr` | 获取格式化后的保活运行时长文本。 | A / I / H | 无 | `const liveStr = keep.getLiveStr()` |
+| `setDebug` | 打开或关闭调试模式。 | A / I / H | `d: boolean` | `keep.setDebug(true)` |
+| `setCrashRestartUIEnabled` | 设置崩溃后是否自动恢复界面。 | A / I / H | `hide: boolean` | `keep.setCrashRestartUIEnabled(true)` |
+| `crash` | 主动触发崩溃，通常只用于调试。 | A / H | 无 | `keep.crash()` |
+| `startMicSevice` | 预留的麦克风服务入口。 | A / I / H | 无 | `keep.startMicSevice()` |
+
+## 图标与资源放置
+
+### uni-app x  uni-app
+### 
+Android 小图标资源放在：
+
+- `uni_modules/android-keeplive/utssdk/app-android/res`
+
+Android 小图标资源放在插件 Android 原生 drawable 资源目录，图标名称通过 `setSmallIcon('icon')` 传入。
+
+## 常见问题
+
+### 1. `UTSCallback` 在 `uvue` 页面里标红
+
+原因通常是 HBuilderX 页面编辑器的语法服务对 `UTSCallback` 识别不完整，不代表编译失败。
+
+建议：
+
+- 在 `uvue` 页面中优先使用本文档里的 `Compat` 方法
+- 页面层统一直接写普通 `function(...) {}` 回调
 
 
-<!-- #### 定时器3 （待测试） 推荐  android/iOS/ web 微信小程序四端可用无需判断平台
-~~~
-//开启定时器     3时间为秒
- keep.startKeepClcokTimer(3,function(){
-	console.log("startCSystemTimer ")
-});
-	
-//keep.cancelKeepClcokTimer();// 取消定时器
-//keep.cancelAllKeepClcokTimer();  // 取消全部定时器
-~~~ -->
+### 3. 标准基座运行无效
 
-### 获取插件存活时间
-~~~
-var liveTime=keep.getLiveTime();// 毫秒时间
-~~~
+本插件依赖原生能力，运行到标准基座时相关能力可能不生效，请使用自定义基座。
 
+## 注意事项
 
-### 隐藏最近任务（安卓有效,ios 无功能）
-参数1  boolean   true 为隐藏，false为显示
-~~~
-keep.hideRecentTask(true);// 隐藏
-~~~
-### 打开安卓系统应用设置 方便用户设置自启动（安卓有效,ios 无功能）
-~~~
-keep.goAndroidSystemAppSetting();
-~~~
-### 崩溃后重启 （原生Rom 有效 ）
-~~~
-keep.setCrashRestartUIEnabled(true);
-~~~
-
-
-### 其它功能
-~~~
-android channel 为android通知栏通配置
-对使用插件app的新用户
-本插件的channelId 默认为keeplive channelName 默认为keeplive  默认为有声通知。首次调用keep.register()/keep.updateNotification() 这个channel 就会自定创建好，并且不可修改
-本插件可自定义channel 在调用keep.register()/keep.updateNotification()之前调用下面代码
-keep.setNotifaicationSoundEnable(false);
-keep.setChannelId("保活");
-keep.setChannelName("保活") //通知名称
-keep.register();//keep.updateNotification()/* 同样为调用即为创建，之后不可修改，但是可以添加新的， 调用其中一个即可，之后就一直按照新的配置发送通知*/
-
-~~~
-
-### 安卓部分手机wifi状态下，休眠的时候 wifi 会断开连接，可以调用下面的代码 使休眠的时候保持wifi 连接
-~~~
-keep.wifilock();// 休眠时锁定wifi
-
-~~~
-~~~
-keep.wifiunlock();// 休眠时取消锁定wifi
-~~~
-
-
-
-
-
-
-
-
-
-
-
+- Android 平台能力最完整
+- iOS / Harmony 部分接口仅做兼容保留，不一定具备与 Android 相同的原生效果
+- 息屏保活、后台执行、通知常驻等行为会受到 ROM、系统版本、厂商限制影响
+- 对于高频后台任务，请结合用户系统设置、自启动、忽略电池优化等方式一起使用

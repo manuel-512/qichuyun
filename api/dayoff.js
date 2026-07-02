@@ -100,9 +100,10 @@ export function rejectDayoff(id, approveRemark) {
  * @param {string} month - yyyy-MM
  */
 export function getDayoffQuota(month) {
+    const params = typeof month === 'object' && month !== null ? month : { month }
     return request({
         url: '/system/dayoff/quota',
         method: 'get',
-        params: { month }
+        params
     })
 }

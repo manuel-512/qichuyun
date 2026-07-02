@@ -6,12 +6,12 @@
         v-for="(tab, idx) in tabs"
         :key="idx"
         class="tab-item"
-        :class="{ active: current === idx }"
+        :class="{ active: current === idx, center: tab.center }"
         @click="onTabClick(idx)"
       >
         <view class="tab-icon-wrap">
           <image :src="getIcon(tab, current === idx)" class="tab-icon" mode="aspectFit" />
-          <view v-if="idx === 2 && notificationStore.unreadCount > 0" class="tab-badge">
+          <view v-if="idx === 3 && notificationStore.unreadCount > 0" class="tab-badge">
             {{ notificationStore.unreadCount > 99 ? '99+' : notificationStore.unreadCount }}
           </view>
         </view>
@@ -34,9 +34,10 @@ const props = defineProps({
   current: { type: Number, default: 0 }
 })
 
+const switching = ref(false)
 const sysInfo = uni.getSystemInfoSync()
 const safeBottom = ref(sysInfo.safeAreaInsets ? sysInfo.safeAreaInsets.bottom : 0)
-const tabbarHeight = 50
+const tabbarHeight = 78
 
 const tabs = [
   {
@@ -47,11 +48,19 @@ const tabs = [
     path: '/pages/index'
   },
   {
-    text: '客户',
-    icon: '/static/icons/tabbar/customer.svg',
-    activeIcon: '/static/icons/tabbar/customer-active.svg',
-    activeIconDark: '/static/icons/tabbar/customer-active-light.svg',
-    path: '/pages/customer/list'
+    text: '工作台',
+    icon: '/static/icons/tabbar/work.svg',
+    activeIcon: '/static/icons/tabbar/work-active.svg',
+    activeIconDark: '/static/icons/tabbar/work-active-light.svg',
+    path: '/pages/work/index'
+  },
+  {
+    text: '起初小云',
+    icon: '/static/icons/sparkles.svg',
+    activeIcon: '/static/icons/sparkles.svg',
+    activeIconDark: '/static/icons/sparkles.svg',
+    path: '/pages/agent/sales/index',
+    center: true
   },
   {
     text: '消息',
@@ -78,7 +87,20 @@ function getIcon(tab, isActive) {
 
 function onTabClick(idx) {
   if (idx === props.current) return
-  uni.switchTab({ url: tabs[idx].path })
+  if (switching.value) return
+  const targetPath = tabs[idx].path
+  const pages = getCurrentPages()
+  const currentRoute = pages.length ? '/' + pages[pages.length - 1].route : ''
+  if (currentRoute === targetPath) return
+  switching.value = true
+  uni.switchTab({
+    url: targetPath,
+    complete: () => {
+      setTimeout(() => {
+        switching.value = false
+      }, 350)
+    }
+  })
 }
 </script>
 
@@ -108,6 +130,16 @@ function onTabClick(idx) {
     .tab-item.active .tab-text { color: #EBE5F0; }
     .safe-bottom { background: transparent; }
     .tab-badge { border-color: rgba(20, 17, 24, 0.9); }
+    .tab-item.center {
+      .tab-icon-wrap {
+        border-color: rgba(20, 17, 24, 0.92);
+        box-shadow: 0 12px 28px rgba(154, 209, 224, 0.2), 0 8px 18px rgba(0, 0, 0, 0.36);
+      }
+      .tab-text {
+        color: #EBE5F0;
+        text-shadow: none;
+      }
+    }
   }
 }
 
@@ -115,7 +147,7 @@ function onTabClick(idx) {
   display: flex;
   justify-content: space-around;
   align-items: center;
-  height: 54px;
+  height: 62px;
 }
 
 .tab-item {
@@ -177,6 +209,46 @@ function onTabClick(idx) {
   &.active .tab-text {
     color: #2D2438;
     font-weight: 800;
+  }
+
+  &.center {
+    transform: translateY(-15px);
+
+    &:active {
+      transform: translateY(-15px) scale(0.9);
+    }
+
+    .tab-icon-wrap {
+      width: 66px;
+      height: 66px;
+      margin-bottom: 4px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 30% 20%, #E8FFFF 0%, #9AD1E0 48%, #BFA2DB 100%);
+      border: 5px solid rgba(255, 255, 255, 0.96);
+      box-shadow: 0 12px 28px rgba(154, 209, 224, 0.35), 0 6px 16px rgba(191, 162, 219, 0.22);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    .tab-icon {
+      width: 30px;
+      height: 30px;
+      filter: brightness(0) invert(1);
+      opacity: 0.95;
+    }
+
+    &.active .tab-icon {
+      transform: none;
+    }
+
+    .tab-text {
+      font-size: 12px;
+      font-weight: 900;
+      color: #2D2438;
+      text-shadow: 0 1px 0 rgba(255,255,255,0.8);
+    }
   }
 }
 

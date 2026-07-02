@@ -9,6 +9,11 @@
       <view class="tip-text">请从客户列表进入添加跟进</view>
     </view>
 
+    <view class="agent-prefill-card" v-if="agentPrefillApplied">
+      <text class="agent-prefill-title">已载入 AI 跟进草稿</text>
+      <text class="agent-prefill-desc">请确认内容准确后再提交为正式跟进记录。</text>
+    </view>
+
     <view class="form-card">
       <view class="form-title">跟进类型</view>
       <view class="type-grid">
@@ -29,13 +34,13 @@
 
     <view class="form-card">
       <view class="form-title">下次跟进时间</view>
-      <picker mode="date" :value="form.nextFollowDate" @change="e => form.nextFollowDate = e.detail.value">
+      <AppPickerField v-model="form.nextFollowDate" type="date" title="选择下次跟进日期">
         <view class="picker-row">
           <text class="picker-label">选择日期</text>
           <text :class="form.nextFollowDate ? 'picker-value' : 'picker-placeholder'">{{ form.nextFollowDate || '请选择（可选）' }}</text>
           <text class="picker-arrow">›</text>
         </view>
-      </picker>
+      </AppPickerField>
     </view>
 
     <view class="submit-area">
@@ -43,6 +48,7 @@
         {{ submitting ? '提交中...' : (isEdit ? '保存修改' : '提交跟进') }}
       </button>
     </view>
+    <AppOverlayHost />
   </view>
 </template>
 
@@ -51,12 +57,15 @@ import { ref, getCurrentInstance } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import { addFollow, getFollow, updateFollow } from '@/api/follow'
 import { canFollowAdd, canFollowEdit } from '@/utils/customerPerms'
+import AppPickerField from '@/components/AppPickerField.vue'
+import AppOverlayHost from '@/components/AppOverlayHost.vue'
 
 const { proxy } = getCurrentInstance()
 const customerId = ref(null)
 const followId = ref(null)
 const isEdit = ref(false)
 const submitting = ref(false)
+const agentPrefillApplied = ref(false)
 const form = ref({ followType: null, followContent: '', nextFollowDate: '' })
 
 /** 与后端约定一致：0 电话 1 拜访 2 其他 */
@@ -76,6 +85,38 @@ async function loadFollowData() {
       form.value.nextFollowDate = d.nextFollowTime ? d.nextFollowTime.substring(0, 10) : ''
     }
   } catch (e) { console.error('加载跟进记录失败', e) }
+}
+
+function applyAgentPrefill(options = {}) {
+  if (options.agentPrefill !== '1' || isEdit.value) return
+  const prefill = uni.getStorageSync('salesAgentFollowPrefill')
+  uni.removeStorageSync('salesAgentFollowPrefill')
+  if (!prefill || String(prefill.customerId || '') !== String(customerId.value || '')) return
+  if (prefill.followType !== null && prefill.followType !== undefined && prefill.followType !== '') {
+    form.value.followType = normalizeFollowType(prefill.followType)
+  }
+  if (prefill.followContent) {
+    form.value.followContent = String(prefill.followContent).slice(0, 1000)
+  }
+  if (prefill.nextFollowDate) {
+    form.value.nextFollowDate = normalizeDateOnly(prefill.nextFollowDate)
+  }
+  agentPrefillApplied.value = true
+  uni.showToast({ title: '已填入AI草稿', icon: 'none' })
+}
+
+function normalizeFollowType(value) {
+  if (value === 0 || value === 1 || value === 2) return value
+  const text = String(value || '').toLowerCase()
+  if (text.includes('电话') || text.includes('phone') || text.includes('call')) return 0
+  if (text.includes('拜访') || text.includes('visit') || text.includes('到访')) return 1
+  return 2
+}
+
+function normalizeDateOnly(value) {
+  if (!value) return ''
+  const match = String(value).match(/\d{4}[-/]\d{1,2}[-/]\d{1,2}/)
+  return match ? match[0].replace(/\//g, '-') : ''
 }
 
 async function handleSubmit() {
@@ -131,8 +172,13 @@ onLoad((options) => {
     uni.setNavigationBarTitle({ title: '编辑跟进记录' })
     loadFollowData()
   } else if (!canFollowAdd()) {
+    if (options.agentPrefill === '1') {
+      uni.removeStorageSync('salesAgentFollowPrefill')
+    }
     proxy.$modal.msgError('无新增跟进权限（system:follow:add）')
     setTimeout(() => uni.navigateBack(), 1200)
+  } else {
+    applyAgentPrefill(options)
   }
 })
 </script>
@@ -161,6 +207,15 @@ onLoad((options) => {
 @keyframes slideInUp { from { opacity: 0; transform: translateY(30rpx); } to { opacity: 1; transform: translateY(0); } }
 
 .tip-text { padding: 40rpx 0; text-align: center; color: var(--text-secondary); font-size: 28rpx; font-weight: 600; }
+
+.agent-prefill-card {
+  position: relative; z-index: 1;
+  padding: 24rpx 28rpx; margin-bottom: 24rpx;
+  border-radius: 28rpx; background: rgba(154,209,224,0.16);
+  border: 1px solid rgba(154,209,224,0.28);
+  .agent-prefill-title { display: block; font-size: 28rpx; font-weight: 800; color: var(--text-title); }
+  .agent-prefill-desc { display: block; margin-top: 8rpx; font-size: 24rpx; line-height: 1.5; color: var(--text-secondary); }
+}
 
 .type-grid { display: flex; gap: 16rpx; flex-wrap: wrap;
   .type-item {

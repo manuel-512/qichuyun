@@ -20,7 +20,7 @@ export function reAnalyzeCustomer(customerId) {
     return request({
         url: '/system/customer/ai/' + customerId,
         method: 'post',
-        timeout: 60000
+        timeout: 120000
     })
 }
 

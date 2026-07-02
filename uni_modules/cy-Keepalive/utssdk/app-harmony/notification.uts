@@ -1,0 +1,127 @@
+import { NotificationConfig, createDefaultNotificationConfig } from './types.uts'
+import { notificationManager } from '@kit.NotificationKit'
+
+export class NotificationManager {
+  private config: NotificationConfig = createDefaultNotificationConfig()
+
+  setTitle(title: string): void {
+    this.config.title = title
+  }
+
+  setContent(content: string): void {
+    this.config.content = content
+  }
+
+  setSmallIcon(iconName: string): void {
+    this.config.smallIconName = iconName
+  }
+
+  setLargeIcon(iconName: string): void {
+    this.config.largeIconName = iconName
+  }
+
+  setChannelId(channelId: string): void {
+    this.config.channelId = channelId
+  }
+
+  setChannelName(channelName: string): void {
+    this.config.channelName = channelName
+  }
+
+  setChannelImportance(importance: number): void {
+    this.config.channelImportance = importance
+  }
+
+  setLockscreenVisibility(visibility: number): void {
+    this.config.lockscreenVisibility = visibility
+  }
+
+  enableVibration(enable: boolean): void {
+    this.config.vibrationEnabled = enable
+  }
+
+  setNotifaicationSoundEnable(enable: boolean): void {
+    this.config.soundEnabled = enable
+  }
+
+  setNotifationId(id: number): void {
+    this.config.notificationId = id
+  }
+
+  setNotifationMsgGroup(group: string): void {
+    this.config.notificationGroup = group
+  }
+
+  setNotifationExterData(data: string): void {
+    this.config.notificationExterData = data
+  }
+
+  setAutoCancel(autoCancel: boolean): void {
+    this.config.autoCancel = autoCancel
+  }
+
+  publish(): void {
+    try {
+      let notificationRequest: notificationManager.NotificationRequest = {
+        id: this.config.notificationId,
+        content: {
+          notificationContentType: notificationManager.ContentType.NOTIFICATION_CONTENT_BASIC_TEXT,
+          normal: {
+            title: this.config.title,
+            text: this.config.content
+          }
+        }
+      }
+      
+      notificationManager.publish(notificationRequest, (err) => {
+        if (err) {
+          console.log("cy-Keepalive: 发布通知失败: " + JSON.stringify(err))
+        } else {
+          console.log("cy-Keepalive: 通知已发布")
+        }
+      })
+    } catch (e) {
+      console.log("cy-Keepalive: 发布通知异常")
+    }
+  }
+
+  cancel(): void {
+    try {
+      notificationManager.cancel(this.config.notificationId, (err) => {
+        if (err) {
+          console.log("cy-Keepalive: 取消通知失败")
+        }
+      })
+    } catch (e) {
+      console.log("cy-Keepalive: 取消通知异常")
+    }
+  }
+
+  cancelById(id: number): void {
+    try {
+      notificationManager.cancel(id, (err) => {
+        if (err) {
+          console.log("cy-Keepalive: 取消指定通知失败")
+        }
+      })
+    } catch (e) {
+      console.log("cy-Keepalive: 取消指定通知异常")
+    }
+  }
+
+  cancelGroup(group: string): void {
+    console.log("cy-Keepalive: 鸿蒙平台暂不支持组通知取消")
+  }
+
+  update(): void {
+    this.publish()
+  }
+
+  checkEnabled(): boolean {
+    return true
+  }
+
+  openSettings(): void {
+    console.log("cy-Keepalive: 鸿蒙平台打开通知设置")
+  }
+}

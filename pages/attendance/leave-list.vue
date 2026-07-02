@@ -113,12 +113,14 @@
         <text>— 已展示全部记录 —</text>
       </view>
     </scroll-view>
+    <AppOverlayHost />
   </view>
 </template>
 
 <script setup>
 import { ref, onMounted, getCurrentInstance } from 'vue'
 import { listLeave, cancelLeave } from '@/api/leave'
+import AppOverlayHost from '@/components/AppOverlayHost.vue'
 
 const { proxy } = getCurrentInstance()
 const list = ref([])

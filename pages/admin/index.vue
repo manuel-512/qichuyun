@@ -9,7 +9,7 @@
         <image src="/static/icons/back.svg" class="back-icon" mode="aspectFit" v-if="false" />
         <view class="back-arrow"></view>
       </view>
-      <text class="nav-title">行政板块</text>
+      <text class="nav-title">考勤板块</text>
       <view class="nav-placeholder"></view>
     </view>
 
@@ -36,6 +36,12 @@
           <view class="icon-chart" :class="{ active: activeTab === 1 }"></view>
         </view>
         <text class="tab-label">统计</text>
+      </view>
+      <view v-if="showGpsEntry" class="tab-item" @click="navigateTo('/pages/gps/index')">
+        <view class="tab-icon-wrap">
+          <view class="icon-location"></view>
+        </view>
+        <text class="tab-label">GPS</text>
       </view>
       <view class="tab-item" :class="{ active: activeTab === 2 }" @click="activeTab = 2">
         <view class="tab-icon-wrap" :class="{ active: activeTab === 2 }">
@@ -75,6 +81,7 @@ import SettingsTab from './tabs/SettingsTab.vue'
 const activeTab = ref(0)
 const userStore = useUserStore()
 const showGmStatsTab = computed(() => hasGMRole(userStore.roles || []))
+const showGpsEntry = computed(() => !!userStore.id)
 const statusBarHeight = ref(20)
 try {
   const sys = uni.getSystemInfoSync()
@@ -82,6 +89,11 @@ try {
 } catch (e) {}
 
 function goBack() { uni.navigateBack() }
+
+function navigateTo(path) {
+  if (!path) return
+  uni.navigateTo({ url: path })
+}
 
 onLoad((options) => {
   const tab = Number(options?.tab)
@@ -146,7 +158,7 @@ onLoad((options) => {
 }
 
 /* 图标样式 */
-.icon-clock, .icon-chart, .icon-edit, .icon-check, .icon-settings {
+.icon-clock, .icon-chart, .icon-location, .icon-edit, .icon-check, .icon-settings {
   width: 22px; height: 22px; position: relative;
 }
 
@@ -176,6 +188,20 @@ onLoad((options) => {
 }
 .icon-chart.active::before { background: var(--brand); }
 .icon-chart.active::after { background: var(--brand); box-shadow: 7px 4px 0 0 var(--brand); }
+
+.icon-location::before {
+  content: ''; position: absolute; width: 15px; height: 15px;
+  border: 2px solid var(--text-muted); border-radius: 50% 50% 50% 0;
+  transform: rotate(-45deg); left: 3px; top: 1px;
+  transition: border-color 0.3s ease;
+}
+.icon-location::after {
+  content: ''; position: absolute; width: 6px; height: 6px;
+  border-radius: 50%; background: var(--text-muted);
+  left: 8px; top: 6px; transition: background 0.3s ease;
+}
+.tab-item:active .icon-location::before { border-color: var(--brand); }
+.tab-item:active .icon-location::after { background: var(--brand); }
 
 .icon-edit::before {
   content: ''; position: absolute; width: 16px; height: 16px;

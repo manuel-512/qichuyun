@@ -33,6 +33,10 @@ export function canCustomerExport() {
   return checkPermi(['system:customer:export'])
 }
 
+export function canCustomerImport() {
+  return checkPermi(['system:customer:import'])
+}
+
 export function canFollowList() {
   return checkPermi(['system:follow:list'])
 }

@@ -1,4 +1,5 @@
 import request from '@/utils/request'
+import upload from '@/utils/upload'
 
 // ==================== 客户信息 ====================
 
@@ -34,6 +35,58 @@ export function addCustomer(data) {
         url: '/system/customer',
         method: 'post',
         data: data
+    })
+}
+
+/**
+ * Excel预解析客户信息（只返回首条数据填充表单，不直接入库）
+ * @param {string} filePath
+ */
+export function importCustomerPreview(filePath) {
+    return upload({
+        url: '/system/customer/importPreview',
+        filePath,
+        name: 'file',
+        timeout: 60000
+    })
+}
+
+/**
+ * 客情台账批量导入预览
+ * @param {string} filePath
+ */
+export function ledgerImportPreview(filePath) {
+    return upload({
+        url: '/system/customer/ledger/import/preview',
+        filePath,
+        name: 'file',
+        timeout: 120000
+    })
+}
+
+/**
+ * 客情台账批量导入提交
+ * @param {Object} data - { token, auditOnly, mergeConflictStrategy, fieldConflictStrategies, remark }
+ */
+export function ledgerImportCommit(data) {
+    return request({
+        url: '/system/customer/ledger/import/commit',
+        method: 'post',
+        data,
+        timeout: 180000
+    })
+}
+
+/**
+ * 按预览token查询客情台账导入结果
+ * @param {string} token
+ */
+export function ledgerImportResult(token) {
+    return request({
+        url: '/system/customer/ledger/import/result/' + encodeURIComponent(token),
+        method: 'get',
+        timeout: 30000,
+        hideErrorToast: true
     })
 }
 
@@ -107,10 +160,12 @@ export function adminAssignCustomer(id, targetUserId, targetUserName) {
 
 /**
  * 客户统计
+ * @param {Object} query
  */
-export function getCustomerStatistics() {
+export function getCustomerStatistics(query) {
     return request({
         url: '/system/customer/statistics',
-        method: 'get'
+        method: 'get',
+        params: query
     })
 }

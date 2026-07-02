@@ -1,0 +1,320 @@
+import { Want, bundleManager, common } from '@kit.AbilityKit';
+
+import {
+	IAMapLocationListener,
+	AMapLocationManagerImpl,
+	AMapLocationOption,
+	AMapLocation
+} from '@amap/amap_lbs_location'
+import geoLocationManager from '@ohos.geoLocationManager';
+import { AMapLocationReGeocodeLanguage } from '@amap/amap_lbs_location'
+import { AMapLocationType } from '@amap/amap_lbs_location/src/main/ets/com/amap/interface/AMapLocationCommonObj';
+import systemDateTime from '@ohos.systemDateTime';
+
+
+import { AMapPrivacyShowStatus, AMapPrivacyInfoStatus, AMapPrivacyAgreeStatus, } from '@amap/amap_lbs_common'
+import { abilityAccessCtrl, Permissions, PermissionRequestResult } from '@kit.AbilityKit';
+type CheckPermissOptions = {
+	success ?: (res : number) => void;  // 返回 GPS 是否开启
+	fail ?: (err : string) => void;                   // 错误回调
+};
+
+
+/**
+ * 定位请求参数封装
+ */
+export type LocationOptions = {
+	geocode : boolean,//是否需要地址
+	success : (response : LocationResponse) => void,
+	fail : (msg : string) => void
+};
+
+/**
+ * 定位返回结果封装
+ */
+export type LocationResponse = {
+	time ?: number,
+	latitude : number,
+	longitude : number,
+	altitude ?: number,
+	accuracy ?: number,
+	speed ?: number,
+	timeStamp ?: number,
+	direction ?: number,
+	timeSinceBoot ?: number,
+	isOffset ?: boolean,
+	reGeo ?: ReGeoResponse
+
+}
+export type ReGeoResponse = {
+	country ?: string,
+	province ?: string,
+	city ?: string,
+	district ?: string,
+	citycode ?: string,
+	adcode ?: string,
+	street ?: string,
+	number ?: string,
+	poiName ?: string,
+	aoiName ?: string,
+	address ?: string,
+}
+
+let locationManger : AMapLocationManagerImpl | null = null
+export function initMap(key : string) : boolean {
+	const context = getContext()
+	AMapLocationManagerImpl.setApiKey(key);
+	AMapLocationManagerImpl.updatePrivacyShow(AMapPrivacyShowStatus.DidShow, AMapPrivacyInfoStatus.DidContain, context)
+	AMapLocationManagerImpl.updatePrivacyAgree(AMapPrivacyAgreeStatus.DidAgree, context)
+	if (!locationManger) {
+		locationManger = new AMapLocationManagerImpl(context);
+	}
+	return true
+}
+
+
+export function hmIsGpsEnabled() : boolean {
+	try {
+		const isEnabled : boolean = geoLocationManager.isLocationEnabled();
+		return isEnabled
+	} catch (error) {
+		return true
+	}
+};
+
+export function hmOpenGpsSettings() {
+	const context = getContext() as common.UIAbilityContext;
+	const wantInfo : Want = {
+		bundleName: 'com.huawei.hmos.settings',
+		abilityName: 'com.huawei.hmos.settings.MainAbility',
+		uri: 'location_manager_settings',  // 鸿蒙定位设置页标识
+	};
+
+	context.startAbility(wantInfo)
+		.then(() => {
+
+		})
+		.catch((err : Error) => {
+
+		});
+};
+
+
+export function hmOpenAppSettings() {
+	const context = getContext() as common.UIAbilityContext;
+	const packageName = context.abilityInfo.bundleName;
+
+	const wantInfo : Want = {
+		bundleName: 'com.huawei.hmos.settings', // 系统设置应用的包名
+		abilityName: 'com.huawei.hmos.settings.MainAbility', // 系统设置应用的主Ability
+		uri: "application_info_entry", // 应用详情页的URI
+		parameters: {
+			pushParams: packageName // 当前应用的包名
+		}
+
+	};
+	context.startAbility(wantInfo)
+		.then(() => {
+
+		})
+		.catch((err : Error) => {
+
+		});
+};
+
+
+
+
+export function hmHasLocationPermission() : number {
+
+	var APPROXIMATELY_LOCATION = hasLocationPermission("ohos.permission.APPROXIMATELY_LOCATION")
+	var LOCATION = hasLocationPermission("ohos.permission.LOCATION")
+	console.log('APPROXIMATELY_LOCATION  ', APPROXIMATELY_LOCATION)
+	console.log('LOCATION  ', LOCATION)
+	if (LOCATION) {
+		return 1
+	} else if (APPROXIMATELY_LOCATION) {
+		return 0
+	} else {
+		return -1
+	}
+
+};
+
+export function hwHasLocationBackground() : boolean {
+
+	var LOCATION_IN_BACKGROUND = hasLocationPermission("ohos.permission.LOCATION_IN_BACKGROUND")	
+	return LOCATION_IN_BACKGROUND
+};
+
+
+function hasLocationPermission(permission : Permissions) : boolean {
+	try {
+		const atManager = abilityAccessCtrl.createAtManager();
+		const bundleInfo = bundleManager.getBundleInfoForSelfSync(
+			bundleManager.BundleFlag.GET_BUNDLE_INFO_WITH_APPLICATION
+		);
+		const tokenId = bundleInfo.appInfo.accessTokenId;
+		const grantStatus = atManager.checkAccessTokenSync(tokenId, permission);
+		return grantStatus === abilityAccessCtrl.GrantStatus.PERMISSION_GRANTED;
+	} catch (e) {
+		console.error('权限检查失败:', e);
+		return false;
+	}
+}
+
+//单次定位
+export function hwRequestSingleLocation(locationOptions : LocationOptions) : void {
+	let listener : IAMapLocationListener = {
+		onLocationChanged: (location : AMapLocation) => {
+			systemDateTime.getCurrentTime(false).then((time : number) => {
+				let uniResponse = getLocationResponse(time, location)
+				locationOptions.success?.(uniResponse)
+			})
+		}, onLocationError: (error) => {
+			console.error('error  ' + JSON.stringify(error))
+			locationOptions.fail?.('error  ' + JSON.stringify(error));
+		}
+	};
+
+	let options : AMapLocationOption = {
+		priority: geoLocationManager.LocationRequestPriority.FIRST_FIX,
+		scenario: geoLocationManager.LocationRequestScenario.UNSET,
+		maxAccuracy: 0, //定位精度 单位：米
+		singleLocationTimeout: 3000,//指定单次定位超时时间
+		allowsBackgroundLocationUpdates: false,
+		locatingWithReGeocode: locationOptions.geocode,//定位是否返回逆地理信息
+		reGeocodeLanguage: AMapLocationReGeocodeLanguage.Chinese,
+		isOffset: false //是否加偏 
+	}
+	console.log("locationOptions.geocode", locationOptions.geocode)
+	locationManger?.setLocationListener(AMapLocationType.Single, listener)
+	locationManger?.setLocationOption(AMapLocationType.Single, options)
+	locationManger?.requestSingleLocation()
+}
+
+
+
+//开启连续定位
+export function hwStartUpdatingLocation(locationOptions : LocationOptions) : void {
+	let listener : IAMapLocationListener = {
+		onLocationChanged: (location : AMapLocation) => {
+			systemDateTime.getCurrentTime(false).then((time : number) => {
+				let uniResponse = getLocationResponse(time, location)
+				locationOptions.success?.(uniResponse)
+			})
+		}, onLocationError: (error) => {
+			console.error('error  ' + JSON.stringify(error))
+			locationOptions.fail?.('error  ' + JSON.stringify(error));
+		}
+	};
+
+
+	let options : AMapLocationOption = {
+		priority: geoLocationManager.LocationRequestPriority.FIRST_FIX,
+		scenario: geoLocationManager.LocationRequestScenario.UNSET,
+		timeInterval: 2,//定位时间间隔
+		distanceInterval: 0, //位置报告距离间隔
+		maxAccuracy: 20, //定位精度 单位：米
+		allowsBackgroundLocationUpdates: false, //是否允许后台定位
+		singleLocationTimeout: 5000,//指定单次定位超时时间
+		locatingWithReGeocode:  locationOptions.geocode,//定位是否返回逆地理信息
+		reGeocodeLanguage: AMapLocationReGeocodeLanguage.Chinese,
+		isOffset: true//是否加偏
+	}
+
+
+	console.log("locationOptions.geocode", locationOptions.geocode)
+	locationManger?.setLocationListener(AMapLocationType.Updating, listener)
+	locationManger?.setLocationOption(AMapLocationType.Updating, options)
+	locationManger?.startUpdatingLocation()
+	
+}
+//停止连续定位
+export function hwStopUpdatingLocation() : void {
+	locationManger?.stopUpdatingLocation()
+}
+
+//如需在后台定位（后台定位需后台定位、后台运行权限），则要在应用切入后台前调用开启后台定位任务，
+export function hwStartContinuousTask() : void {
+	locationManger?.startContinuousTask()
+}
+
+//回到前台可以停止后台任务
+export function hwStopContinuousTask() : void {
+	locationManger?.stopContinuousTask()
+}
+
+
+//位置转换
+function getLocationResponse(time : number, location : AMapLocation) : LocationResponse {
+	let reGeo : ReGeoResponse | null = null;
+	if (location.reGeo) {
+		reGeo = {
+			country: location.reGeo?.country ?? '',
+			province: location.reGeo?.province ?? '',
+			city: location.reGeo?.city ?? '',
+			district: location.reGeo?.district ?? '',
+			citycode: location.reGeo?.citycode ?? '',
+			adcode: location.reGeo?.adcode ?? '',
+			street: location.reGeo?.street ?? '',
+			number: location.reGeo?.number ?? '',
+			poiName: location.reGeo?.poiName ?? '',
+			aoiName: location.reGeo?.aoiName ?? '',
+			address: location.reGeo?.address ?? ''
+		};
+	}
+	let uniResponse : LocationResponse = {
+		time: time,
+		latitude: location.latitude,
+		longitude: location.longitude,
+		altitude: location.altitude,
+		accuracy: location.accuracy,
+		speed: location.speed,
+		timeStamp: location.timeStamp,
+		direction: location.direction,
+		timeSinceBoot: location.timeSinceBoot,
+		isOffset: location.isOffset,
+		reGeo: reGeo
+	};
+	return uniResponse
+}
+
+
+export function checkHasIntegration() : boolean {
+	return true
+}
+
+
+export function hwRequestLocationPermission(options : CheckPermissOptions) {
+	const permissionList : Permissions[] = [
+		"ohos.permission.APPROXIMATELY_LOCATION",
+		"ohos.permission.LOCATION", //精确定位，位置监听的话需要精确  需要和模糊定位一起，才可申请此权限
+	];
+	const atManager = abilityAccessCtrl.createAtManager();
+	const context = getContext() as common.UIAbilityContext;
+	atManager.requestPermissionsFromUser(
+		context,
+		permissionList,
+		(err, data : PermissionRequestResult) => {
+			console.log("hwRequestLocationPermission", data)
+			if (err) {
+				console.error("权限申请失败:", err);
+				options.fail?.("权限申请失败");
+			} else {
+				const [approx, precise] = data.authResults;
+
+				if (precise === 0) {
+					console.info("已获取精准定位权限");
+					options.success?.(1);
+				} else if (approx === 0) {
+					console.info("已获取模糊定位权限");
+					options.success?.(0);
+				} else {
+					console.warn("用户拒绝定位");
+					options.success?.(-1);
+				}
+			}
+		}
+	);
+};

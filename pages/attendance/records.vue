@@ -165,6 +165,46 @@
               />
             </view>
 
+            <view v-if="isLateRecord(item.clockInRecord)" class="field-section late-section">
+              <view class="field-header">
+                <text class="field-title">迟到说明</text>
+              </view>
+              <text class="field-text">原因：{{ getLateReason(item.clockInRecord) }}</text>
+              <image
+                v-if="item.clockInRecord.lateScenePhoto"
+                class="scene-photo"
+                :src="getScenePhotoUrl(item.clockInRecord.lateScenePhoto)"
+                mode="aspectFill"
+                @click="previewLateScenePhoto(item.clockInRecord.lateScenePhoto, item)"
+              />
+              <text v-else class="field-text">现场照片：历史记录未填写</text>
+            </view>
+
+            <view v-if="isDeviceProofRecord(item.clockInRecord)" class="field-section">
+              <view class="field-header">
+                <text class="field-title">{{ deviceProofTitle }}</text>
+              </view>
+              <text class="field-text">异常原因：{{ getDeviceRiskName(item.clockInRecord) }}</text>
+              <text class="field-text" v-if="item.clockInRecord.deviceOwnerName">疑似归属：{{ item.clockInRecord.deviceOwnerName }}</text>
+              <text class="field-text" v-if="item.clockInRecord.abnormalRemark">备注：{{ item.clockInRecord.abnormalRemark }}</text>
+              <text class="field-text">处理状态：{{ getAbnormalProcessName(item.clockInRecord.abnormalProcessStatus) }}</text>
+              <text class="field-text" v-if="item.clockInRecord.abnormalProcessRemark">处理意见：{{ item.clockInRecord.abnormalProcessRemark }}</text>
+              <text class="field-text" v-if="item.clockInRecord.abnormalProcessTime">处理时间：{{ item.clockInRecord.abnormalProcessTime }}</text>
+              <image
+                class="scene-photo"
+                :src="getScenePhotoUrl(item.clockInRecord.abnormalScenePhoto || item.clockInRecord.scenePhoto)"
+                mode="aspectFill"
+                @click="previewScenePhoto(item.clockInRecord.abnormalScenePhoto || item.clockInRecord.scenePhoto, item)"
+              />
+            </view>
+
+            <view v-if="isLocationRiskRecord(item.clockInRecord)" class="field-section">
+              <view class="field-header">
+                <text class="field-title">位置环境风险</text>
+              </view>
+              <text class="field-text">异常结论：{{ getLocationRiskSummary(item.clockInRecord) }}</text>
+            </view>
+
             <view v-if="isFieldRecord(item.clockOutRecord)" class="field-section">
               <view class="field-header">
                 <text class="field-title">下班外勤</text>
@@ -178,6 +218,31 @@
                 mode="aspectFill"
                 @click="previewScenePhoto(item.clockOutRecord.scenePhoto, item)"
               />
+            </view>
+
+            <view v-if="isDeviceProofRecord(item.clockOutRecord)" class="field-section">
+              <view class="field-header">
+                <text class="field-title">{{ deviceProofTitle }}</text>
+              </view>
+              <text class="field-text">异常原因：{{ getDeviceRiskName(item.clockOutRecord) }}</text>
+              <text class="field-text" v-if="item.clockOutRecord.deviceOwnerName">疑似归属：{{ item.clockOutRecord.deviceOwnerName }}</text>
+              <text class="field-text" v-if="item.clockOutRecord.abnormalRemark">备注：{{ item.clockOutRecord.abnormalRemark }}</text>
+              <text class="field-text">处理状态：{{ getAbnormalProcessName(item.clockOutRecord.abnormalProcessStatus) }}</text>
+              <text class="field-text" v-if="item.clockOutRecord.abnormalProcessRemark">处理意见：{{ item.clockOutRecord.abnormalProcessRemark }}</text>
+              <text class="field-text" v-if="item.clockOutRecord.abnormalProcessTime">处理时间：{{ item.clockOutRecord.abnormalProcessTime }}</text>
+              <image
+                class="scene-photo"
+                :src="getScenePhotoUrl(item.clockOutRecord.abnormalScenePhoto || item.clockOutRecord.scenePhoto)"
+                mode="aspectFill"
+                @click="previewScenePhoto(item.clockOutRecord.abnormalScenePhoto || item.clockOutRecord.scenePhoto, item)"
+              />
+            </view>
+
+            <view v-if="isLocationRiskRecord(item.clockOutRecord)" class="field-section">
+              <view class="field-header">
+                <text class="field-title">位置环境风险</text>
+              </view>
+              <text class="field-text">异常结论：{{ getLocationRiskSummary(item.clockOutRecord) }}</text>
             </view>
           </view>
         </view>
@@ -201,6 +266,11 @@ import { getMyMonthRecord } from '@/api/attendance'
 import { getPersonalStatistics } from '@/api/statistics'
 import { useUserStore } from '@/store/modules/user'
 import config from '@/config'
+import {
+  formatAbnormalProcessStatus,
+  formatDeviceRisk,
+  formatLocationRiskConclusion
+} from '@/utils/attendanceRiskText'
 
 const userStore = useUserStore()
 const weekDays = ['日', '一', '二', '三', '四', '五', '六']
@@ -210,6 +280,7 @@ const month = ref(new Date().getMonth() + 1)
 const stats = ref({})
 const monthRecords = ref([])
 const selectedDate = ref('')
+const deviceProofTitle = '手机异常打卡'
 
 const statItems = [
   { key: 'attendanceDays', label: '出勤', type: 'ok' },
@@ -224,11 +295,10 @@ const isFutureMonth = computed(() => {
   return year.value > now.getFullYear() || (year.value === now.getFullYear() && month.value >= now.getMonth() + 1)
 })
 
-// 状态优先级: 缺勤>缺卡>迟到>早退>请假>调休>正常
-const statusPriority = { 4: 7, 3: 6, 1: 5, 2: 4, 5: 3, 6: 2, 0: 1 }
-const statusCalMap = { 0: 'ok', 1: 'late', 2: 'early', 3: 'absent', 4: 'absent', 5: 'leave', 6: 'dayoff' }
-const statusTextMap = { 0: '正常', 1: '迟到', 2: '早退', 3: '缺卡', 4: '缺勤', 5: '请假', 6: '调休' }
-const statusClassMap = { 0: 'ok', 1: 'late', 2: 'early', 3: 'absent', 4: 'absent', 5: 'leave', 6: 'dayoff' }
+// 状态优先级: 缺勤>缺卡>迟到>早退>补卡>请假>调休>正常
+const statusPriority = { 4: 7, 3: 6, 1: 5, 2: 4, makeup: 3.5, 5: 3, 6: 2, 0: 1 }
+const statusTextMap = { 0: '正常', 1: '迟到', 2: '早退', 3: '缺卡', 4: '缺勤', 5: '请假', 6: '调休', makeup: '补卡' }
+const statusClassMap = { 0: 'ok', 1: 'late', 2: 'early', 3: 'absent', 4: 'absent', 5: 'leave', 6: 'dayoff', makeup: 'makeup' }
 
 function extractDate(r) {
   return (r.clockDate || (r.clockTime ? String(r.clockTime) : '')).substring(0, 10)
@@ -241,9 +311,53 @@ function isOffRecord(record) {
   return status === 5 || status === 6 || (status === 0 && attendanceType === 3)
 }
 
+function isLegalPaidHolidayRecord(record) {
+  return record && Number(record.status) === 6
+    && (Number(record.quotaType || 1) === 2 || String(record.remark || '').includes('法定带薪假期'))
+}
+
+function getRecordStatusKey(record) {
+  if (!record) return 0
+  return record.displayStatus === 'makeup' || record.makeupCorrected ? 'makeup' : Number(record.status)
+}
+
+function resolveStatusClass(status, records = []) {
+  if (Number(status) === 6 && records.some(isLegalPaidHolidayRecord)) return 'legalPaidHoliday'
+  return statusClassMap[status] || 'ok'
+}
+
+function resolveStatusText(status, records = []) {
+  if (status === 'makeup') return '补卡'
+  if (Number(status) === 6 && records.some(isLegalPaidHolidayRecord)) return '法定带薪假期'
+  return statusTextMap[status] || '正常'
+}
+
 function isFieldRecord(record) {
   if (!record) return false
   return Number(record.isFieldWork) === 1 || Number(record.attendanceType) === 2
+}
+
+function isDeviceProofRecord(record) {
+  if (!record || isFieldRecord(record)) return false
+  if (record.deviceRiskType) return true
+  return !!record.scenePhoto && String(record.remark || '').includes('deviceMismatch=1')
+}
+
+function isLocationRiskRecord(record) {
+  if (!record) return false
+  return String(record.riskTypes || '').split(',').includes('LOCATION_RISK')
+}
+
+function getLocationRiskSummary(record) {
+  return formatLocationRiskConclusion(record)
+}
+
+function getDeviceRiskName(record) {
+  return formatDeviceRisk(record, '手机异常打卡')
+}
+
+function getAbnormalProcessName(status) {
+  return formatAbnormalProcessStatus(status)
 }
 
 function isExternalUrl(url) {
@@ -275,6 +389,19 @@ function previewScenePhoto(scenePhoto, item) {
     current,
     urls: urls.length ? urls : [current]
   })
+}
+
+function previewLateScenePhoto(scenePhoto, item) {
+  previewScenePhoto(scenePhoto, item)
+}
+
+function isLateRecord(record) {
+  return Number(record?.clockType) === 1 && Number(record?.status) === 1
+}
+
+function getLateReason(record) {
+  if (!record) return '历史记录未填写'
+  return record.lateReason || '历史记录未填写'
 }
 
 function getAttendanceModeText(record) {
@@ -345,13 +472,13 @@ const calendarDays = computed(() => {
   const grouped = buildGroupedByDate(monthRecords.value)
   const dayStatusMap = {}
   Object.keys(grouped).forEach(date => {
-    const slotStatuses = [grouped[date].clockIn, grouped[date].clockOut]
-      .filter(Boolean)
-      .map(r => Number(r.status))
+    const slotRecords = [grouped[date].clockIn, grouped[date].clockOut].filter(Boolean)
+    const slotStatuses = slotRecords.map(getRecordStatusKey)
     if (!slotStatuses.length) return
-    dayStatusMap[date] = slotStatuses.reduce((worst, s) => {
+    const worstStatus = slotStatuses.reduce((worst, s) => {
       return (statusPriority[s] || 0) > (statusPriority[worst] || 0) ? s : worst
     }, slotStatuses[0])
+    dayStatusMap[date] = resolveStatusClass(worstStatus, slotRecords)
   })
 
   const prevLastDay = new Date(year.value, month.value - 1, 0).getDate()
@@ -362,8 +489,7 @@ const calendarDays = computed(() => {
   for (let d = 1; d <= totalDays; d++) {
     const isToday = d === today.getDate() && month.value === today.getMonth() + 1 && year.value === today.getFullYear()
     const dateStr = `${year.value}-${String(month.value).padStart(2, '0')}-${String(d).padStart(2, '0')}`
-    const worstStatus = dayStatusMap[dateStr]
-    const status = worstStatus !== undefined ? (statusCalMap[worstStatus] || 'ok') : null
+    const status = dayStatusMap[dateStr] || null
     days.push({ day: d, isCurrentMonth: true, isToday, status, dateStr })
   }
 
@@ -381,7 +507,8 @@ const allRecords = computed(() => {
   return Object.entries(grouped)
     .sort((a, b) => b[0].localeCompare(a[0]))
     .map(([date, data]) => {
-      const slotStatuses = [data.clockIn, data.clockOut].filter(Boolean).map(r => Number(r.status))
+      const slotRecords = [data.clockIn, data.clockOut].filter(Boolean)
+      const slotStatuses = slotRecords.map(getRecordStatusKey)
       const s = slotStatuses.length
         ? slotStatuses.reduce((worst, st) => (statusPriority[st] || 0) > (statusPriority[worst] || 0) ? st : worst, slotStatuses[0])
         : 0
@@ -395,8 +522,8 @@ const allRecords = computed(() => {
         clockInRecord: data.clockIn,
         clockOutRecord: data.clockOut,
         duration: calcDuration(inTime, outTime),
-        statusText: statusTextMap[s] || '正常',
-        statusClass: statusClassMap[s] || 'ok'
+        statusText: resolveStatusText(s, slotRecords),
+        statusClass: resolveStatusClass(s, slotRecords)
       }
     })
 })
@@ -684,11 +811,13 @@ onPullDownRefresh(async () => { await loadData(); uni.stopPullDownRefresh() })
     transition: all 0.2s;
 
     &.ok { background: rgba(102, 187, 106, 0.1); }
+    &.makeup { background: rgba(124, 58, 237, 0.12); }
     &.late { background: rgba(255, 138, 101, 0.1); }
     &.early { background: rgba(255, 183, 77, 0.1); }
     &.absent { background: rgba(239, 68, 68, 0.1); }
     &.leave { background: rgba(78, 208, 178, 0.1); }
     &.dayoff { background: rgba(167, 139, 250, 0.1); }
+    &.legalPaidHoliday { background: rgba(249, 115, 22, 0.12); }
   }
 
   .day-num {
@@ -725,11 +854,13 @@ onPullDownRefresh(async () => { await loadData(); uni.stopPullDownRefresh() })
     bottom: 6rpx;
 
     &.ok { background: var(--success-warm); }
+    &.makeup { background: #7C3AED; }
     &.late { background: var(--coral); }
     &.early { background: var(--amber); }
     &.absent { background: var(--error); }
     &.leave { background: var(--mint); }
     &.dayoff { background: #A78BFA; }
+    &.legalPaidHoliday { background: #F97316; }
   }
 }
 
@@ -853,11 +984,13 @@ onPullDownRefresh(async () => { await loadData(); uni.stopPullDownRefresh() })
   &:active { transform: scale(0.98); }
 
   &.status-ok { --accent: var(--success-warm); --accent-rgb: 102, 187, 106; }
+  &.status-makeup { --accent: #7C3AED; --accent-rgb: 124, 58, 237; }
   &.status-late { --accent: var(--coral); --accent-rgb: 255, 138, 101; }
   &.status-early { --accent: var(--amber); --accent-rgb: 255, 183, 77; }
   &.status-absent { --accent: var(--error); --accent-rgb: 239, 68, 68; }
   &.status-leave { --accent: var(--mint); --accent-rgb: 78, 208, 178; }
   &.status-dayoff { --accent: #A78BFA; --accent-rgb: 167, 139, 250; }
+  &.status-legalPaidHoliday { --accent: #F97316; --accent-rgb: 249, 115, 22; }
 }
 
 .card-top-bar {
@@ -891,11 +1024,13 @@ onPullDownRefresh(async () => { await loadData(); uni.stopPullDownRefresh() })
     z-index: 2;
 
     &.ok { background: rgba(102, 187, 106, 0.12); }
+    &.makeup { background: rgba(124, 58, 237, 0.12); }
     &.late { background: rgba(255, 138, 101, 0.12); }
     &.early { background: rgba(255, 183, 77, 0.12); }
     &.absent { background: rgba(239, 68, 68, 0.12); }
     &.leave { background: rgba(78, 208, 178, 0.12); }
     &.dayoff { background: rgba(167, 139, 250, 0.12); }
+    &.legalPaidHoliday { background: rgba(249, 115, 22, 0.12); }
   }
 
   .art-ring {
@@ -908,11 +1043,13 @@ onPullDownRefresh(async () => { await loadData(); uni.stopPullDownRefresh() })
     animation: ringPulse 2.5s ease-out infinite;
 
     &.ok { border-color: var(--success-warm); }
+    &.makeup { border-color: #7C3AED; }
     &.late { border-color: var(--coral); }
     &.early { border-color: var(--amber); }
     &.absent { border-color: var(--error); }
     &.leave { border-color: var(--mint); }
     &.dayoff { border-color: #A78BFA; }
+    &.legalPaidHoliday { border-color: #F97316; }
   }
 }
 
@@ -967,6 +1104,11 @@ onPullDownRefresh(async () => { await loadData(); uni.stopPullDownRefresh() })
     color: var(--success-warm);
     &::before { background: var(--success-warm); }
   }
+  &.makeup {
+    background: rgba(124, 58, 237, 0.12);
+    color: #7C3AED;
+    &::before { background: #7C3AED; }
+  }
   &.late {
     background: var(--coral-bg);
     color: var(--coral);
@@ -991,6 +1133,13 @@ onPullDownRefresh(async () => { await loadData(); uni.stopPullDownRefresh() })
     background: rgba(167, 139, 250, 0.12);
     color: #A78BFA;
     &::before { background: #A78BFA; }
+  }
+  &.legalPaidHoliday {
+    width: 132rpx;
+    border-radius: 999rpx;
+    background: rgba(249, 115, 22, 0.12);
+    color: #F97316;
+    &::before { background: #F97316; }
   }
 }
 
@@ -1033,11 +1182,13 @@ onPullDownRefresh(async () => { await loadData(); uni.stopPullDownRefresh() })
     margin-top: 14rpx;
 
     &.ok { color: var(--success-warm); background: var(--success-warm-bg); }
+    &.makeup { color: #7C3AED; background: rgba(124, 58, 237, 0.12); }
     &.late { color: var(--coral); background: var(--coral-bg); }
     &.early { color: #E69500; background: var(--amber-bg); }
     &.absent { color: var(--error); background: var(--status-rejected-bg); }
     &.leave { color: var(--mint); background: var(--mint-bg); }
     &.dayoff { color: #A78BFA; background: rgba(167, 139, 250, 0.12); }
+    &.legalPaidHoliday { color: #F97316; background: rgba(249, 115, 22, 0.12); }
   }
 }
 
@@ -1198,6 +1349,7 @@ onPullDownRefresh(async () => { await loadData(); uni.stopPullDownRefresh() })
   }
 
   .art-circle.ok { background: rgba(102, 187, 106, 0.18); }
+  .art-circle.makeup { background: rgba(124, 58, 237, 0.18); }
   .art-circle.late { background: rgba(255, 138, 101, 0.18); }
   .art-circle.early { background: rgba(255, 183, 77, 0.18); }
   .art-circle.absent { background: rgba(239, 68, 68, 0.18); }

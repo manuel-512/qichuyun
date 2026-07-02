@@ -1,5 +1,8 @@
 import { useUserStore } from '@/store/modules/user'
 
+const ADMIN_DEPT_ID = 101
+const EMPLOYEE_ARCHIVE_VIEW_ROLES = ['admin', 'general_manager', 'admin_manager']
+
 /**
  * 字符权限校验
  * @param {Array} value 校验值
@@ -47,7 +50,7 @@ export function checkRole(value) {
 export function isApprover() {
   const userStore = useUserStore()
   const roles = userStore.roles || []
-  const approverRoles = ['admin', 'general_manager', 'admin_manager', 'admin_staff']
+  const approverRoles = ['admin', 'general_manager', 'admin_manager']
   return roles.some(r => approverRoles.includes(r))
 }
 
@@ -59,4 +62,23 @@ export function isGM() {
   const userStore = useUserStore()
   const roles = userStore.roles || []
   return roles.some(r => ['admin', 'general_manager'].includes(r))
+}
+
+/**
+ * 判断当前用户是否为行政部审批角色
+ * @returns {Boolean}
+ */
+export function isAdminDeptApprover() {
+  const userStore = useUserStore()
+  const roles = userStore.roles || []
+  return roles.some(r => ['admin', 'admin_manager'].includes(r))
+}
+
+export function canViewEmployeeArchive() {
+  const userStore = useUserStore()
+  const roles = userStore.roles || []
+  if (roles.some(role => EMPLOYEE_ARCHIVE_VIEW_ROLES.includes(role))) {
+    return true
+  }
+  return Number(userStore.deptId) === ADMIN_DEPT_ID
 }

@@ -1,0 +1,255 @@
+import {
+  LocationInfo,
+  LocationConfig,
+  LocationCallback,
+  LocationErrorCallback
+} from '../interface.uts'
+
+import { LocationService, getLocationServiceInstance, isDebugLogEnabled } from './location-service.uts'
+
+function debugLog(message: string): void {
+  if (isDebugLogEnabled()) {
+    console.log(message)
+  }
+}
+
+export type LocationConfigInternal = {
+  priority: number
+  interval: number
+  minDistance: number
+}
+
+export function createDefaultLocationConfig(): LocationConfigInternal {
+  const config: LocationConfigInternal = {
+    priority: 0,
+    interval: 1000,
+    minDistance: 0
+  }
+  return config
+}
+
+export class LocationManager {
+  private context: android.content.Context
+  private locationManager: android.location.LocationManager | null = null
+  private config: LocationConfigInternal = createDefaultLocationConfig()
+  private locationCallback: LocationCallback | null = null
+  private errorCallback: LocationErrorCallback | null = null
+  private bestLocation: android.location.Location | null = null
+  private isTracking: boolean = false
+  private isNetworkConnected: boolean = false
+  private updateCount: number = 0
+  private pendingPollingInterval: number = 2000
+
+  constructor(context: android.content.Context) {
+    this.context = context
+    try {
+      this.locationManager = context.getSystemService(android.content.Context.LOCATION_SERVICE) as android.location.LocationManager
+    } catch (e: Exception) {
+      console.log("cy-Keepalive: 获取LocationManager失败: " + (e as Exception).message)
+    }
+  }
+
+  setConfig(config: LocationConfig): void {
+    this.config.priority = config.priority
+    this.config.interval = config.interval
+    this.config.minDistance = config.minDistance
+  }
+
+  setPollingInterval(intervalMs: number): void {
+    this.pendingPollingInterval = intervalMs
+    const service = getLocationServiceInstance()
+    if (service != null) {
+      service.setPollingInterval(intervalMs)
+    }
+  }
+
+  getPollingInterval(): number {
+    return this.pendingPollingInterval
+  }
+
+  setNetworkConnected(connected: boolean): void {
+    this.isNetworkConnected = connected
+  }
+
+  setCallback(callback: LocationCallback): void {
+    this.locationCallback = callback
+  }
+
+  setErrorCallback(callback: LocationErrorCallback): void {
+    this.errorCallback = callback
+  }
+
+  startLocationUpdates(callback: LocationCallback, errorCallback: LocationErrorCallback | null): void {
+    debugLog("cy-Keepalive: 开始启动定位服务...")
+
+    this.locationCallback = callback
+    this.errorCallback = errorCallback
+
+    if (this.isTracking) {
+      debugLog("cy-Keepalive: 定位服务已在运行中")
+      return
+    }
+
+    if (!this.checkLocationPermission()) {
+      console.log("cy-Keepalive: 定位权限未授予")
+      if (this.errorCallback != null) {
+        this.errorCallback!("定位权限未授予")
+      }
+      return
+    }
+
+    this.isTracking = true
+    this.updateCount = 0
+    this.bestLocation = null
+
+    const intent = new android.content.Intent(this.context, UTSAndroid.getJavaClass(LocationService()))
+    
+    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+      this.context.startForegroundService(intent)
+    } else {
+      this.context.startService(intent)
+    }
+
+    setTimeout(() => {
+      const service = getLocationServiceInstance()
+      if (service != null) {
+        service.setConfig(this.config.interval, this.config.minDistance)
+        service.setPollingInterval(this.pendingPollingInterval)
+        debugLog("cy-Keepalive: 定位服务已启动, 网络状态: " + (this.isNetworkConnected ? "已连接" : "未连接") + ", 轮询间隔: " + this.pendingPollingInterval + "ms")
+      } else {
+        console.log("cy-Keepalive: LocationService实例未找到")
+        this.isTracking = false
+        if (this.errorCallback != null) {
+          this.errorCallback!("LocationService启动失败")
+        }
+      }
+    }, 500)
+  }
+
+  stopLocationUpdates(): void {
+    if (!this.isTracking) {
+      return
+    }
+
+    this.isTracking = false
+
+    const intent = new android.content.Intent(this.context, UTSAndroid.getJavaClass(LocationService()))
+    this.context.stopService(intent)
+
+    this.locationCallback = null
+    this.errorCallback = null
+    debugLog("cy-Keepalive: 定位服务已停止")
+  }
+
+  getLastKnownLocation(): LocationInfo | null {
+    if (!this.checkLocationPermission()) {
+      return null
+    }
+
+    try {
+      const providers = this.locationManager!.getProviders(true)
+      if (providers == null || providers.size <= 0) {
+        return null
+      }
+
+      let bestLocation: android.location.Location | null = null
+      const count = providers.size
+      for (let i: Int = 0; i < count; i = i + 1) {
+        const provider = providers.get(i as Int)
+        try {
+          const location = this.locationManager!.getLastKnownLocation(provider)
+          if (location != null) {
+            if (bestLocation == null || location.getTime() > bestLocation.getTime()) {
+              bestLocation = location
+            }
+          }
+        } catch (e: Exception) {
+        }
+      }
+
+      if (bestLocation != null) {
+        return this.convertLocation(bestLocation!)
+      }
+    } catch (e: Exception) {
+      console.log("cy-Keepalive: 获取最后位置失败: " + (e as Exception).message)
+    }
+
+    return null
+  }
+
+  isTrackingLocation(): boolean {
+    return this.isTracking
+  }
+
+  isLocationEnabled(): boolean {
+    if (this.locationManager == null) {
+      return false
+    }
+    try {
+      if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+        return this.locationManager!.isLocationEnabled()
+      } else {
+        const providers = this.locationManager!.getProviders(true)
+        return providers != null && providers.size > 0
+      }
+    } catch (e: Exception) {
+      return false
+    }
+  }
+
+  requestLocationPermission(): void {
+    debugLog("cy-Keepalive: requestLocationPermission - 请在前端使用 uni.authorize 或相关API请求权限")
+  }
+
+  private checkLocationPermission(): boolean {
+    if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.M) {
+      return true
+    }
+
+    try {
+      const fineLocation = this.context.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)
+      const coarseLocation = this.context.checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION)
+      return fineLocation == android.content.pm.PackageManager.PERMISSION_GRANTED ||
+             coarseLocation == android.content.pm.PackageManager.PERMISSION_GRANTED
+    } catch (e: Exception) {
+      return false
+    }
+  }
+
+  private convertLocation(location: android.location.Location): LocationInfo {
+    const lat = location.getLatitude()
+    const lng = location.getLongitude()
+    const alt = location.hasAltitude() ? location.getAltitude() : 0.0
+    const acc = location.getAccuracy()
+    const spd = location.hasSpeed() ? location.getSpeed() : 0.0
+    const brg = location.hasBearing() ? location.getBearing() : 0.0
+    const ts = location.getTime()
+    const prov = location.getProvider()
+
+    let finalAcc = acc
+    let finalSpd = spd
+    let finalBrg = brg
+
+    if (finalAcc <= 0) {
+      finalAcc = 0.0 as Float
+    }
+    if (finalSpd < 0) {
+      finalSpd = 0.0 as Float
+    }
+    if (finalBrg < 0) {
+      finalBrg = 0.0 as Float
+    }
+
+    const result: LocationInfo = {
+      latitude: lat,
+      longitude: lng,
+      altitude: alt,
+      accuracy: finalAcc,
+      speed: finalSpd,
+      bearing: finalBrg,
+      timestamp: ts,
+      provider: prov != null ? prov : "unknown"
+    }
+    return result
+  }
+}

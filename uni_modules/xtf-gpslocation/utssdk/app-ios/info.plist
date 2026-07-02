@@ -3,7 +3,7 @@
 <plist version="1.0">
   <dict>
 	  <key>NSLocationAlwaysUsageDescription</key>
-	  <string>我们需要您的位置信息来提供后台定位服务</string>
+	  <string>我们需要在后台持续获取您的位置信息，用于生成完整的行驶轨迹。轨迹数据将仅上传至服务器用于路线记录</string>
 	  <key>NSLocationWhenInUseUsageDescription</key>
 	  <string>我们需要您的位置信息来提供定位服务</string>
 	<key>UIBackgroundModes</key>

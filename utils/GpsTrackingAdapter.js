@@ -9,6 +9,9 @@ export function getGpsTrackingMode() {
   if (policy.isAndroid) {
     return 'android-native'
   }
+  if (policy.isHarmony) {
+    return policy.harmonyTrackingMode || (policy.harmonyNativeTrackingEnabled ? 'harmony-native' : 'harmony-stable')
+  }
   return 'js-fallback'
 }
 
@@ -29,10 +32,11 @@ export function startUnifiedGpsTracking({ interval = 15000, callback = null, tra
   }
 
   LocationService.startTracking(interval, callback, trackMode)
+  const started = !!LocationService.isTracking
   return {
-    started: !!LocationService.isTracking,
+    started,
     mode: getGpsTrackingMode(),
-    reason: LocationService.isTracking ? 'started' : 'not-started'
+    reason: started ? 'started' : (LocationService.lastStartFailureReason || 'not-started')
   }
 }
 

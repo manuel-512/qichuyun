@@ -64,7 +64,7 @@
       <view v-if="loading" class="loading-bar"><text>加载中...</text></view>
     </view>
 
-    <CustomTabBar :current="2" />
+    <CustomTabBar :current="3" />
   </view>
 </template>
 
@@ -97,7 +97,7 @@ async function handleMarkAllRead() {
         uni.showLoading({ title: '处理中...' })
         try {
           // 遍历所有分组，按类型标记全部已读
-          const types = ['leave', 'makeup', 'dayoff']
+          const types = [...new Set(filteredList.value.map(item => item.type).filter(Boolean))]
           await Promise.all(types.map(type => markTypeAllRead(type)))
           // 刷新未读数
           await notificationStore.fetchUnreadCount()
@@ -121,14 +121,18 @@ const loading = ref(false)
 const currentTab = ref('all')
 
 const unreadCount = ref(0)
+const ATTENDANCE_MESSAGE_TYPES = ['leave', 'makeup', 'dayoff', 'leave_application', 'makeup_clock_application', 'day_off_request']
+const SYSTEM_MESSAGE_TYPES = ['system', ...ATTENDANCE_MESSAGE_TYPES]
+const CUSTOMER_MESSAGE_TYPES = ['customer_next_follow', 'customer_overdue_follow', 'customer_pool_warning', 'customer_pool_entered', 'customer_assigned', 'agent_follow_todo']
+const BUSINESS_MESSAGE_TYPES = [...CUSTOMER_MESSAGE_TYPES]
 
 const filteredList = computed(() => {
   if (currentTab.value === 'all') return list.value
   if (currentTab.value === 'system') {
-    return list.value.filter(item => item.type === 'system')
+    return list.value.filter(item => SYSTEM_MESSAGE_TYPES.includes(item.type))
   }
   if (currentTab.value === 'business') {
-    return list.value.filter(item => ['leave', 'makeup', 'dayoff'].includes(item.type))
+    return list.value.filter(item => BUSINESS_MESSAGE_TYPES.includes(item.type))
   }
   return list.value
 })
@@ -138,17 +142,23 @@ function switchTab(tab) {
 }
 
 function getTypeIcon(type) {
-  const map = { 'leave': 'calendar-filled', 'makeup': 'wallet-filled', 'dayoff': 'shop-filled', 'system': 'notification-filled' }
+  const map = { 'leave': 'calendar-filled', 'makeup': 'wallet-filled', 'dayoff': 'shop-filled', 'system': 'notification-filled',
+    'customer_next_follow': 'phone-filled', 'customer_overdue_follow': 'flag-filled', 'customer_pool_warning': 'info-filled',
+    'customer_pool_entered': 'person-filled', 'customer_assigned': 'personadd-filled', 'agent_follow_todo': 'chat-filled' }
   return map[type] || 'mail-open-filled'
 }
 
 function getTypeIconColor(type) {
-  const map = { 'leave': '#3B82F6', 'makeup': '#F59E0B', 'dayoff': '#10B981', 'system': '#F59E0B' }
+  const map = { 'leave': '#3B82F6', 'makeup': '#F59E0B', 'dayoff': '#10B981', 'system': '#F59E0B',
+    'customer_next_follow': '#3B82F6', 'customer_overdue_follow': '#EF4444', 'customer_pool_warning': '#F59E0B',
+    'customer_pool_entered': '#64748B', 'customer_assigned': '#10B981', 'agent_follow_todo': '#8B5CF6' }
   return map[type] || '#8B5CF6'
 }
 
 function getTypeClass(type) {
-  const map = { 'leave': 'blue', 'makeup': 'yellow', 'dayoff': 'green', 'system': 'yellow' }
+  const map = { 'leave': 'blue', 'makeup': 'yellow', 'dayoff': 'green', 'system': 'yellow',
+    'customer_next_follow': 'blue', 'customer_overdue_follow': 'orange', 'customer_pool_warning': 'yellow',
+    'customer_pool_entered': 'default', 'customer_assigned': 'green', 'agent_follow_todo': 'purple' }
   return map[type] || 'purple'
 }
 

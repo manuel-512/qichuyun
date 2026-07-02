@@ -1,0 +1,235 @@
+import {
+  LocationInfo,
+  LocationConfig,
+  LocationCallback,
+  LocationErrorCallback
+} from '../interface.uts'
+import { geoLocationManager } from '@kit.LocationKit'
+import { common } from '@kit.AbilityKit'
+import { BusinessError } from '@kit.BasicServicesKit'
+
+export type LocationConfigInternal = {
+  priority: number
+  interval: number
+  minDistance: number
+}
+
+export function createDefaultLocationConfig(): LocationConfigInternal {
+  return {
+    priority: 0,
+    interval: 1000,
+    minDistance: 0
+  }
+}
+
+export class LocationManager {
+  private config: LocationConfigInternal = createDefaultLocationConfig()
+  private locationCallback: LocationCallback | null = null
+  private errorCallback: LocationErrorCallback | null = null
+  private bestLocation: LocationInfo | null = null
+  private isTracking: boolean = false
+  private context: common.UIAbilityContext | null = null
+  private locationSwitchCallback: ((state: boolean) => void) | null = null
+  private locationChangeCallback: ((location: geoLocationManager.Location) => void) | null = null
+
+  init(context: common.UIAbilityContext): void {
+    this.context = context
+  }
+
+  setConfig(config: LocationConfig): void {
+    this.config.priority = config.priority
+    this.config.interval = config.interval
+    this.config.minDistance = config.minDistance
+  }
+
+  @UTSJS.keepAlive
+  startLocationUpdates(callback: LocationCallback, errorCallback: LocationErrorCallback | null): void {
+    this.locationCallback = callback
+    this.errorCallback = errorCallback
+
+    if (!this.isLocationEnabled()) {
+      if (errorCallback != null) {
+        errorCallback!("定位服务未启用")
+      }
+      return
+    }
+
+    this.isTracking = true
+    this.startContinuousLocation()
+    console.log("cy-Keepalive: 鸿蒙定位服务已启动")
+  }
+
+  stopLocationUpdates(): void {
+    if (!this.isTracking) {
+      return
+    }
+
+    this.isTracking = false
+
+    try {
+      if (this.locationChangeCallback != null) {
+        geoLocationManager.off('locationChange', this.locationChangeCallback!)
+      }
+    } catch (e) {
+      console.log("cy-Keepalive: 移除定位监听失败")
+    }
+
+    try {
+      if (this.locationSwitchCallback != null) {
+        geoLocationManager.off('locationEnabledChange', this.locationSwitchCallback!)
+      }
+    } catch (e) {
+      console.log("cy-Keepalive: 移除定位开关监听失败")
+    }
+
+    try {
+      geoLocationManager.stopContinuousLocation()
+    } catch (e) {
+      console.log("cy-Keepalive: 停止持续定位失败")
+    }
+
+    this.locationCallback = null
+    this.errorCallback = null
+    this.locationChangeCallback = null
+    this.locationSwitchCallback = null
+    console.log("cy-Keepalive: 鸿蒙定位服务已停止")
+  }
+
+  getLastKnownLocation(): LocationInfo | null {
+    if (this.bestLocation != null) {
+      return this.bestLocation
+    }
+
+    try {
+      let location = geoLocationManager.getLastLocation()
+      if (location != null) {
+        return this.convertLocation(location)
+      }
+    } catch (e) {
+      console.log("cy-Keepalive: 获取最后位置失败")
+    }
+
+    return null
+  }
+
+  isLocationEnabled(): boolean {
+    try {
+      return geoLocationManager.isLocationEnabled()
+    } catch (e) {
+      console.log("cy-Keepalive: 检查定位状态失败")
+      return false
+    }
+  }
+
+  requestLocationPermission(): void {
+    console.log("cy-Keepalive: 鸿蒙平台请通过权限管理模块请求定位权限")
+  }
+
+  private startContinuousLocation(): void {
+    try {
+      let requestInfo: geoLocationManager.ContinuousLocationRequest = {
+        interval: this.config.interval,
+        locationScenario: geoLocationManager.UserActivityScenario.NAVIGATION
+      }
+
+      if (this.config.priority == 0) {
+        requestInfo.locationScenario = geoLocationManager.UserActivityScenario.NAVIGATION
+      } else if (this.config.priority == 1) {
+        requestInfo.locationScenario = geoLocationManager.UserActivityScenario.AUTO_NAVIGATION
+      } else {
+        requestInfo.locationScenario = geoLocationManager.UserActivityScenario.DAILY_LIFE
+      }
+
+      this.locationChangeCallback = (location: geoLocationManager.Location) => {
+        this.onLocationResult(location)
+      }
+
+      this.locationSwitchCallback = (state: boolean) => {
+        if (!state && this.isTracking) {
+          console.log("cy-Keepalive: 鸿蒙定位服务已被关闭")
+          if (this.errorCallback != null) {
+            this.errorCallback!("定位服务已被关闭")
+          }
+        }
+      }
+
+      geoLocationManager.on('locationChange', requestInfo, this.locationChangeCallback)
+      geoLocationManager.on('locationEnabledChange', this.locationSwitchCallback)
+      geoLocationManager.startContinuousLocation(requestInfo)
+    } catch (e) {
+      console.log("cy-Keepalive: 启动持续定位失败: " + (e as BusinessError).message)
+      if (this.errorCallback != null) {
+        this.errorCallback!("启动持续定位失败")
+      }
+    }
+  }
+
+  @UTSJS.keepAlive
+  private onLocationResult(location: geoLocationManager.Location): void {
+    let newLocation = this.convertLocation(location)
+
+    if (this.isBetterLocation(newLocation, this.bestLocation)) {
+      this.bestLocation = newLocation
+      if (this.locationCallback != null) {
+        this.locationCallback!(newLocation)
+      }
+    } else {
+      console.log("cy-Keepalive: 鸿蒙忽略定位: 新位置精度不如当前最佳位置")
+    }
+  }
+
+  private isBetterLocation(newLocation: LocationInfo, currentBestLocation: LocationInfo | null): boolean {
+    if (currentBestLocation == null) {
+      return true
+    }
+
+    let timeDelta = newLocation.timestamp - currentBestLocation.timestamp
+    let isSignificantlyNewer = timeDelta > 30000
+    let isSignificantlyOlder = timeDelta < -30000
+    let isNewer = timeDelta > 0
+
+    if (isSignificantlyNewer) {
+      return true
+    }
+
+    if (isSignificantlyOlder) {
+      return false
+    }
+
+    let accuracyDelta = newLocation.accuracy - currentBestLocation.accuracy
+    let isLessAccurate = accuracyDelta > 0
+    let isMoreAccurate = accuracyDelta < 0
+    let isSignificantlyLessAccurate = accuracyDelta > 50
+
+    if (isMoreAccurate) {
+      return true
+    }
+
+    if (isNewer && !isLessAccurate) {
+      return true
+    }
+
+    if (isNewer && !isSignificantlyLessAccurate) {
+      return true
+    }
+
+    if (timeDelta > 60000) {
+      return true
+    }
+
+    return false
+  }
+
+  private convertLocation(location: geoLocationManager.Location): LocationInfo {
+    return {
+      latitude: location.latitude,
+      longitude: location.longitude,
+      altitude: location.altitude,
+      accuracy: location.accuracy,
+      speed: location.speed,
+      bearing: location.direction,
+      timestamp: Date.now(),
+      provider: "harmony"
+    }
+  }
+}

@@ -1,0 +1,152 @@
+export type BackgroundCallback = (isBackground: boolean) => void
+
+export type ScreenListenerCallback = (isScreenOn: boolean) => void
+
+export type NotificationClickCallback = (data: string) => void
+
+export type TimerCallback = () => void
+
+export type NotificationSettingCallback = (enabled: boolean) => void
+
+export type PermissionType =
+  | 'location'
+  | 'location_always'
+  | 'notification'
+  | 'battery_optimization'
+  | 'background_location'
+  | 'camera'
+  | 'microphone'
+  | 'storage'
+  | 'phone'
+  | 'contacts'
+
+export type PermissionStatus = {
+  granted: boolean
+  shouldShowRationale: boolean
+  canRequest: boolean
+}
+
+export type PermissionRequestResult = {
+  granted: boolean
+  permissions: UTSJSONObject
+}
+
+export type PermissionCallback = (granted: boolean) => void
+
+export type PermissionRequestCallback = (result: PermissionRequestResult) => void
+
+export type KeepAliveStatus = {
+  isRunning: boolean
+  runningTime: number
+  keepAliveType: string
+  processId: number
+}
+
+export type KeepAliveResult = {
+  success: boolean
+  message: string
+  status?: KeepAliveStatus
+}
+
+export type LocationInfo = {
+  latitude: number
+  longitude: number
+  altitude: number
+  accuracy: number
+  speed: number
+  bearing: number
+  timestamp: number
+  provider: string
+}
+
+export type LocationConfig = {
+  priority: number
+  interval: number
+  minDistance: number
+}
+
+export type LocationCallback = (location: LocationInfo) => void
+
+export type LocationErrorCallback = (error: string) => void
+
+export type NetworkStatusCallback = (isConnected: boolean) => void
+
+export type KeepAliveErrorCode = 9010001 | 9010002 | 9010003 | 9010004 | 9010005 | 9010006 | 9010007 | 9010008 | 9010009
+
+export interface KeepAliveFail extends IUniError {
+  errCode: KeepAliveErrorCode
+}
+
+export interface KeepLiveInterface {
+  setTitle(title: string): void
+  setContent(content: string): void
+  setSmallIcon(iconName: string): void
+  setLargeIcon(iconName: string): void
+  setChannelId(channelId: string): void
+  setChannelName(channelName: string): void
+  setChannelImportance(importance: number): void
+  setLockscreenVisibility(visibility: number): void
+  enableVibration(enable: boolean): void
+  setNotifaicationSoundEnable(enable: boolean): void
+  setNotifationId(id: number): void
+  setNotifationMsgGroup(group: string): void
+  setNotifationExterData(data: string): void
+  setAutoCancel(autoCancel: boolean): void
+  updateNotification(): void
+  cancelNotifation(id: number): void
+  cancelGroupNotifaon(group: string): void
+  register(): void
+  unregister(): void
+  restart(): void
+  isRunning(): boolean
+  checkAppNotification(): boolean
+  goNotificationSetting(): void
+  onOpenNotificationSetting(callback: NotificationSettingCallback): void
+  setWakeLock(type: number, tag: string): void
+  acquire(timeout: number): void
+  releaseAcquire(): void
+  isIgnoringBatteryOptimizations(): boolean
+  requestIgnoreBatteryOptimizations(): void
+  setBackgroundMusicEnabled(enabled: boolean): void
+  setMusicVol(vol: number): void
+  setMusicId(musicId: string): void
+  onAddBackgroundCallback(callback: BackgroundCallback): void
+  onAddScreenListenerCallback(callback: ScreenListenerCallback): void
+  onAddNotificationClickListener(callback: NotificationClickCallback): void
+  setAutoStartEnable(enable: boolean): void
+  doStartApplicationWithPackageName(packageName: string): void
+  hideRecentTask(hide: boolean): void
+  goAndroidSystemAppSetting(): void
+  setCrashRestartUIEnabled(enabled: boolean): void
+  wifilock(): void
+  wifiunlock(): void
+  toBackground(): void
+  getLiveTime(): number
+  onStartCSystemTimer(intervalSeconds: number, callback: TimerCallback): void
+  cancelCSystemTimer(): void
+  clearAllCTimer(): void
+  startAleraTask(startTime: number, interval: number, callback: TimerCallback): void
+  cancleAleraTask(): void
+
+  checkPermission(permission: PermissionType): PermissionStatus
+  requestPermission(permission: PermissionType, callback: PermissionCallback | null): void
+  hasPermissions(permissions: PermissionType[]): UTSJSONObject
+  requestPermissions(permissions: PermissionType[], callback: PermissionRequestCallback | null): void
+  openPermissionSettings(): void
+  openBatteryOptimizationSettings(): void
+  openAppSettings(): void
+  openLocationSettings(): void
+  setLocationConfig(config: LocationConfig): void
+  startLocationUpdates(callback: LocationCallback, errorCallback: LocationErrorCallback | null): void
+  stopLocationUpdates(): void
+  getLastKnownLocation(): LocationInfo | null
+  isLocationEnabled(): boolean
+  requestLocationPermission(): void
+  onNetworkStatusChange(callback: NetworkStatusCallback): void
+  setDebugLogEnabled(enabled: boolean): void
+  isDebugLogEnabled(): boolean
+  setLocationPollingInterval(intervalMs: number): void
+  getLocationPollingInterval(): number
+}
+
+export function KeepLive(): KeepLiveInterface

@@ -1,4 +1,4 @@
-﻿<script>
+<script>
   // 普通 script 块 — 声明 globalData（uni-app 要求）
   export default {
     globalData: {
@@ -24,20 +24,13 @@
   import { getWorkTime } from '@/api/gps'
   import { uploadLocation } from './api/userLocation'
   import { registerCid, unregisterCid } from './api/push'
-  import { getPendingCount, getPendingCountByType } from '@/api/dashboard'
+  import { getPendingCount, getPendingCountByType, getDashboardData } from '@/api/dashboard'
   import { hasApproveRole } from '@/constants/roles'
-  // #ifdef APP-PLUS
-  import {
-    showPendingApprovalNotification,
-    hidePendingApprovalNotification,
-    showApprovalResultNotification,
-    hideApprovalResultNotification,
-    hideAllNotifications,
-    checkNotificationPermission,
-    requestNotificationPermission,
-    getPluginVersion
-  } from '@/uni_modules/uts-native-notification'
-  // #endif
+  import { getLocalTrustedDeviceId } from '@/utils/TrustedDeviceService'
+  import { rememberClockLocation, warmClockLocation } from '@/utils/ClockLocationWarmup'
+  import { isHarmonyRuntime } from '@/utils/platform/runtime.js'
+  import HarmonyPermissionGuide from '@/utils/platform/permission/HarmonyPermissionGuide.js'
+  import { getNativeNotificationModule } from '@/platform-native/notification'
 
   const { proxy } = getCurrentInstance()
   const appPlatform = (() => {
@@ -48,8 +41,11 @@
     }
   })()
   const isIOSApp = appPlatform === 'ios'
-  const useNativeApprovalNotifications = appPlatform === 'android' || appPlatform === 'ios'
+  const isHarmonyApp = isHarmonyRuntime()
+  const useNativeApprovalNotifications = isHarmonyApp || appPlatform === 'android' || appPlatform === 'ios'
   const iosStartupDiagnostics = config.diagnostics?.iosStartup || {}
+  let trustedDeviceEnsureInFlight = false
+  let lastTrustedDeviceEnsureAt = 0
   const runtimeScope = typeof globalThis !== 'undefined' ? globalThis : {}
   const runtimeBootstrapState = runtimeScope.__QICHU_APP_BOOTSTRAP__ || {
     launchCount: 0,
@@ -80,6 +76,24 @@
     return Number.isFinite(raw) && raw >= 0 ? raw : fallback
   }
 
+  function ensureTrustedDeviceAfterSession(reason = 'foreground') {
+    if (!isIOSApp && !isHarmonyApp) return
+    const userStore = useUserStore()
+    if (!userStore.id || !getToken()) return
+    const now = Date.now()
+    if (trustedDeviceEnsureInFlight || now - lastTrustedDeviceEnsureAt < 45000) {
+      return
+    }
+    trustedDeviceEnsureInFlight = true
+    lastTrustedDeviceEnsureAt = now
+    if (!getLocalTrustedDeviceId(userStore.id)) {
+      trustedDeviceEnsureInFlight = false
+      return
+    }
+    diagnosticLog('trusted device cache kept', { reason })
+    trustedDeviceEnsureInFlight = false
+  }
+
   function runForegroundRuntimeServices() {
     if (LocationService.isTracking) {
       LocationService.resumeAfterWake()
@@ -87,14 +101,28 @@
     }
     const userStore = useUserStore()
     if (userStore.id && getToken()) {
-      useNotificationStore().fetchUnreadCount()
+      ensureTrustedDeviceAfterSession('foreground')
+      syncUnreadBadgeForCurrentSession('foreground')
       uploadStoredCid()
+    } else {
+      clearSessionBadgeState('foreground-no-session')
     }
     uploadCurrentLocationForWeb()
+    const locationBootstrapBusy = isIOSApp &&
+      typeof LocationService.isIOSGpsBootstrapBusy === 'function' &&
+      LocationService.isIOSGpsBootstrapBusy()
+    if (shouldSkipForegroundLocationUpload() && !locationBootstrapBusy) {
+      warmClockLocation({ reason: 'foreground' })
+    }
     waitForUserThenCheck(3)
   }
 
   function scheduleForegroundRuntimeServices(forceImmediate = false) {
+    if (isHarmonyApp) {
+      runtimeBootstrapState.servicesInitialized = true
+      runForegroundRuntimeServices()
+      return
+    }
     //#ifdef APP-PLUS
     if (!isIOSApp || forceImmediate) {
       runtimeBootstrapState.servicesInitialized = true
@@ -118,6 +146,14 @@
 
   function schedulePushBootstrap(delayMs = (isIOSApp ? getIosRuntimeNumber('pushInitDelayMs', 1200) : 0)) {
     //#ifdef APP-PLUS
+    schedulePushBootstrapInternal(delayMs)
+    //#endif
+    //#ifdef APP-HARMONY
+    schedulePushBootstrapInternal(delayMs)
+    //#endif
+  }
+
+  function schedulePushBootstrapInternal(delayMs) {
     if (runtimeBootstrapState.pushInitTimer) {
       clearTimeout(runtimeBootstrapState.pushInitTimer)
       runtimeBootstrapState.pushInitTimer = null
@@ -126,14 +162,24 @@
       runtimeBootstrapState.pushInitTimer = null
       initPush()
     }, delayMs)
-    //#endif
   }
 
   function retryPushBootstrap(reason) {
     //#ifdef APP-PLUS
+    retryPushBootstrapInternal(reason)
+    //#endif
+    //#ifdef APP-HARMONY
+    retryPushBootstrapInternal(reason)
+    //#endif
+  }
+
+  function retryPushBootstrapInternal(reason) {
     const maxRetryCount = getIosRuntimeNumber('pushMaxRetryCount', 3)
     if (runtimeBootstrapState.pushRetryCount >= maxRetryCount) {
       diagnosticLog('push bootstrap retries exhausted', { reason, retryCount: runtimeBootstrapState.pushRetryCount })
+      if (isHarmonyApp) {
+        HarmonyPermissionGuide.remindNotification()
+      }
       return
     }
     runtimeBootstrapState.pushInitialized = false
@@ -145,12 +191,23 @@
       retryDelayMs
     })
     schedulePushBootstrap(retryDelayMs)
-    //#endif
   }
 
   function registerPushMessageListener() {
     //#ifdef APP-PLUS
+    registerPushMessageListenerInternal()
+    //#endif
+    //#ifdef APP-HARMONY
+    registerPushMessageListenerInternal()
+    //#endif
+  }
+
+  function registerPushMessageListenerInternal() {
     if (runtimeBootstrapState.pushListenerRegistered) {
+      return
+    }
+    if (typeof uni.onPushMessage !== 'function') {
+      diagnosticLog('push listener unsupported')
       return
     }
     runtimeBootstrapState.pushListenerRegistered = true
@@ -165,7 +222,6 @@
         handlePushClick(data)
       }
     })
-    //#endif
   }
 
   let gpsCheckInProgress = false
@@ -174,6 +230,42 @@
   let appVisible = false
   let bannerView = null
   let bannerTimer = null
+  let nativeNotificationModuleLogged = false
+  const HARMONY_GPS_DECISION_STORAGE_KEY = 'harmony_gps_last_decision_v1'
+  const BUSINESS_NOTIFICATION_STORAGE_KEY = 'customer_business_notification_signature_v2'
+  const BUSINESS_NOTIFICATION_TYPES = [
+    'customer_next_follow',
+    'customer_pool_entered',
+    'customer_pool_warning',
+    'customer_assigned',
+    'customer_overdue_follow',
+    'agent_follow_todo'
+  ]
+
+  function recordHarmonyGpsDecision(stage, payload = {}) {
+    if (!isHarmonyApp) return
+    try {
+      const debugState = typeof LocationService.getDebugState === 'function'
+        ? LocationService.getDebugState()
+        : {}
+      uni.setStorageSync(HARMONY_GPS_DECISION_STORAGE_KEY, {
+        stage,
+        at: new Date().toISOString(),
+        payload,
+        debugState
+      })
+    } catch (e) {
+      console.warn('[GPS][Harmony] decision record failed:', e)
+    }
+  }
+  const BUSINESS_NOTIFICATION_PRIORITY = {
+    customer_pool_entered: 1,
+    customer_pool_warning: 2,
+    customer_assigned: 3,
+    customer_overdue_follow: 4,
+    customer_next_follow: 5,
+    agent_follow_todo: 6
+  }
   /**
    * 轮询检查待审批数量和审批结果未读数量，显示系统通知
    */
@@ -250,6 +342,7 @@
     try {
       // 获取原生GPS位置（精度10-50米）
       const location = await LocationService.getCurrentLocation()
+      rememberClockLocation(location, 'foreground-upload')
       console.log('[位置上传] 获取到位置:', location.latitude, location.longitude, '精度:', location.accuracy)
 
       // 上传到服务器
@@ -268,6 +361,233 @@
         return
       }
       console.error('[位置上传] 失败:', e.message || e)
+    }
+  }
+
+  function isBusinessNotificationType(type) {
+    return BUSINESS_NOTIFICATION_TYPES.includes(type)
+  }
+
+  function isUnreadMessage(item) {
+    const isRead = item?.isRead
+    if (isRead === undefined || isRead === null) return true
+    if (isRead === false) return true
+    if (typeof isRead === 'number') return isRead === 0
+    if (typeof isRead === 'string') return isRead === '0' || isRead.toLowerCase() === 'false'
+    return false
+  }
+
+  function getBusinessGroupUnreadCount(group) {
+    const explicit = Number(group?.unreadCount)
+    if (Number.isFinite(explicit) && explicit > 0) return Math.floor(explicit)
+    const items = Array.isArray(group?.items) ? group.items : []
+    return items.filter(isUnreadMessage).length
+  }
+
+  function normalizeNotificationCount(count) {
+    const value = Math.floor(Number(count) || 0)
+    return Math.max(0, value)
+  }
+
+  function formatNotificationCount(count) {
+    const value = normalizeNotificationCount(count)
+    return value > 99 ? '99+' : String(value)
+  }
+
+  function capNativeNotificationCount(count) {
+    return Math.min(99, normalizeNotificationCount(count))
+  }
+
+  function getTodoUnreadTotal(todoList) {
+    return (Array.isArray(todoList) ? todoList : [])
+      .reduce((sum, group) => {
+        const explicit = Number(group?.unreadCount)
+        if (Number.isFinite(explicit)) {
+          return sum + normalizeNotificationCount(explicit)
+        }
+        const items = Array.isArray(group?.items) ? group.items : []
+        return sum + items.filter(isUnreadMessage).length
+      }, 0)
+  }
+
+  function setAppIconBadgeNumber(count, reason = 'sync') {
+    if (!isIOSApp) return
+    const badgeCount = capNativeNotificationCount(count)
+    try {
+      callNativeNotification('setAppBadgeNumber', [badgeCount], { success: false, message: 'not supported' })
+      diagnosticLog('sync app badge', { reason, badgeCount })
+    } catch (e) {
+      console.warn('[iOSBadge] set badge failed:', e.message || e)
+    }
+  }
+
+  function syncUnreadBadgeFromCount(count, reason = 'sync') {
+    if (!isIOSApp) return
+    setAppIconBadgeNumber(count, reason)
+  }
+
+  async function syncUnreadBadgeForCurrentSession(reason = 'sync') {
+    if (!isIOSApp) return 0
+    const userStore = useUserStore()
+    const notificationStore = useNotificationStore()
+    if (!userStore.id || !getToken()) {
+      clearSessionBadgeState(reason + '-missing-session')
+      return 0
+    }
+    const total = await notificationStore.fetchUnreadCount()
+    setAppIconBadgeNumber(total, reason)
+    return total
+  }
+
+  function clearSessionBadgeState(reason = 'clear') {
+    const notificationStore = useNotificationStore()
+    if (typeof notificationStore.resetUnreadCount === 'function') {
+      notificationStore.resetUnreadCount()
+    } else {
+      notificationStore.setUnreadCount(0)
+    }
+    if (!isIOSApp) return
+    try {
+      hideAllNotifications()
+    } catch (e) {
+      console.warn('[iOSBadge] clear notifications failed:', e.message || e)
+    }
+    setAppIconBadgeNumber(0, reason)
+  }
+
+  function getLatestBusinessItem(group) {
+    const items = Array.isArray(group?.items) ? group.items : []
+    const unreadItems = items.filter(isUnreadMessage)
+    const source = unreadItems.length > 0 ? unreadItems : items
+    if (source.length === 0) return group
+    return source.slice().sort((a, b) => {
+      const ta = String(a?.time || '')
+      const tb = String(b?.time || '')
+      return tb.localeCompare(ta)
+    })[0]
+  }
+
+  function buildBusinessNotificationCandidate(todoList) {
+    const groups = (Array.isArray(todoList) ? todoList : [])
+      .filter(item => isBusinessNotificationType(item?.type))
+      .map(group => ({
+        group,
+        unreadCount: getBusinessGroupUnreadCount(group),
+        latest: getLatestBusinessItem(group)
+      }))
+      .filter(item => item.unreadCount > 0)
+
+    if (groups.length === 0) return null
+
+    const totalCount = groups.reduce((sum, item) => sum + item.unreadCount, 0)
+    groups.sort((a, b) => {
+      const pa = BUSINESS_NOTIFICATION_PRIORITY[a.group.type] || 99
+      const pb = BUSINESS_NOTIFICATION_PRIORITY[b.group.type] || 99
+      if (pa !== pb) return pa - pb
+      return String(b.latest?.time || '').localeCompare(String(a.latest?.time || ''))
+    })
+
+    const primary = groups[0]
+    const type = primary.group.type
+    const latest = primary.latest || primary.group
+    const businessId = latest.customerId || latest.businessId || latest.id || primary.group.customerId || primary.group.businessId || primary.group.id || 0
+    const baseTitle = primary.group.title || latest.title || '客户业务提醒'
+    const detail = latest.detail || latest.content || primary.group.detail || primary.group.content || ''
+    const displayCount = formatNotificationCount(totalCount)
+    const title = totalCount > 1 ? `客户业务提醒（${displayCount}条）` : baseTitle
+    const content = totalCount > 1
+      ? `${baseTitle}，还有${displayCount}条客户事项待处理`
+      : (detail || '您有客户业务待处理，请及时查看')
+    const signature = groups.map(item => {
+      const latestItem = item.latest || item.group
+      const id = latestItem.todoId || latestItem.customerId || latestItem.businessId || latestItem.id || ''
+      return [item.group.type, item.unreadCount, id, latestItem.time || ''].join(':')
+    }).join('|')
+
+    return {
+      businessType: type,
+      businessId,
+      customerId: businessId,
+      title,
+      content,
+      count: totalCount,
+      nativeCount: capNativeNotificationCount(totalCount),
+      displayCount,
+      signature
+    }
+  }
+
+  async function checkBusinessNotifications() {
+    const userStore = useUserStore()
+    if (!userStore.id || !getToken()) {
+      clearSessionBadgeState('business-no-session')
+      return
+    }
+
+    try {
+      const res = await getDashboardData()
+      const todoList = res?.data?.todoList || []
+      const unreadTotal = getTodoUnreadTotal(todoList)
+      useNotificationStore().setUnreadCount(unreadTotal)
+      syncUnreadBadgeFromCount(unreadTotal, 'business-dashboard')
+      const candidate = buildBusinessNotificationCandidate(todoList)
+      if (candidate) {
+        candidate.badgeCount = capNativeNotificationCount(unreadTotal)
+      }
+      const lastSignature = uni.getStorageSync(BUSINESS_NOTIFICATION_STORAGE_KEY) || ''
+
+      if (!candidate) {
+        if (lastSignature) {
+          hideCustomerBusinessNotification()
+          uni.removeStorageSync(BUSINESS_NOTIFICATION_STORAGE_KEY)
+        }
+        return
+      }
+
+      if (candidate.signature === lastSignature) {
+        return
+      }
+
+      const shown = showCustomerBusinessNotification(candidate)
+      if (shown) {
+        uni.setStorageSync(BUSINESS_NOTIFICATION_STORAGE_KEY, candidate.signature)
+      } else {
+        console.warn('[业务通知] 客户业务通知未显示，暂不记录签名，等待下次重试')
+      }
+    } catch (e) {
+      console.error('[业务通知] 检查失败:', e)
+    }
+  }
+
+  function showCustomerBusinessNotification(candidate) {
+    if (!useNativeApprovalNotifications) return false
+    if (!ensureNotificationPermission()) return false
+    try {
+      showBusinessNotification({
+        businessType: candidate.businessType,
+        businessId: candidate.businessId,
+        customerId: candidate.customerId,
+        title: candidate.title,
+        content: candidate.content,
+        count: candidate.badgeCount ?? candidate.nativeCount,
+        rawCount: candidate.count,
+        displayCount: candidate.displayCount
+      })
+      console.log('[业务通知] 客户业务通知显示, type=' + candidate.businessType + ', count=' + candidate.displayCount)
+      return true
+    } catch (e) {
+      console.error('[业务通知] 显示客户业务通知失败:', e.message || e)
+      return false
+    }
+  }
+
+  function hideCustomerBusinessNotification() {
+    if (!useNativeApprovalNotifications) return
+    try {
+      hideBusinessNotification({ businessType: 'customer_business' })
+      console.log('[业务通知] 客户业务通知已隐藏')
+    } catch (e) {
+      console.error('[业务通知] 隐藏客户业务通知失败:', e.message || e)
     }
   }
 
@@ -299,13 +619,128 @@
       if (!notificationPermissionAsked) {
         notificationPermissionAsked = true
         console.warn('[审批通知] 通知权限未开启，请求授权')
-        requestNotificationPermission()
+        try {
+          requestNotificationPermission()
+        } catch (e) {
+          console.error('[审批通知] 请求通知权限失败:', e.message || e)
+          return false
+        }
       } else {
         console.warn('[审批通知] 通知权限未开启，已请求过，不再打扰')
       }
       return false
     }
     return true
+  }
+
+  function callNativeNotification(method, args = [], fallback) {
+    const mod = useNativeApprovalNotifications ? getNativeNotificationModule() : null
+    if (mod && !nativeNotificationModuleLogged) {
+      nativeNotificationModuleLogged = true
+      try {
+        const version = typeof mod.getPluginVersion === 'function' ? mod.getPluginVersion() : 'unknown'
+        console.log('[审批通知] 原生通知模块已加载, version=' + version)
+      } catch (e) {
+        console.warn('[审批通知] 原生通知模块已加载，版本读取失败:', e.message || e)
+      }
+    }
+    const fn = mod && mod[method]
+    if (typeof fn !== 'function') {
+      if (fallback !== undefined) return fallback
+      throw new Error(`原生通知能力不可用: ${method}`)
+    }
+    return fn(...args)
+  }
+
+  function showPendingApprovalNotification(options) {
+    return callNativeNotification('showPendingApprovalNotification', [options])
+  }
+
+  function hidePendingApprovalNotification(options) {
+    return callNativeNotification('hidePendingApprovalNotification', [options], { success: false, message: 'not supported' })
+  }
+
+  function showApprovalResultNotification(options) {
+    return callNativeNotification('showApprovalResultNotification', [options])
+  }
+
+  function hideApprovalResultNotification(options) {
+    return callNativeNotification('hideApprovalResultNotification', [options], { success: false, message: 'not supported' })
+  }
+
+  function hideAllNotifications() {
+    return callNativeNotification('hideAllNotifications', [], { success: false, message: 'not supported' })
+  }
+
+  function showBusinessNotification(options) {
+    return callNativeNotification('showBusinessNotification', [options])
+  }
+
+  function hideBusinessNotification(options) {
+    return callNativeNotification('hideBusinessNotification', [options], { success: false, message: 'not supported' })
+  }
+
+  function checkNotificationPermission() {
+    return !!callNativeNotification('checkNotificationPermission', [], false)
+  }
+
+  function requestNotificationPermission() {
+    return callNativeNotification('requestNotificationPermission')
+  }
+
+  let harmonyNotificationUnsupportedLogged = false
+
+  function setHarmonyBadgeNumber(count) {
+    if (!isHarmonyApp || typeof uni.setAppBadgeNumber !== 'function') return
+    try {
+      uni.setAppBadgeNumber(Math.max(0, Number(count) || 0))
+    } catch (e) {
+      console.warn('[审批通知][Harmony] 设置角标失败:', e.message || e)
+    }
+  }
+
+  function showHarmonyApprovalNotification(type, count) {
+    if (!isHarmonyApp) return false
+    if (typeof uni.createPushMessage !== 'function') {
+      if (!harmonyNotificationUnsupportedLogged) {
+        harmonyNotificationUnsupportedLogged = true
+        console.warn('[审批通知][Harmony] createPushMessage 不可用，已降级为应用内提醒')
+      }
+      return false
+    }
+    const isPending = type === 'pending'
+    const safeCount = Math.max(1, Number(count) || 1)
+    const title = isPending ? '待审批提醒' : '审批结果提醒'
+    const content = isPending
+      ? `您有${safeCount}条待审批申请，请及时处理`
+      : `您有${safeCount}条审批结果未读`
+    try {
+      uni.createPushMessage({
+        title,
+        content,
+        payload: {
+          type: isPending ? 'pending_approval' : 'approval_result',
+          businessType: type,
+          count: safeCount
+        },
+        success() {
+          console.log('[审批通知][Harmony] 本地通知已创建, type=' + type + ', count=' + safeCount)
+        },
+        fail(error) {
+          console.warn('[审批通知][Harmony] 本地通知创建失败:', error?.errMsg || error)
+        }
+      })
+      setHarmonyBadgeNumber(safeCount)
+      return true
+    } catch (e) {
+      console.warn('[审批通知][Harmony] 本地通知异常:', e.message || e)
+      return false
+    }
+  }
+
+  function clearHarmonyApprovalNotification() {
+    if (!isHarmonyApp) return
+    setHarmonyBadgeNumber(0)
   }
 
   function initInAppBanner() {
@@ -401,7 +836,6 @@
    */
   function showPendingNotification(totalCount) {
     showInAppBanner('pending', totalCount)
-    //#ifdef APP-PLUS
     if (!useNativeApprovalNotifications) return
     if (!ensureNotificationPermission()) return
     try {
@@ -414,14 +848,13 @@
     } catch (e) {
       console.error('[审批通知] 显示待审批通知失败:', e.message || e)
     }
-    //#endif
   }
 
   /**
    * 隐藏待审批通知
    */
   function hidePendingNotification() {
-    //#ifdef APP-PLUS
+    clearHarmonyApprovalNotification()
     if (!useNativeApprovalNotifications) return
     try {
       hidePendingApprovalNotification({ businessType: 'pending' })
@@ -429,7 +862,6 @@
     } catch (e) {
       console.error('[审批通知] 隐藏待审批通知失败:', e.message || e)
     }
-    //#endif
   }
 
   /**
@@ -437,7 +869,6 @@
    */
   function showApprovalResultNotif(count) {
     showInAppBanner('approval_result', count)
-    //#ifdef APP-PLUS
     if (!useNativeApprovalNotifications) return
     if (!ensureNotificationPermission()) return
     try {
@@ -451,14 +882,13 @@
     } catch (e) {
       console.error('[审批通知] 显示审批结果通知失败:', e.message || e)
     }
-    //#endif
   }
 
   /**
    * 隐藏所有通知
    */
   function hideAllPendingNotifications() {
-    //#ifdef APP-PLUS
+    clearHarmonyApprovalNotification()
     if (!useNativeApprovalNotifications) return
     try {
       hideAllNotifications()
@@ -466,14 +896,13 @@
     } catch (e) {
       console.error('[审批通知] 隐藏所有通知失败:', e.message || e)
     }
-    //#endif
   }
 
   /**
    * 隐藏指定类型的通知
    */
   function hideNotification(businessType) {
-    //#ifdef APP-PLUS
+    clearHarmonyApprovalNotification()
     if (!useNativeApprovalNotifications) return
     try {
       hidePendingApprovalNotification({ businessType: businessType })
@@ -481,7 +910,6 @@
     } catch (e) {
       console.error('[审批通知] 隐藏通知失败:', e.message || e)
     }
-    //#endif
   }
 
   /**
@@ -500,6 +928,13 @@
     checkPendingApprovals()
     TimerManager.add('pendingCount', checkPendingApprovals, 60000)
     console.log('[审批通知] 轮询已启动，每60秒检查一次')
+  }
+
+  function startBusinessNotificationPolling() {
+    TimerManager.remove('businessNotification')
+    checkBusinessNotifications()
+    TimerManager.add('businessNotification', checkBusinessNotifications, 120000)
+    console.log('[业务通知] 客户业务通知轮询已启动，每120秒检查一次')
   }
 
   function parseTimeToMinutes(timeStr, fallback = 0) {
@@ -532,13 +967,12 @@
 
     const morningOff = hasOffOnlyRecord(morningRecords)
 
-    const hasClockInRecord = clockInRecords.length > 0
     const hasValidClockInRecord = clockInRecords.some(r => !isOffRecord(r))
-    const afternoonLockedByClockIn = hasClockInRecord && !hasValidClockInRecord
+    const hasValidClockOutRecord = clockOutRecords.some(r => !isOffRecord(r))
     const afternoonOff = hasOffOnlyRecord(clockOutRecords)
-    const allowAfternoon = !afternoonLockedByClockIn && !afternoonOff
+    const allowAfternoon = hasValidClockInRecord && !hasValidClockOutRecord && !afternoonOff
 
-    return { allowMorning: !morningOff, allowAfternoon, hasRecords: true }
+    return { allowMorning: hasValidClockInRecord && !morningOff, allowAfternoon, hasRecords: true }
   }
 
   function resolveAfternoonCheckinEnd(timeData) {
@@ -573,6 +1007,12 @@
     TimerManager.addTimeout('gpsSchedule', checkAndStartGpsTracking, delay)
   }
 
+  function scheduleGpsStartRetry(reason = '', delayMs = 15000) {
+    TimerManager.remove('gpsStartRetry')
+    TimerManager.addTimeout('gpsStartRetry', checkAndStartGpsTracking, delayMs)
+    console.warn(`[GPS] Tracking will retry in ${delayMs}ms: ${reason || 'unknown reason'}`)
+  }
+
   onLaunch(() => {
     runtimeBootstrapState.launchCount += 1
     runtimeBootstrapState.launchStartedAt = Date.now()
@@ -586,18 +1026,41 @@
     schedulePushBootstrap()
     registerRuntimeListeners()
     initApp()
+    remindHarmonyNotificationPermission()
   })
+
+  function remindHarmonyNotificationPermission() {
+    if (!isHarmonyApp || !getToken()) return
+    setTimeout(() => {
+      HarmonyPermissionGuide.remindNotification()
+    }, 1200)
+  }
 
   /**
    * 初始化 uni-push 推送（仅 APP 端生效）
    */
   function initPush() {
     //#ifdef APP-PLUS
+    initPushInternal()
+    //#endif
+    //#ifdef APP-HARMONY
+    initPushInternal()
+    //#endif
+  }
+
+  function initPushInternal() {
     if (isIosDiagnosticEnabled('disablePushBootstrap')) {
       diagnosticLog('skip push bootstrap')
       return
     }
     registerPushMessageListener()
+    if (typeof uni.getPushClientId !== 'function') {
+      diagnosticLog('push cid unsupported')
+      if (isHarmonyApp) {
+        HarmonyPermissionGuide.remindNotification()
+      }
+      return
+    }
     if (iosStartupDiagnostics.guardBootstrapRegistration !== false && runtimeBootstrapState.pushInitialized) {
       diagnosticLog('skip duplicate push bootstrap')
       return
@@ -623,10 +1086,12 @@
       },
       fail: (err) => {
         console.error('[Push] 获取CID失败:', err)
+        if (isHarmonyApp) {
+          HarmonyPermissionGuide.remindNotification()
+        }
         retryPushBootstrap(err?.errMsg || 'getPushClientId-failed')
       }
     })
-    //#endif
   }
 
   function registerRuntimeListeners() {
@@ -641,14 +1106,20 @@
         LocationService.stopTracking()
         TimerManager.remove('gpsSchedule')
         TimerManager.remove('pendingCount')
+        TimerManager.remove('businessNotification')
+        hideCustomerBusinessNotification()
+        clearSessionBadgeState('logout')
         notificationPermissionAsked = false
+        uni.removeStorageSync(BUSINESS_NOTIFICATION_STORAGE_KEY)
         unbindPushCid()
       } catch (e) {
         console.warn('[GPS] 登出停止追踪', e)
       }
     })
     uni.$on('sessionReadyForGps', () => {
-      if (isIOSApp) {
+      remindHarmonyNotificationPermission()
+      if (isIOSApp || isHarmonyApp) {
+        ensureTrustedDeviceAfterSession('sessionReadyForGps')
         scheduleForegroundRuntimeServices()
       } else {
         setTimeout(() => {
@@ -657,15 +1128,28 @@
       }
     })
     uni.$on('userLoginSuccess', () => {
-      if (isIOSApp) {
+      if (isIOSApp || isHarmonyApp) {
+        ensureTrustedDeviceAfterSession('userLoginSuccess')
         scheduleForegroundRuntimeServices()
       } else {
         uploadStoredCid()
-        startPendingCountPolling()
       }
+      startPendingCountPolling()
+      startBusinessNotificationPolling()
     })
     uni.$on('refreshApprovalNotification', () => {
       checkPendingApprovals()
+    })
+    uni.$on('refreshBusinessNotification', () => {
+      checkBusinessNotifications()
+    })
+    uni.$on('notificationUnreadChanged', (count) => {
+      syncUnreadBadgeFromCount(count, 'store-event')
+    })
+    uni.$on('harmonyGpsEnsureTracking', () => {
+      if (!isHarmonyApp) return
+      recordHarmonyGpsDecision('event:ensureTracking')
+      checkAndStartGpsTracking()
     })
   }
 
@@ -691,6 +1175,21 @@
           uni.navigateTo({
             url: `/pages/approval/detail?id=${payload.id}&type=${payload.businessType}`
           })
+        } else if (payload.type === 'customer') {
+          const customerId = payload.customerId || payload.businessId || payload.id
+          if (customerId) {
+            uni.navigateTo({
+              url: `/pages/customer/detail?id=${customerId}`
+            })
+          } else {
+            uni.switchTab({
+              url: '/pages/messages/index'
+            })
+          }
+        } else if (payload.type === 'attendance_risk') {
+          uni.switchTab({
+            url: '/pages/messages/index'
+          })
         } else if (payload.type === 'message') {
           // 跳转消息中心
           uni.switchTab({
@@ -709,7 +1208,7 @@
   async function uploadPushCid(cid) {
     if (!cid) return
     try {
-      await registerCid({ cid, platform: isIOSApp ? 'ios' : 'android' })
+      await registerCid({ cid, platform: isHarmonyApp ? 'harmony' : isIOSApp ? 'ios' : 'android' })
       console.log('[Push] CID上传成功')
     } catch (e) {
       console.error('[Push] CID上传失败:', e)
@@ -743,6 +1242,19 @@
     diagnosticLog('show', { isTracking: LocationService.isTracking, hasBannerView: !!bannerView })
     appVisible = true
     //#ifdef APP-PLUS
+    schedulePushBootstrapIfMissing()
+    //#endif
+    //#ifdef APP-HARMONY
+    schedulePushBootstrapIfMissing()
+    //#endif
+    scheduleForegroundRuntimeServices()
+    const userStore = useUserStore()
+    if (userStore.id && getToken() && !LocationService.isTracking) {
+      TimerManager.addTimeout('gpsShowCheck', checkAndStartGpsTracking, 1200)
+    }
+  })
+
+  function schedulePushBootstrapIfMissing() {
     if (!isIosDiagnosticEnabled('disablePushBootstrap')) {
       const cachedCid = `${uni.getStorageSync('push_cid') || ''}`.trim()
       if (!cachedCid && !runtimeBootstrapState.pushInitialized) {
@@ -750,9 +1262,7 @@
         schedulePushBootstrap(isIOSApp ? 800 : 200)
       }
     }
-    //#endif
-    scheduleForegroundRuntimeServices()
-  })
+  }
 
   onHide(() => {
     diagnosticLog('hide', { isTracking: LocationService.isTracking, hasBannerView: !!bannerView })
@@ -788,15 +1298,17 @@
       const userStore = useUserStore()
       if (userStore.id && getToken()) {
         console.log('[GPS启动] 用户已登录 id=' + userStore.id + '，开始检查打卡状态')
-        if (isIOSApp && !runtimeBootstrapState.servicesInitialized) {
-          console.log('[GPS启动] iOS 前台服务尚未稳定，延后GPS检查')
+        ensureTrustedDeviceAfterSession('waitForUserThenCheck')
+        if ((isIOSApp || isHarmonyApp) && !runtimeBootstrapState.servicesInitialized) {
+          console.log('[GPS启动] APP 前台服务尚未稳定，延后GPS检查')
           scheduleForegroundRuntimeServices()
         } else {
           checkAndStartGpsTracking()
           startPendingCountPolling()
+          startBusinessNotificationPolling()
         }
         // 获取消息未读数，用于TabBar红点显示
-        useNotificationStore().fetchUnreadCount()
+        syncUnreadBadgeForCurrentSession('waitForUserThenCheck')
       } else if (retryCount < maxRetries) {
         retryCount++
         console.log('[GPS启动] 等待用户登录... 重试' + retryCount + '/' + maxRetries)
@@ -814,7 +1326,10 @@
    */
   async function checkAndStartGpsTracking() {
     const userStore = useUserStore()
-    if (!userStore.id || !getToken()) return
+    if (!userStore.id || !getToken()) {
+      recordHarmonyGpsDecision('skip-missing-session', { hasUserId: !!userStore.id, hasToken: !!getToken() })
+      return
+    }
     if (gpsCheckInProgress) {
       setTimeout(() => checkAndStartGpsTracking(), 700)
       return
@@ -857,6 +1372,7 @@
           LocationService.stopTracking()
         }
         console.log('[GPS] No attendance record today; tracking disabled')
+        recordHarmonyGpsDecision('skip-no-attendance-record', { userId: uid, recordCount: records.length })
         scheduleNextGpsCheck(workStartTime, morningEnd, afternoonStart, workEndTime, afternoonCheckinEnd)
         return
       }
@@ -876,6 +1392,24 @@
       const shouldTrackNow = inMorningWindow || inAfternoonWindow
       const trackMode = records.some(r => Number(r.isFieldWork) === 1) ? 2 : 1
       const gpsPolicy = getGpsPlatformPolicy()
+      recordHarmonyGpsDecision('check', {
+        userId: uid,
+        hasRecords,
+        recordCount: records.length,
+        allowMorning,
+        allowAfternoon,
+        nowMinutes,
+        startMinutes,
+        morningEndMinutes,
+        afternoonStartMinutes,
+        endMinutes,
+        inMorningWindow,
+        inAfternoonWindow,
+        shouldTrackNow,
+        trackMode,
+        gpsAutoStartEnabled: gpsPolicy.gpsAutoStartEnabled,
+        harmonyTrackingMode: gpsPolicy.harmonyTrackingMode || ''
+      })
 
       if (gpsPolicy.isIOS && gpsPolicy.iosNativeTrackingEnabled) {
         const launchElapsed = Math.max(0, Date.now() - (runtimeBootstrapState.launchStartedAt || Date.now()))
@@ -898,27 +1432,37 @@
           stopUnifiedGpsTracking()
         }
         console.warn('[GPS][iOS] ' + gpsPolicy.stableModeMessage)
+        recordHarmonyGpsDecision('skip-policy-disabled', { harmonyTrackingMode: gpsPolicy.harmonyTrackingMode || '' })
         scheduleNextGpsCheck(workStartTime, morningEnd, afternoonStart, workEndTime, afternoonCheckinEnd)
         return
       }
 
       if (shouldTrackNow) {
         if (!LocationService.isTracking) {
-          startUnifiedGpsTracking({ interval: 15000, callback: null, trackMode, source: 'App.vue:auto-check' })
+          const startResult = startUnifiedGpsTracking({ interval: 15000, callback: null, trackMode, source: 'App.vue:auto-check' })
           if (LocationService.isTracking) {
             console.log('[GPS] Tracking started')
+            recordHarmonyGpsDecision('started', { trackMode })
           } else {
-            console.warn('[GPS] Tracking start failed')
+            console.warn('[GPS] Tracking start failed:', startResult?.reason || 'unknown')
+            recordHarmonyGpsDecision('start-failed', { reason: startResult?.reason || 'unknown' })
+            scheduleGpsStartRetry(startResult?.reason || 'start failed')
           }
         } else {
+          if (isHarmonyApp && typeof LocationService.ensureHarmonyTrackingAlive === 'function') {
+            LocationService.ensureHarmonyTrackingAlive('app-auto-check')
+            recordHarmonyGpsDecision('already-running-ensure')
+          }
           console.log('[GPS] Tracking already running')
         }
       } else {
         if (LocationService.isTracking) {
           stopUnifiedGpsTracking()
           console.log('[GPS] Not in tracking window; stopped')
+          recordHarmonyGpsDecision('stopped-outside-window')
         } else {
           console.log('[GPS] Not in tracking window; keep stopped')
+          recordHarmonyGpsDecision('keep-stopped-outside-window')
         }
       }
 

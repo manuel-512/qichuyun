@@ -4,16 +4,21 @@
  */
 
 // 审批角色（可审批请假/补卡/调休）
-export const APPROVER_ROLE_KEYS = ['admin', 'general_manager', 'admin_manager', 'admin_staff']
+export const APPROVER_ROLE_KEYS = ['admin', 'general_manager', 'admin_manager']
 
-// 总经理级别（二级审批 + 大额调休审批）
+// 总经理级别（请假/调休>=3天审批）
 export const GM_ROLE_KEYS = ['admin', 'general_manager']
 
+export const GPS_VIEW_ALL_KEYS = ['admin', 'general_manager', 'admin_manager']
+
 // 可查看全员考勤的角色
-export const ATTENDANCE_VIEW_ALL_KEYS = ['admin', 'general_manager', 'admin_manager', 'admin_staff', 'finance_manager']
+export const ATTENDANCE_VIEW_ALL_KEYS = ['admin', 'general_manager', 'admin_manager', 'finance_manager']
 
 // 可查看全员薪资的角色
 export const SALARY_VIEW_ALL_KEYS = ['admin', 'general_manager', 'finance_manager', 'finance_staff']
+
+// 可查看全员考勤设备的角色
+export const TRUSTED_DEVICE_VIEW_ALL_KEYS = ['admin', 'general_manager', 'admin_manager']
 
 // 免打卡角色
 export const CLOCK_EXEMPT_KEYS = ['general_manager']
@@ -55,6 +60,10 @@ export function hasGMRole(roles) {
   return roles && roles.some(r => GM_ROLE_KEYS.includes(r))
 }
 
+export function hasGpsViewAllRole(roles, deptId) {
+  return Number(deptId) === 101 || (roles && roles.some(r => GPS_VIEW_ALL_KEYS.includes(r)))
+}
+
 /**
  * 判断角色数组是否可查看全员薪资
  * @param {Array} roles - 用户角色key数组
@@ -62,6 +71,15 @@ export function hasGMRole(roles) {
  */
 export function hasSalaryViewAllRole(roles) {
   return roles && roles.some(r => SALARY_VIEW_ALL_KEYS.includes(r))
+}
+
+/**
+ * 判断角色数组是否可查看全员考勤设备
+ * @param {Array} roles - 用户角色key数组
+ * @returns {Boolean}
+ */
+export function hasTrustedDeviceViewAllRole(roles) {
+  return roles && roles.some(r => TRUSTED_DEVICE_VIEW_ALL_KEYS.includes(r))
 }
 
 /**

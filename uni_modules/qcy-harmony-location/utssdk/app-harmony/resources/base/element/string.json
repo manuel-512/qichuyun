@@ -1,0 +1,16 @@
+{
+  "string": [
+    {
+      "name": "qcy_location_permission_reason",
+      "value": "需要获取位置信息用于考勤打卡和轨迹记录"
+    },
+    {
+      "name": "qcy_background_location_permission_reason",
+      "value": "需要在后台获取位置信息用于工作时段轨迹追踪"
+    },
+    {
+      "name": "qcy_background_running_permission_reason",
+      "value": "需要后台运行以持续记录和上传工作时段轨迹"
+    }
+  ]
+}

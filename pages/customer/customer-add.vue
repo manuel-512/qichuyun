@@ -3,6 +3,20 @@
     <!-- 背景光斑 -->
     <view class="ambient-blob"></view>
 
+    <!-- 快速导入 -->
+    <view class="form-card import-card" v-if="!isEdit">
+      <view class="import-main">
+        <view>
+          <view class="card-title import-title">快速导入</view>
+          <text class="import-desc">选择Excel文件，自动识别字段并填充下方表单</text>
+        </view>
+        <button class="import-btn" @click="handleExcelImport" :disabled="importing">
+          {{ importing ? '识别中...' : '从Excel导入' }}
+        </button>
+      </view>
+      <view class="import-tip" v-if="importFileName">已识别：{{ importFileName }}</view>
+    </view>
+
     <!-- 基本信息 -->
     <view class="form-card">
       <view class="card-title">基本信息</view>
@@ -20,30 +34,63 @@
       </view>
       <view class="form-item">
         <text class="form-label">性别</text>
-        <picker :range="genderOptions" @change="e => form.gender = genderOptions[e.detail.value]">
+        <AppPickerField v-model="form.gender" :options="genderOptions" title="选择性别">
           <view class="picker-row">
             <text :class="form.gender ? 'picker-value' : 'picker-placeholder'">{{ form.gender || '请选择' }}</text>
             <text class="picker-arrow">›</text>
           </view>
-        </picker>
+        </AppPickerField>
+      </view>
+      <view class="form-item half-row">
+        <view class="half-item">
+          <text class="form-label">出生日期</text>
+          <AppPickerField v-model="form.birthDate" type="date" title="选择出生日期" @change="handleBirthDateChange">
+            <view class="picker-row">
+              <text :class="form.birthDate ? 'picker-value' : 'picker-placeholder'">{{ form.birthDate || '请选择' }}</text>
+              <text class="picker-arrow">›</text>
+            </view>
+          </AppPickerField>
+        </view>
+        <view class="half-item">
+          <text class="form-label">星座</text>
+          <input class="form-input" v-model="form.constellation" placeholder="自动生成" disabled />
+        </view>
       </view>
       <view class="form-item">
-        <text class="form-label">意向等级</text>
-        <picker :range="intentionOptions" range-key="label" @change="e => form.intention = intentionOptions[e.detail.value].value">
+        <text class="form-label">意向</text>
+        <AppPickerField v-model="form.intention" :options="intentionOptions" title="选择意向">
           <view class="picker-row">
             <text :class="form.intention ? 'picker-value' : 'picker-placeholder'">{{ getIntentionLabel(form.intention) || '请选择' }}</text>
             <text class="picker-arrow">›</text>
           </view>
-        </picker>
+        </AppPickerField>
+      </view>
+      <view class="form-item">
+        <text class="form-label">客户分类</text>
+        <AppPickerField v-model="form.customerCategory" :options="categoryOptions" title="选择客户分类">
+          <view class="picker-row">
+            <text :class="form.customerCategory ? 'picker-value' : 'picker-placeholder'">{{ getCategoryLabel(form.customerCategory) || '请选择' }}</text>
+            <text class="picker-arrow">›</text>
+          </view>
+        </AppPickerField>
       </view>
       <view class="form-item">
         <text class="form-label">客户状态</text>
-        <picker :range="statusOptions" range-key="label" @change="e => form.customerStatus = statusOptions[e.detail.value].value">
+        <AppPickerField v-model="form.customerStatus" :options="statusOptions" title="选择客户状态">
           <view class="picker-row">
             <text :class="form.customerStatus != null ? 'picker-value' : 'picker-placeholder'">{{ getStatusLabel(form.customerStatus) || '请选择' }}</text>
             <text class="picker-arrow">›</text>
           </view>
-        </picker>
+        </AppPickerField>
+      </view>
+      <view class="form-item">
+        <text class="form-label">状态</text>
+        <AppPickerField v-model="form.visitStatus" :options="visitStatusOptions" title="选择到访状态">
+          <view class="picker-row">
+            <text :class="form.visitStatus ? 'picker-value' : 'picker-placeholder'">{{ form.visitStatus || '请选择' }}</text>
+            <text class="picker-arrow">›</text>
+          </view>
+        </AppPickerField>
       </view>
     </view>
 
@@ -57,6 +104,16 @@
       <view class="form-item">
         <text class="form-label">所在区域</text>
         <input class="form-input" v-model="form.region" placeholder="请输入所在区域" />
+      </view>
+      <view class="form-item half-row">
+        <view class="half-item">
+          <text class="form-label">土地类别</text>
+          <input class="form-input" v-model="form.landCategory" placeholder="请输入土地类别" />
+        </view>
+        <view class="half-item">
+          <text class="form-label">供地/产业园</text>
+          <input class="form-input" v-model="form.landSupplyPark" placeholder="请输入产业园" />
+        </view>
       </view>
       <view class="form-item">
         <text class="form-label">行业类型</text>
@@ -75,6 +132,10 @@
           <text class="form-label">税收(万)</text>
           <input class="form-input" v-model="form.taxRevenue" placeholder="0" type="digit" />
         </view>
+      </view>
+      <view class="form-item">
+        <text class="form-label">注册金(万)</text>
+        <input class="form-input" v-model="form.registeredCapital" placeholder="请输入注册资本" type="digit" />
       </view>
     </view>
 
@@ -105,9 +166,25 @@
           <input class="form-input" v-model="form.requiredLayout" placeholder="如：独栋" />
         </view>
       </view>
-      <view class="form-item">
-        <text class="form-label">停车位</text>
-        <input class="form-input" v-model="form.parkingSpaces" placeholder="0" type="number" />
+      <view class="form-item half-row">
+        <view class="half-item">
+          <text class="form-label">需求楼层</text>
+          <input class="form-input" v-model="form.requiredFloor" placeholder="如：1-3层" />
+        </view>
+        <view class="half-item">
+          <text class="form-label">宿舍间数</text>
+          <input class="form-input" v-model="form.dormitoryCount" placeholder="0" type="number" />
+        </view>
+      </view>
+      <view class="form-item half-row">
+        <view class="half-item">
+          <text class="form-label">停车位</text>
+          <input class="form-input" v-model="form.parkingSpaces" placeholder="0" type="number" />
+        </view>
+        <view class="half-item">
+          <text class="form-label">需求说明</text>
+          <input class="form-input" v-model="form.requiredSpaceNote" placeholder="如：整栋/连层" />
+        </view>
       </view>
     </view>
 
@@ -119,8 +196,16 @@
         <textarea class="form-textarea" v-model="form.painPoints" placeholder="请描述客户当前痛点..." :maxlength="500" />
       </view>
       <view class="form-item">
+        <text class="form-label">成交抗性</text>
+        <textarea class="form-textarea" v-model="form.dealResistance" placeholder="请记录影响成交的阻力..." :maxlength="500" />
+      </view>
+      <view class="form-item">
         <text class="form-label">客情概览</text>
         <textarea class="form-textarea" v-model="form.customerSituation" placeholder="请描述客户整体情况..." :maxlength="1000" />
+      </view>
+      <view class="form-item">
+        <text class="form-label">备注</text>
+        <textarea class="form-textarea" v-model="form.remark" placeholder="请输入备注..." :maxlength="500" />
       </view>
     </view>
 
@@ -146,12 +231,12 @@
       <view class="card-title">跟进信息</view>
       <view class="form-item">
         <text class="form-label">到访日期</text>
-        <picker mode="date" :value="form.visitDate" @change="e => form.visitDate = e.detail.value">
+        <AppPickerField v-model="form.visitDate" type="date" title="选择到访日期">
           <view class="picker-row">
             <text :class="form.visitDate ? 'picker-value' : 'picker-placeholder'">{{ form.visitDate || '请选择日期' }}</text>
             <text class="picker-arrow">›</text>
           </view>
-        </picker>
+        </AppPickerField>
       </view>
       <view class="form-item">
         <text class="form-label">到访渠道</text>
@@ -162,17 +247,17 @@
         <input class="form-input" v-model="form.visitCount" placeholder="0" type="number" />
       </view>
       <view class="form-item">
-        <text class="form-label">客户类别</text>
-        <input class="form-input" v-model="form.customerCategory" placeholder="如：园区招商/厂房租赁" />
+        <text class="form-label">跟单员</text>
+        <input class="form-input" v-model="form.follower" placeholder="请输入跟单员" />
       </view>
       <view class="form-item">
         <text class="form-label">下次跟进</text>
-        <picker mode="date" :value="nextFollowDate" @change="e => nextFollowDate = e.detail.value">
+        <AppPickerField v-model="nextFollowDate" type="date" title="选择下次跟进日期">
           <view class="picker-row">
             <text :class="nextFollowDate ? 'picker-value' : 'picker-placeholder'">{{ nextFollowDate || '请选择日期' }}</text>
             <text class="picker-arrow">›</text>
           </view>
-        </picker>
+        </AppPickerField>
       </view>
     </view>
 
@@ -182,59 +267,85 @@
         {{ submitting ? '提交中...' : (isEdit ? '保存修改' : '新增客户') }}
       </button>
     </view>
+    <AppOverlayHost />
   </view>
 </template>
 
 <script setup>
-import { ref, getCurrentInstance } from 'vue'
+import { ref, getCurrentInstance, watch } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
-import { addCustomer, updateCustomer, getCustomer, listCustomer } from '@/api/customer'
+import { addCustomer, updateCustomer, getCustomer, listCustomer, importCustomerPreview } from '@/api/customer'
 import { getCustomerIndustryChain, saveCustomerIndustryChain } from '@/api/customerIndustryChain'
 import { canCustomerAdd, canCustomerEdit } from '@/utils/customerPerms'
+import { getConstellation } from '@/utils/constellation'
+import { chooseExcelFile, isCancelError } from '@/utils/ExcelFilePicker'
+import AppPickerField from '@/components/AppPickerField.vue'
+import AppOverlayHost from '@/components/AppOverlayHost.vue'
 
 const { proxy } = getCurrentInstance()
 const isEdit = ref(false)
 const submitting = ref(false)
+const importing = ref(false)
+const importFileName = ref('')
 const nextFollowDate = ref('')
 
 const genderOptions = ['男', '女']
 const intentionOptions = [
-  { label: 'A类客户（高意向）', value: 'A类客户' },
-  { label: 'B类客户（中意向）', value: 'B类客户' },
-  { label: 'C类客户（低意向）', value: 'C类客户' },
-  { label: 'D类客户（待培育）', value: 'D类客户' }
+  { label: '高', value: '高' },
+  { label: '一般', value: '一般' },
+  { label: '无', value: '无' },
+  { label: '非本案客户', value: '非本案客户' }
+]
+const categoryOptions = [
+  { label: 'A类客户', value: 'A' },
+  { label: 'B类客户', value: 'B' },
+  { label: 'C类客户', value: 'C' },
+  { label: 'D类客户', value: 'D' }
 ]
 const statusOptions = [
   { label: '潜在客户', value: 0 },
   { label: '意向客户', value: 1 },
   { label: '成交客户', value: 2 }
 ]
+const visitStatusOptions = ['到访', '非到访', '交付', '签约'].map(v => ({ label: v, value: v }))
 
 const form = ref({
   customerName: '',
   contactPerson: '',
   contactPhone: '',
   gender: '',
+  birthDate: '',
+  constellation: '',
   intention: '',
+  customerCategory: '',
   customerStatus: 0,
+  visitStatus: '',
   companyAddress: '',
   region: '',
+  landCategory: '',
+  landSupplyPark: '',
   industryType: '',
   mainProducts: '',
   outputValue: '',
   taxRevenue: '',
+  registeredCapital: '',
   siteNature: '',
   area: '',
   rent: '',
   requiredArea: '',
+  requiredFloor: '',
+  requiredSpaceNote: '',
   requiredLayout: '',
+  dormitoryCount: '',
   parkingSpaces: '',
   painPoints: '',
+  dealResistance: '',
   customerSituation: '',
   visitDate: '',
   visitChannel: '',
   visitCount: '',
-  customerCategory: ''
+  follower: '',
+  remark: ''
 })
 
 const chainForm = ref({
@@ -249,10 +360,101 @@ function getIntentionLabel(val) {
   return found ? found.label : val
 }
 
+function getCategoryLabel(val) {
+  if (!val) return ''
+  const normalized = normalizeCategoryValue(val)
+  const found = categoryOptions.find(o => o.value === normalized)
+  return found ? found.label : val
+}
+
 function getStatusLabel(val) {
   if (val == null) return ''
   const found = statusOptions.find(o => o.value === val)
   return found ? found.label : ''
+}
+
+function migrateLegacyCategory() {
+  const raw = String(form.value.intention || '').trim()
+  const match = raw.match(/^([A-D])类客户$/)
+  if (match) {
+    if (!form.value.customerCategory) form.value.customerCategory = match[1]
+    form.value.intention = ''
+  }
+  form.value.customerCategory = normalizeCategoryValue(form.value.customerCategory)
+}
+
+function normalizeCategoryValue(value) {
+  if (!value) return ''
+  const match = String(value).trim().match(/^([A-D])/i)
+  return match ? match[1].toUpperCase() : String(value).trim()
+}
+
+function syncConstellation() {
+  const constellation = getConstellation(form.value.birthDate)
+  if (constellation) {
+    form.value.constellation = constellation
+  } else if (!form.value.birthDate) {
+    form.value.constellation = ''
+  }
+}
+
+function handleBirthDateChange(e) {
+  form.value.birthDate = e.detail.value
+  syncConstellation()
+}
+
+watch(() => form.value.birthDate, syncConstellation)
+
+function normalizePreviewDate(value) {
+  if (!value) return ''
+  if (typeof value === 'string') return value.slice(0, 10)
+  return ''
+}
+
+function applyImportedCustomer(data) {
+  if (!data || typeof data !== 'object') return 0
+  let count = 0
+  Object.keys(form.value).forEach(key => {
+    if (data[key] !== undefined && data[key] !== null && data[key] !== '') {
+      form.value[key] = String(data[key])
+      count++
+    }
+  })
+  if (data.customerStatus !== undefined && data.customerStatus !== null) {
+    form.value.customerStatus = Number(data.customerStatus)
+  }
+  migrateLegacyCategory()
+  if (data.visitDate) {
+    form.value.visitDate = normalizePreviewDate(data.visitDate)
+  }
+  if (data.nextFollowTime) {
+    nextFollowDate.value = normalizePreviewDate(data.nextFollowTime)
+  }
+  syncConstellation()
+  return count
+}
+
+async function handleExcelImport() {
+  if (importing.value) return
+  importing.value = true
+  try {
+    const file = await chooseExcelFile()
+    const res = await importCustomerPreview(file.path)
+    if (res.code === 200 && res.data) {
+      const count = applyImportedCustomer(res.data)
+      importFileName.value = file.name
+      proxy.$modal.msgSuccess(count ? 'Excel数据已识别，请检查后提交' : '未识别到可填充字段')
+    } else {
+      proxy.$modal.msgError((res && res.msg) || 'Excel识别失败')
+    }
+  } catch (e) {
+    const message = typeof e === 'string' ? e : (e && (e.message || e.msg)) || 'Excel识别失败'
+    if (!isCancelError(e) && !String(message).includes('cancel')) {
+      proxy.$modal.msgError(message)
+    }
+  } finally {
+    importing.value = false
+  }
 }
 
 async function loadForEdit(id) {
@@ -271,11 +473,15 @@ async function loadForEdit(id) {
       // 数字转字符串给input显示
       if (d.outputValue != null) form.value.outputValue = String(d.outputValue)
       if (d.taxRevenue != null) form.value.taxRevenue = String(d.taxRevenue)
+      if (d.registeredCapital != null) form.value.registeredCapital = String(d.registeredCapital)
       if (d.area != null) form.value.area = String(d.area)
       if (d.rent != null) form.value.rent = String(d.rent)
       if (d.requiredArea != null) form.value.requiredArea = String(d.requiredArea)
+      if (d.dormitoryCount != null) form.value.dormitoryCount = String(d.dormitoryCount)
       if (d.parkingSpaces != null) form.value.parkingSpaces = String(d.parkingSpaces)
       if (d.visitCount != null) form.value.visitCount = String(d.visitCount)
+      migrateLegacyCategory()
+      syncConstellation()
     }
     await loadIndustryChain(id)
   } catch (e) { proxy.$modal.msgError('加载客户信息失败') }
@@ -326,6 +532,8 @@ async function saveIndustryChain(customerId) {
 
 async function handleSubmit() {
   if (!validate()) return
+  syncConstellation()
+  migrateLegacyCategory()
   submitting.value = true
   try {
     // 构建提交数据
@@ -333,6 +541,7 @@ async function handleSubmit() {
     // 数字字段转换（与后端 CustomerInfo：outputValue、taxRevenue 一致）
     if (data.outputValue !== '' && data.outputValue != null) data.outputValue = parseFloat(data.outputValue) || null
     if (data.taxRevenue !== '' && data.taxRevenue != null) data.taxRevenue = parseFloat(data.taxRevenue) || null
+    if (data.registeredCapital !== '' && data.registeredCapital != null) data.registeredCapital = parseFloat(data.registeredCapital) || null
     if (data.area) data.area = parseFloat(data.area) || null
     if (data.rent) data.rent = parseFloat(data.rent) || null
     if (data.requiredArea) data.requiredArea = parseFloat(data.requiredArea) || null
@@ -436,6 +645,55 @@ onLoad((options) => {
     padding-bottom: 24rpx;
     border-bottom: 1px solid rgba(191,162,219,0.2);
   }
+}
+
+.import-card {
+  padding: 32rpx;
+}
+
+.import-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24rpx;
+}
+
+.import-title {
+  margin-bottom: 10rpx !important;
+  padding-bottom: 0 !important;
+  border-bottom: none !important;
+}
+
+.import-desc {
+  display: block;
+  font-size: 24rpx;
+  line-height: 34rpx;
+  color: var(--text-muted);
+}
+
+.import-btn {
+  flex-shrink: 0;
+  min-width: 200rpx;
+  height: 76rpx;
+  line-height: 76rpx;
+  border-radius: 24rpx;
+  background: var(--brand);
+  color: #fff;
+  font-size: 26rpx;
+  font-weight: 800;
+  padding: 0 24rpx;
+  box-shadow: 0 12rpx 28rpx rgba(191,162,219,0.35);
+}
+
+.import-btn[disabled] {
+  opacity: 0.65;
+}
+
+.import-tip {
+  margin-top: 20rpx;
+  font-size: 24rpx;
+  color: var(--text-secondary);
+  word-break: break-all;
 }
 
 @keyframes slideInUp { from { opacity: 0; transform: translateY(30rpx); } to { opacity: 1; transform: translateY(0); } }

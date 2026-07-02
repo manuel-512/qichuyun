@@ -21,9 +21,24 @@
       }
     },
     {
+      "path": "pages/trusted-device/bind-primary",
+      "style": {
+        "navigationBarTitleText": "绑定主考勤手机",
+        "navigationStyle": "custom"
+      }
+    },
+    {
       "path": "pages/index",
       "style": {
         "navigationBarTitleText": "起初云",
+        "navigationStyle": "custom",
+        "enablePullDownRefresh": true
+      }
+    },
+    {
+      "path": "pages/work/index",
+      "style": {
+        "navigationBarTitleText": "工作台",
         "navigationStyle": "custom",
         "enablePullDownRefresh": true
       }
@@ -47,6 +62,20 @@
       }
     },
     {
+      "path": "pages/attendance/dingtalk-track",
+      "style": {
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/gps/index",
+      "style": {
+        "navigationBarTitleText": "GPS定位",
+        "navigationStyle": "custom",
+        "enablePullDownRefresh": true
+      }
+    },
+    {
       "path": "pages/messages/index",
       "style": {
         "navigationBarTitleText": "消息中心",
@@ -58,6 +87,14 @@
       "path": "pages/messages/detail",
       "style": {
         "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/agent/sales/index",
+      "style": {
+        "navigationBarTitleText": "AI销售副驾",
+        "navigationStyle": "custom",
+        "enablePullDownRefresh": true
       }
     },
     {
@@ -90,6 +127,12 @@
       "path": "pages/mine/pwd/index",
       "style": {
         "navigationBarTitleText": "修改密码"
+      }
+    },
+    {
+      "path": "pages/mine/wechat/index",
+      "style": {
+        "navigationBarTitleText": "微信绑定"
       }
     },
     {
@@ -172,6 +215,20 @@
       }
     },
     {
+      "path": "pages/salesDaily/index",
+      "style": {
+        "navigationBarTitleText": "招商日报",
+        "enablePullDownRefresh": true
+      }
+    },
+    {
+      "path": "pages/salesControl/index",
+      "style": {
+        "navigationBarTitleText": "销控看板",
+        "enablePullDownRefresh": true
+      }
+    },
+    {
       "path": "pages/customer/list",
       "style": {
         "navigationBarTitleText": "客户管理",
@@ -202,6 +259,12 @@
       "path": "pages/customer/customer-add",
       "style": {
         "navigationBarTitleText": "新增客户"
+      }
+    },
+    {
+      "path": "pages/customer/import",
+      "style": {
+        "navigationBarTitleText": "客户批量导入"
       }
     },
     {
@@ -244,6 +307,14 @@
       }
     },
     {
+      "path": "pages/employee/index",
+      "style": {
+        "navigationBarTitleText": "员工档案",
+        "navigationStyle": "custom",
+        "enablePullDownRefresh": true
+      }
+    },
+    {
       "path": "pages/approval/detail",
       "style": {
         "navigationStyle": "custom"
@@ -263,10 +334,16 @@
         "text": "首页"
       },
       {
-        "pagePath": "pages/customer/list",
-        "iconPath": "static/images/tabbar/customers.png",
-        "selectedIconPath": "static/images/tabbar/customers_.png",
-        "text": "客户"
+        "pagePath": "pages/work/index",
+        "iconPath": "static/images/tabbar/work.png",
+        "selectedIconPath": "static/images/tabbar/work_.png",
+        "text": "工作台"
+      },
+      {
+        "pagePath": "pages/agent/sales/index",
+        "iconPath": "static/images/tabbar/work.png",
+        "selectedIconPath": "static/images/tabbar/work_.png",
+        "text": "AI副驾"
       },
       {
         "pagePath": "pages/messages/index",

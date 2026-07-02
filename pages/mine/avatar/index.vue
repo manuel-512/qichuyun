@@ -43,6 +43,7 @@
   import { useUserStore } from '@/store'
   import { uploadAvatar } from "@/api/system/user"
   import { resolveAvatarUrl } from '@/utils/avatarUrl'
+  import HarmonyPermissionGuide from '@/utils/platform/permission/HarmonyPermissionGuide.js'
 	let sysInfo = uni.getSystemInfoSync()
 	let SCREEN_WIDTH = sysInfo.screenWidth
 	let PAGE_X, // 手按下的x位置
@@ -123,6 +124,16 @@
 						})
 						_this.loadImage()
 					},
+					fail: function (error) {
+						const message = String(error?.errMsg || error?.message || error || '')
+						if (message.includes('cancel')) return
+						const guided = HarmonyPermissionGuide.handleMediaFailure(error, {
+							content: '当前无法选择头像图片。请确认已允许起初云访问相机和相册。'
+						})
+						if (!guided) {
+							uni.showToast({ title: '选择头像失败', icon: 'none' })
+						}
+					}
 				})
 			},
 			loadImage: function () {

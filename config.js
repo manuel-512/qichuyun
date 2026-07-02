@@ -4,6 +4,8 @@
 // 高德地图 Web API Key（用于逆地理编码）
 // 请前往 https://console.amap.com/dev/key/app 申请，重要：务必在后端配置-key管理中添加Web服务域名的白名单
 const AMAP_WEB_API_KEY = '51f4a152d7d788c3a95f445422ceb84c'
+// 鸿蒙高德定位 SDK Key（HarmonyOS NEXT 原生定位专用，不要复用 Web/Android/iOS Key）
+const HARMONY_AMAP_LOCATION_KEY = '60847315697dbb5f82d03bccbe6c1568'
 //
 // ========== GPS / 后台上传必读 ==========
 // 1) APP 端（真机/模拟器）不会走 H5 的 devServer 代理，baseUrl 必须是手机能访问到的绝对地址。
@@ -33,6 +35,24 @@ const IOS_RUNTIME = {
   pushRetryDelayMs: 1500,
   pushMaxRetryCount: 3
 }
+const ANDROID_RUNTIME = {
+  enableXtfGpsTracking: true,
+  enableNativeGpsTracking: false
+}
+const HARMONY_RUNTIME = {
+  enableXtfGpsTracking: false,
+  enableNativeGpsTracking: false,
+  enableKeepAlivePlugin: false
+}
+const HARMONY_FEATURES = {
+  foregroundLocation: true,
+  backgroundGps: true,
+  keepAlive: true,
+  wechatLogin: true,
+  wechatBind: true,
+  notification: false,
+  trustedDevice: true
+}
 
 // 本地/测试环境（真机连本机后端时使用局域网 IP）
 const DEVELOPMENT_BASE_URL = 'http://192.168.110.70:8080'
@@ -46,6 +66,9 @@ baseUrl = '/dev-api'
 export default {
   baseUrl,
   iosRuntime: IOS_RUNTIME,
+  androidRuntime: ANDROID_RUNTIME,
+  harmonyRuntime: HARMONY_RUNTIME,
+  harmonyFeatures: HARMONY_FEATURES,
   diagnostics: {
     iosStartup: IOS_STARTUP_DIAGNOSTICS
   },
@@ -53,6 +76,8 @@ export default {
   useProductionApi: USE_PRODUCTION_API,
   /** 高德地图 Web API Key（用于逆地理编码） */
   amapWebApiKey: AMAP_WEB_API_KEY,
+  /** 鸿蒙高德定位 SDK Key（用于 APP-HARMONY 原生实时定位） */
+  harmonyAmapLocationKey: HARMONY_AMAP_LOCATION_KEY,
   // 应用信息
   appInfo: {
     // 应用名称

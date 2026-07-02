@@ -1,0 +1,62 @@
+{
+  "id": "uts-wechat-login",
+  "displayName": "UTS WeChat Login",
+  "version": "1.0.0",
+  "description": "鸿蒙微信 OpenSDK 登录适配，仅在 APP-HARMONY 平台启用",
+  "keywords": [
+    "wechat",
+    "harmony",
+    "oauth",
+    "login"
+  ],
+  "engines": {
+    "HBuilderX": "4.27",
+    "uni-app": "^3.1.0"
+  },
+  "dcloudext": {
+    "type": "uts-api",
+    "sale": {
+      "regular": {
+        "price": "0.00"
+      },
+      "sourcecode": {
+        "price": "0.00"
+      }
+    },
+    "contact": {
+      "qq": ""
+    },
+    "declaration": {
+      "ads": "无",
+      "data": "仅调用微信 OpenSDK 获取授权 code",
+      "permissions": "微信 OpenSDK"
+    },
+    "darkmode": "-",
+    "i18n": "-",
+    "widescreen": "-"
+  },
+  "uni_modules": {
+    "dependencies": [],
+    "platforms": {
+      "client": {
+        "uni-app": {
+          "vue": {
+            "vue2": "-",
+            "vue3": "y"
+          },
+          "web": {
+            "safari": "-",
+            "chrome": "-"
+          },
+          "app": {
+            "vue": "y",
+            "nvue": "-",
+            "android": "-",
+            "ios": "-",
+            "harmony": "y"
+          }
+        }
+      }
+    }
+  }
+}

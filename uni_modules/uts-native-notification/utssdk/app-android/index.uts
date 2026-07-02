@@ -35,6 +35,8 @@ const POLL_MIN_INTERVAL_MS = 60000
 const FOREGROUND_SERVICE_CHANNEL_ID = "approval_polling_service"
 const FOREGROUND_SERVICE_ID = 3101
 const FOREGROUND_SERVICE_CLASS = "uts.native.notification.ApprovalPollingService"
+const BUSINESS_NOTIFICATION_ID = 2300
+const BUSINESS_NOTIFICATION_CHANNEL_ID = "customer_business_high_v1"
 
 let pollingRunning = false
 let pollingHandler: Handler | null = null
@@ -516,6 +518,69 @@ export function hideAllNotifications(): void {
   if (manager != null) {
     manager.cancelAll()
     console.log("[UTS-Notification] Hide all notifications")
+  }
+}
+
+export function showBusinessNotification(options: UTSJSONObject): void {
+  const context = UTSAndroid.getAppContext()
+  if (context == null) return
+  const activity = UTSAndroid.getUniActivity()
+
+  const businessType = readString(options, "businessType", "customer_business")
+  const title = readString(options, "title", "客户业务提醒")
+  const content = readString(options, "content", "您有客户业务待处理，请及时查看")
+  const count = readNumber(options, "count", 1)
+  const badgeCount = Math.min(99, Math.max(1, count))
+  const businessId = readNumber(options, "businessId", 0)
+  const customerId = readNumber(options, "customerId", businessId)
+
+  createNotificationChannel(BUSINESS_NOTIFICATION_CHANNEL_ID, "客户业务提醒", NotificationManager.IMPORTANCE_HIGH)
+
+  const intent = buildLaunchIntent(context, activity)
+  if (intent != null) {
+    intent.putExtra("notification_type", "customer_business")
+    intent.putExtra("business_type", businessType)
+    intent.putExtra("business_id", businessId)
+    intent.putExtra("customer_id", customerId)
+    intent.putExtra("count", badgeCount)
+  }
+
+  const builder = new NotificationCompat.Builder(context, BUSINESS_NOTIFICATION_CHANNEL_ID)
+  builder.setContentTitle(title)
+  builder.setContentText(content)
+  builder.setSmallIcon(context.getApplicationInfo().icon)
+  if (intent != null) {
+    const pendingIntent = PendingIntent.getActivity(
+      context,
+      toInt(BUSINESS_NOTIFICATION_ID),
+      intent,
+      PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+    )
+    builder.setContentIntent(pendingIntent)
+  }
+  builder.setPriority(NotificationCompat.PRIORITY_HIGH)
+  builder.setNumber(toInt(badgeCount))
+  builder.setDefaults(Notification.DEFAULT_ALL)
+  builder.setCategory(NotificationCompat.CATEGORY_REMINDER)
+  builder.setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+  builder.setOnlyAlertOnce(false)
+  builder.setAutoCancel(true)
+
+  const manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+  if (manager != null) {
+    manager.notify(toInt(BUSINESS_NOTIFICATION_ID), builder.build())
+    console.log("[UTS-Notification] Show business notification: id=" + BUSINESS_NOTIFICATION_ID + ", type=" + businessType)
+  }
+}
+
+export function hideBusinessNotification(options: UTSJSONObject): void {
+  const context = UTSAndroid.getAppContext()
+  if (context == null) return
+
+  const manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+  if (manager != null) {
+    manager.cancel(toInt(BUSINESS_NOTIFICATION_ID))
+    console.log("[UTS-Notification] Hide business notification: id=" + BUSINESS_NOTIFICATION_ID)
   }
 }
 

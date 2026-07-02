@@ -1,0 +1,38 @@
+import { WakeLockConfig, createDefaultWakeLockConfig } from './types.uts'
+
+export class WakeLockManager {
+  private config: WakeLockConfig = createDefaultWakeLockConfig()
+
+  setConfig(type: number, tag: string): void {
+    this.config.type = type
+    this.config.tag = tag
+  }
+
+  acquire(timeout: number): void {
+    console.log("cy-Keepalive: 鸿蒙平台唤醒锁, 超时: " + timeout + "ms")
+  }
+
+  release(): void {
+    console.log("cy-Keepalive: 鸿蒙平台释放唤醒锁")
+  }
+
+  acquireWifi(): void {
+    console.log("cy-Keepalive: 鸿蒙平台WiFi锁定")
+  }
+
+  releaseWifi(): void {
+    console.log("cy-Keepalive: 鸿蒙平台WiFi解锁")
+  }
+
+  isIgnoringBatteryOptimizations(): boolean {
+    return true
+  }
+
+  requestIgnoreBatteryOptimizations(): void {
+    console.log("cy-Keepalive: 鸿蒙平台不支持电池优化设置")
+  }
+
+  openBatteryOptimizationSettings(): void {
+    console.log("cy-Keepalive: 鸿蒙平台不支持电池优化设置")
+  }
+}

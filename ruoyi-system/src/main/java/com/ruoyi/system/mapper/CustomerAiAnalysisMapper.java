@@ -2,6 +2,7 @@ package com.ruoyi.system.mapper;
 
 import com.ruoyi.system.domain.CustomerAiAnalysis;
 import java.util.List;
+import org.apache.ibatis.annotations.Param;
 
 /**
  * 客户AI分析Mapper接口
@@ -35,4 +36,13 @@ public interface CustomerAiAnalysisMapper
      * 查询所有有分析记录的客户ID
      */
     public List<Long> selectAllCustomerIds();
+
+    /**
+     * Select customer ids that are worth refreshing in the scheduled AI level job.
+     */
+    public List<Long> selectScheduledRefreshCustomerIds(@Param("limit") int limit,
+                                                        @Param("highPriorityDays") int highPriorityDays,
+                                                        @Param("activeDays") int activeDays,
+                                                        @Param("normalDays") int normalDays,
+                                                        @Param("silentDays") int silentDays);
 }

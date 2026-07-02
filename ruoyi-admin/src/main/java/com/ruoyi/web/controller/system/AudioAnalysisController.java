@@ -55,9 +55,10 @@ public class AudioAnalysisController extends BaseController {
     @PreAuthorize("@ss.hasAnyPermi('system:audioAnalysis:add,system:customer:edit,system:customer:query')")
     @PostMapping("/upload")
     public AjaxResult upload(@RequestParam("file") MultipartFile file,
-                            @RequestParam(value = "customerId", required = false) Long customerId) {
+                            @RequestParam(value = "customerId", required = false) Long customerId,
+                            @RequestParam(value = "asrLanguage", required = false) String asrLanguage) {
         try {
-            AudioAnalysisRecord record = audioAnalysisService.uploadAndAnalyze(file, customerId);
+            AudioAnalysisRecord record = audioAnalysisService.uploadAndAnalyze(file, customerId, asrLanguage);
             return success(record);
         } catch (Exception e) {
             return error("上传失败：" + e.getMessage());

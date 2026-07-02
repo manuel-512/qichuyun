@@ -63,6 +63,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         left join sys_user u on g.employee_id = u.user_id
         left join sys_dept d on u.dept_id = d.dept_id
         <where>
+            <if test="employeeId != null"> and g.employee_id = #{employeeId}</if>
             <if test="deptId != null"> and d.dept_id = #{deptId}</if>
         </where>
         order by g.record_time desc
@@ -99,10 +100,10 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </insert>
 
     <insert id="batchInsertGpsTrack" parameterType="java.util.List">
-        insert into gps_track (employee_id, gps_lat, gps_lng, address, accuracy, speed, record_time, track_mode, is_synced, create_time)
+        insert into gps_track (employee_id, gps_lat, gps_lng, address, accuracy, speed, record_time, track_mode, is_synced, device_info, create_time)
         values
         <foreach collection="list" item="item" separator=",">
-            (#{item.employeeId}, #{item.gpsLat}, #{item.gpsLng}, #{item.address}, #{item.accuracy}, #{item.speed}, #{item.recordTime}, #{item.trackMode}, #{item.isSynced}, NOW())
+            (#{item.employeeId}, #{item.gpsLat}, #{item.gpsLng}, #{item.address}, #{item.accuracy}, #{item.speed}, #{item.recordTime}, #{item.trackMode}, #{item.isSynced}, #{item.deviceInfo}, NOW())
         </foreach>
     </insert>
 

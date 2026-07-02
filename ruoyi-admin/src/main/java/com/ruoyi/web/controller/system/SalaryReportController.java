@@ -35,6 +35,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 @RequestMapping("/salary/report")
 public class SalaryReportController extends BaseController
 {
+    private static final Long FINANCE_DEPT_ID = 103L;
     private static final Set<String> SALARY_VIEW_ALL_ROLE_KEYS = Set.of("admin", "general_manager", "finance_manager", "finance_staff");
 
     @Autowired
@@ -43,6 +44,10 @@ public class SalaryReportController extends BaseController
     private boolean canViewAllSalary()
     {
         if (SecurityUtils.isAdmin(SecurityUtils.getUserId()))
+        {
+            return true;
+        }
+        if (FINANCE_DEPT_ID.equals(SecurityUtils.getDeptId()))
         {
             return true;
         }
@@ -60,7 +65,6 @@ public class SalaryReportController extends BaseController
 
     /** 个人工资报表 */
     @Operation(summary = "个人工资报表")
-    @PreAuthorize("@ss.hasPermi('salary:report:list')")
     @GetMapping("/personal/{employeeId}")
     public AjaxResult personalReport(@PathVariable Long employeeId)
     {

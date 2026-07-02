@@ -61,6 +61,21 @@ public class AliAiUtil {
     @Value("${ai.llm.max-tokens:1024}")
     private Integer llmMaxTokens;
 
+    @Value("${ai.llm.thinking.enabled:true}")
+    private boolean llmThinkingEnabled;
+
+    @Value("${ai.llm.thinking.default-mode:auto}")
+    private String llmThinkingDefaultMode;
+
+    @Value("${ai.llm.thinking.default-effort:medium}")
+    private String llmThinkingDefaultEffort;
+
+    @Value("${ai.llm.thinking.call-summary:disabled}")
+    private String llmThinkingCallSummary;
+
+    @Value("${ai.llm.thinking.call-analysis:auto}")
+    private String llmThinkingCallAnalysis;
+
     /**
      * AI analyze call content.
      */
@@ -101,7 +116,7 @@ public class AliAiUtil {
     private String callAiApi(OkHttpClient client, String prompt, boolean expectJson) throws Exception {
         if (hasGenericLlmConfig()) {
             try {
-                return callGenericLlmApi(client, prompt, expectJson);
+                return callGenericLlmApi(client, prompt, expectJson, expectJson ? "call_analysis" : "call_summary");
             } catch (Exception e) {
                 if (!hasAliyunConfig()) {
                     throw e;
@@ -179,7 +194,7 @@ public class AliAiUtil {
         }
     }
 
-    private String callGenericLlmApi(OkHttpClient client, String prompt, boolean expectJson) throws Exception {
+    private String callGenericLlmApi(OkHttpClient client, String prompt, boolean expectJson, String scenario) throws Exception {
         JSONObject requestBody = new JSONObject();
         requestBody.put("model", llmModel);
         requestBody.put("temperature", llmTemperature);
@@ -191,6 +206,7 @@ public class AliAiUtil {
         message.put("content", prompt);
         messages.add(message);
         requestBody.put("messages", messages);
+        applyThinkingOptions(requestBody, scenario, prompt);
 
         if (expectJson && supportsJsonResponseFormat()) {
             JSONObject responseFormat = new JSONObject();
@@ -229,6 +245,52 @@ public class AliAiUtil {
 
             return aiMessage.getString("content");
         }
+    }
+
+    private void applyThinkingOptions(JSONObject requestBody, String scenario, String sourceText) {
+        if (!supportsThinking()) {
+            return;
+        }
+        boolean enabled = shouldUseThinking(scenario, sourceText);
+        JSONObject thinking = new JSONObject();
+        thinking.put("type", enabled ? "enabled" : "disabled");
+        requestBody.put("thinking", thinking);
+        if (enabled) {
+            requestBody.remove("temperature");
+            requestBody.put("reasoning_effort", resolveReasoningEffort(scenario, sourceText));
+        }
+    }
+
+    private boolean supportsThinking() {
+        return llmThinkingEnabled
+                && "deepseek".equalsIgnoreCase(llmProvider)
+                && llmModel != null
+                && llmModel.toLowerCase().contains("deepseek-v4");
+    }
+
+    private boolean shouldUseThinking(String scenario, String sourceText) {
+        String policy = normalizeThinkingPolicy(resolveThinkingPolicy(scenario));
+        if ("disabled".equals(policy)) return false;
+        if ("enabled".equals(policy) || isReasoningEffort(policy)) return true;
+        if ("call_summary".equals(normalizeScenario(scenario))) return false;
+        String text = sourceText == null ? "" : sourceText;
+        return text.length() >= 1500 || containsAny(text, "预算", "报价", "合同", "签约", "面积", "入驻", "决策", "竞品", "不需要", "再看看", "暂缓");
+    }
+
+    private String resolveReasoningEffort(String scenario, String sourceText) {
+        String policy = normalizeThinkingPolicy(resolveThinkingPolicy(scenario));
+        if (isReasoningEffort(policy)) return policy;
+        String text = sourceText == null ? "" : sourceText;
+        if (text.length() >= 3000) return "high";
+        String effort = normalizeEffort(llmThinkingDefaultEffort);
+        return effort == null ? "medium" : effort;
+    }
+
+    private String resolveThinkingPolicy(String scenario) {
+        String normalized = normalizeScenario(scenario);
+        if ("call_summary".equals(normalized)) return llmThinkingCallSummary;
+        if ("call_analysis".equals(normalized)) return llmThinkingCallAnalysis;
+        return llmThinkingDefaultMode;
     }
 
     private boolean supportsJsonResponseFormat() {
@@ -495,6 +557,38 @@ public class AliAiUtil {
             if (notBlank(v)) return v.trim();
         }
         return "";
+    }
+
+    private String normalizeScenario(String scenario) {
+        return scenario == null ? "" : scenario.trim().toLowerCase();
+    }
+
+    private String normalizeThinkingPolicy(String value) {
+        String normalized = value == null ? "" : value.trim().toLowerCase();
+        if (normalized.isEmpty()) return "auto";
+        if ("off".equals(normalized) || "false".equals(normalized) || "none".equals(normalized)) return "disabled";
+        if ("on".equals(normalized) || "true".equals(normalized)) return "enabled";
+        if ("disabled".equals(normalized) || "enabled".equals(normalized) || "auto".equals(normalized) || isReasoningEffort(normalized)) {
+            return normalized;
+        }
+        return "auto";
+    }
+
+    private String normalizeEffort(String value) {
+        String normalized = value == null ? "" : value.trim().toLowerCase();
+        return isReasoningEffort(normalized) ? normalized : null;
+    }
+
+    private boolean isReasoningEffort(String value) {
+        return "low".equals(value) || "medium".equals(value) || "high".equals(value) || "max".equals(value);
+    }
+
+    private boolean containsAny(String text, String... keywords) {
+        if (text == null || keywords == null) return false;
+        for (String keyword : keywords) {
+            if (notBlank(keyword) && text.contains(keyword)) return true;
+        }
+        return false;
     }
 
     private boolean notBlank(String value) {

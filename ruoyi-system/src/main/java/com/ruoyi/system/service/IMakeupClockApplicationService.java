@@ -77,4 +77,11 @@ public interface IMakeupClockApplicationService
      * @return 结果
      */
     public int rejectMakeupClockApplication(Long id, Long approverId, String rejectReason);
+
+    /**
+     * 自动拒绝已跨月但仍待审批的补卡申请
+     *
+     * @return 处理数量
+     */
+    public int rejectExpiredPendingMakeupApplications();
 }

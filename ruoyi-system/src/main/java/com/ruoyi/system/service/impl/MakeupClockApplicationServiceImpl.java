@@ -3,6 +3,7 @@ package com.ruoyi.system.service.impl;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.Arrays;
+import java.util.Date;
 import java.util.List;
 import java.util.Objects;
 import com.ruoyi.common.core.domain.entity.SysUser;
@@ -31,6 +32,8 @@ import org.slf4j.LoggerFactory;
 public class MakeupClockApplicationServiceImpl implements IMakeupClockApplicationService 
 {
     private static final Logger log = LoggerFactory.getLogger(MakeupClockApplicationServiceImpl.class);
+    private static final String EXPIRED_REJECT_REASON = "补卡申请已跨月，系统自动拒绝";
+
     @Autowired
     private MakeupClockApplicationMapper makeupClockApplicationMapper;
 
@@ -50,7 +53,7 @@ public class MakeupClockApplicationServiceImpl implements IMakeupClockApplicatio
     private com.ruoyi.system.service.IPushNotificationService pushNotificationService;
 
     /** 与 MakeupClockApplicationController：可看全员列表的角色 */
-    private static final List<Long> MAKEUP_LIST_ADMIN_ROLE_IDS = Arrays.asList(1L, 2L, 3L, 4L);
+    private static final List<Long> MAKEUP_LIST_ADMIN_ROLE_IDS = Arrays.asList(1L, 2L, 3L);
 
     private boolean canViewAllMakeupApplications()
     {
@@ -254,12 +257,18 @@ public class MakeupClockApplicationServiceImpl implements IMakeupClockApplicatio
             throw new ServiceException("补卡申请不存在");
         }
 
+        if (!Long.valueOf(0L).equals(makeup.getStatus())) {
+            throw new ServiceException("仅待审批状态的补卡申请可以审批");
+        }
+        if (isExpiredPendingMakeup(makeup)) {
+            autoRejectExpiredMakeup(makeup);
+            throw new ServiceException(EXPIRED_REJECT_REASON);
+        }
+
         SysUser approver = userService.selectUserById(approverId);
         boolean isAdmin = approver.isAdmin();
         boolean isAdminManager = approver.getRoles().stream()
             .anyMatch(role -> "admin_manager".equals(role.getRoleKey()));
-        boolean isAdminStaff = approver.getRoles().stream()
-            .anyMatch(role -> "admin_staff".equals(role.getRoleKey()));
         boolean isGeneralManager = approver.getRoles().stream()
             .anyMatch(role -> "general_manager".equals(role.getRoleKey()));
 
@@ -267,11 +276,14 @@ public class MakeupClockApplicationServiceImpl implements IMakeupClockApplicatio
             throw new ServiceException("特批申请需要总经理审批");
         }
 
-        if (!isAdmin && !isAdminManager && !isAdminStaff && !isGeneralManager) {
+        if (!isAdmin && !isAdminManager && !isGeneralManager) {
             throw new ServiceException("无权限审批此补卡申请");
         }
 
         int result = makeupClockApplicationMapper.approveMakeupClockApplication(id, approverId);
+        if (result == 0) {
+            throw new ServiceException("补卡申请状态已变化，请刷新后重试");
+        }
 
         if (result > 0) {
             com.ruoyi.system.domain.AttendanceRecord query = new com.ruoyi.system.domain.AttendanceRecord();
@@ -343,8 +355,6 @@ public class MakeupClockApplicationServiceImpl implements IMakeupClockApplicatio
         boolean isAdmin = approver.isAdmin();
         boolean isAdminManager = approver.getRoles().stream()
             .anyMatch(role -> "admin_manager".equals(role.getRoleKey()));
-        boolean isAdminStaff = approver.getRoles().stream()
-            .anyMatch(role -> "admin_staff".equals(role.getRoleKey()));
         boolean isGeneralManager = approver.getRoles().stream()
             .anyMatch(role -> "general_manager".equals(role.getRoleKey()));
 
@@ -352,11 +362,14 @@ public class MakeupClockApplicationServiceImpl implements IMakeupClockApplicatio
             throw new ServiceException("特批申请需要总经理审批");
         }
 
-        if (!isAdmin && !isAdminManager && !isAdminStaff && !isGeneralManager) {
+        if (!isAdmin && !isAdminManager && !isGeneralManager) {
             throw new ServiceException("无权限审批此补卡申请");
         }
 
         int result = makeupClockApplicationMapper.rejectMakeupClockApplication(id, approverId, rejectReason);
+        if (result == 0) {
+            throw new ServiceException("补卡申请状态已变化，请刷新后重试");
+        }
 
         if (result > 0) {
             // 删除待办任务
@@ -388,6 +401,62 @@ public class MakeupClockApplicationServiceImpl implements IMakeupClockApplicatio
     /**
      * 为审批人创建待办任务
      */
+    @Override
+    public int rejectExpiredPendingMakeupApplications()
+    {
+        Date currentMonthStart = Date.from(LocalDate.now().withDayOfMonth(1)
+            .atStartOfDay(ZoneId.systemDefault()).toInstant());
+        List<MakeupClockApplication> expiredApplications =
+            makeupClockApplicationMapper.selectExpiredPendingMakeupApplications(currentMonthStart);
+        int count = 0;
+        for (MakeupClockApplication makeup : expiredApplications) {
+            if (autoRejectExpiredMakeup(makeup)) {
+                count++;
+            }
+        }
+        if (count > 0) {
+            log.info("[补卡自动拒绝] 已自动拒绝{}条跨月待审批补卡申请", count);
+        }
+        return count;
+    }
+
+    private boolean isExpiredPendingMakeup(MakeupClockApplication makeup)
+    {
+        if (makeup == null || makeup.getMakeupDate() == null || !Long.valueOf(0L).equals(makeup.getStatus())) {
+            return false;
+        }
+        LocalDate makeupDate = makeup.getMakeupDate().toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
+        LocalDate currentMonthStart = LocalDate.now().withDayOfMonth(1);
+        return makeupDate.isBefore(currentMonthStart);
+    }
+
+    private boolean autoRejectExpiredMakeup(MakeupClockApplication makeup)
+    {
+        if (makeup == null || makeup.getId() == null) {
+            return false;
+        }
+        int result = makeupClockApplicationMapper.rejectExpiredMakeupClockApplication(
+            makeup.getId(), EXPIRED_REJECT_REASON);
+        if (result == 0) {
+            return false;
+        }
+        todoTaskService.completeTodo(makeup.getId(), "makeup");
+        createAutoRejectNotice(makeup);
+        return true;
+    }
+
+    private void createAutoRejectNotice(MakeupClockApplication makeup)
+    {
+        SysUserNotice notice = new SysUserNotice();
+        notice.setUserId(makeup.getEmployeeId());
+        notice.setTitle("补卡申请自动拒绝通知");
+        notice.setContent(String.format("您的%s补卡申请已跨月，系统已自动拒绝。",
+            DateUtils.parseDateToStr("yyyy-MM-dd", makeup.getMakeupDate())));
+        notice.setType("2");
+        notice.setStatus("0");
+        userNoticeService.insertUserNotice(notice);
+    }
+
     private void createApprovalTodos(MakeupClockApplication makeup)
     {
         List<SysUser> approvers = userService.selectUserList(new SysUser());
@@ -395,8 +464,7 @@ public class MakeupClockApplicationServiceImpl implements IMakeupClockApplicatio
             boolean hasApprovalRole = user.getRoles().stream()
                 .anyMatch(role -> "admin".equals(role.getRoleKey())
                     || "general_manager".equals(role.getRoleKey())
-                    || "admin_manager".equals(role.getRoleKey())
-                    || "admin_staff".equals(role.getRoleKey()));
+                    || "admin_manager".equals(role.getRoleKey()));
 
             if (hasApprovalRole) {
                 String title = String.format("%s提交了补卡申请", makeup.getEmployeeName());

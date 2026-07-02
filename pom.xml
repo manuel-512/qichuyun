@@ -38,6 +38,7 @@
         <springdoc.version>2.8.14</springdoc.version>
         <aliyun.oss.version>3.17.4</aliyun.oss.version>
         <aliyun.sdk.version>4.6.4</aliyun.sdk.version>
+        <aliyun.sms.version>2.2.1</aliyun.sms.version>
     </properties>
 
     <!-- 依赖声明 -->
@@ -247,6 +248,13 @@
                 <groupId>com.aliyun</groupId>
                 <artifactId>aliyun-java-sdk-core</artifactId>
                 <version>${aliyun.sdk.version}</version>
+            </dependency>
+
+            <!-- 阿里云短信服务 -->
+            <dependency>
+                <groupId>com.aliyun</groupId>
+                <artifactId>aliyun-java-sdk-dysmsapi</artifactId>
+                <version>${aliyun.sms.version}</version>
             </dependency>
 
         </dependencies>

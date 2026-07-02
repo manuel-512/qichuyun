@@ -106,6 +106,9 @@ public interface AttendanceRecordMapper
                                                                     @Param("clockType") Long clockType,
                                                                     @Param("recordDate") String recordDate);
 
+    public AttendanceRecord selectByEmployeeAndRequestId(@Param("employeeId") Long employeeId,
+                                                         @Param("clockRequestId") String clockRequestId);
+
     /**
      * 查询员工近N天内有考勤异常的日期（status=1迟到/2早退/4缺勤）
      *

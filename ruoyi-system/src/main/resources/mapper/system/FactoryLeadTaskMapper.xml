@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.FactoryLeadTaskMapper">
+
+    <resultMap type="FactoryLeadTask" id="FactoryLeadTaskResult">
+        <id property="id" column="id" />
+        <result property="address" column="address" />
+        <result property="centerLocation" column="center_location" />
+        <result property="radiusMeters" column="radius_meters" />
+        <result property="industryIds" column="industry_ids" />
+        <result property="industryNames" column="industry_names" />
+        <result property="keywords" column="keywords" />
+        <result property="leadCount" column="lead_count" />
+        <result property="status" column="status" />
+        <result property="errorMessage" column="error_message" />
+        <result property="createdByUserId" column="created_by_user_id" />
+        <result property="createdByUserName" column="created_by_user_name" />
+        <result property="startedAt" column="started_at" />
+        <result property="finishedAt" column="finished_at" />
+        <result property="createTime" column="create_time" />
+        <result property="updateTime" column="update_time" />
+    </resultMap>
+
+    <sql id="selectFactoryLeadTaskVo">
+        select id, address, center_location, radius_meters, industry_ids, industry_names, keywords,
+               lead_count, status, error_message, created_by_user_id, created_by_user_name,
+               started_at, finished_at, create_time, update_time
+        from factory_lead_task
+    </sql>
+
+    <select id="selectFactoryLeadTaskById" parameterType="Long" resultMap="FactoryLeadTaskResult">
+        <include refid="selectFactoryLeadTaskVo" />
+        where id = #{id}
+    </select>
+
+    <select id="selectFactoryLeadTaskList" parameterType="FactoryLeadTask" resultMap="FactoryLeadTaskResult">
+        <include refid="selectFactoryLeadTaskVo" />
+        <where>
+            <if test="address != null and address != ''">and address like concat('%', #{address}, '%')</if>
+            <if test="status != null and status != ''">and status = #{status}</if>
+            <if test="createdByUserId != null">and created_by_user_id = #{createdByUserId}</if>
+        </where>
+        order by id desc
+    </select>
+
+    <insert id="insertFactoryLeadTask" parameterType="FactoryLeadTask" useGeneratedKeys="true" keyProperty="id">
+        insert into factory_lead_task
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="address != null">address,</if>
+            <if test="centerLocation != null">center_location,</if>
+            <if test="radiusMeters != null">radius_meters,</if>
+            <if test="industryIds != null">industry_ids,</if>
+            <if test="industryNames != null">industry_names,</if>
+            <if test="keywords != null">keywords,</if>
+            <if test="leadCount != null">lead_count,</if>
+            <if test="status != null">status,</if>
+            <if test="errorMessage != null">error_message,</if>
+            <if test="createdByUserId != null">created_by_user_id,</if>
+            <if test="createdByUserName != null">created_by_user_name,</if>
+            <if test="startedAt != null">started_at,</if>
+            <if test="finishedAt != null">finished_at,</if>
+            create_time
+        </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="address != null">#{address},</if>
+            <if test="centerLocation != null">#{centerLocation},</if>
+            <if test="radiusMeters != null">#{radiusMeters},</if>
+            <if test="industryIds != null">#{industryIds},</if>
+            <if test="industryNames != null">#{industryNames},</if>
+            <if test="keywords != null">#{keywords},</if>
+            <if test="leadCount != null">#{leadCount},</if>
+            <if test="status != null">#{status},</if>
+            <if test="errorMessage != null">#{errorMessage},</if>
+            <if test="createdByUserId != null">#{createdByUserId},</if>
+            <if test="createdByUserName != null">#{createdByUserName},</if>
+            <if test="startedAt != null">#{startedAt},</if>
+            <if test="finishedAt != null">#{finishedAt},</if>
+            now()
+        </trim>
+    </insert>
+
+    <update id="updateFactoryLeadTask" parameterType="FactoryLeadTask">
+        update factory_lead_task
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="address != null">address = #{address},</if>
+            <if test="centerLocation != null">center_location = #{centerLocation},</if>
+            <if test="radiusMeters != null">radius_meters = #{radiusMeters},</if>
+            <if test="industryIds != null">industry_ids = #{industryIds},</if>
+            <if test="industryNames != null">industry_names = #{industryNames},</if>
+            <if test="keywords != null">keywords = #{keywords},</if>
+            <if test="leadCount != null">lead_count = #{leadCount},</if>
+            <if test="status != null">status = #{status},</if>
+            <if test="errorMessage != null">error_message = #{errorMessage},</if>
+            <if test="finishedAt != null">finished_at = #{finishedAt},</if>
+            update_time = now()
+        </trim>
+        where id = #{id}
+    </update>
+</mapper>

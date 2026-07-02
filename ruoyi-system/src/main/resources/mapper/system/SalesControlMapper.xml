@@ -1,0 +1,320 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.SalesControlMapper">
+
+    <resultMap type="SalesControlBuilding" id="SalesControlBuildingResult">
+        <id property="buildingId" column="building_id" />
+        <result property="projectId" column="project_id" />
+        <result property="buildingCode" column="building_code" />
+        <result property="buildingName" column="building_name" />
+        <result property="buildingType" column="building_type" />
+        <result property="totalArea" column="total_area" />
+        <result property="floors" column="floors" />
+        <result property="hasBasement" column="has_basement" />
+        <result property="hasPowerRoom" column="has_power_room" />
+        <result property="splittable" column="splittable" />
+        <result property="layoutX" column="layout_x" />
+        <result property="layoutY" column="layout_y" />
+        <result property="layoutW" column="layout_w" />
+        <result property="layoutH" column="layout_h" />
+        <result property="sourceCell" column="source_cell" />
+        <result property="description" column="description" />
+        <result property="remark" column="remark" />
+        <result property="createTime" column="create_time" />
+        <result property="updateTime" column="update_time" />
+    </resultMap>
+
+    <resultMap type="SalesControlSpace" id="SalesControlSpaceResult">
+        <id property="spaceId" column="space_id" />
+        <result property="buildingId" column="building_id" />
+        <result property="projectId" column="project_id" />
+        <result property="floorNo" column="floor_no" />
+        <result property="unitName" column="unit_name" />
+        <result property="area" column="area" />
+        <result property="status" column="status" />
+        <result property="statusText" column="status_text" />
+        <result property="buyerName" column="buyer_name" />
+        <result property="buyerCode" column="buyer_code" />
+        <result property="fillColor" column="fill_color" />
+        <result property="sourceCell" column="source_cell" />
+        <result property="rawText" column="raw_text" />
+        <result property="remark" column="remark" />
+        <result property="createTime" column="create_time" />
+        <result property="updateTime" column="update_time" />
+    </resultMap>
+
+    <resultMap type="SalesControlImportBatch" id="SalesControlImportBatchResult">
+        <id property="batchId" column="batch_id" />
+        <result property="projectId" column="project_id" />
+        <result property="fileName" column="file_name" />
+        <result property="totalBuildings" column="total_buildings" />
+        <result property="totalSpaces" column="total_spaces" />
+        <result property="issueCount" column="issue_count" />
+        <result property="operatorId" column="operator_id" />
+        <result property="operatorName" column="operator_name" />
+        <result property="status" column="status" />
+        <result property="templateSnapshot" column="template_snapshot" jdbcType="BLOB" />
+        <result property="templateContentType" column="template_content_type" />
+        <result property="createTime" column="create_time" />
+    </resultMap>
+
+    <resultMap type="SalesControlChangeLog" id="SalesControlChangeLogResult">
+        <id property="logId" column="log_id" />
+        <result property="projectId" column="project_id" />
+        <result property="targetType" column="target_type" />
+        <result property="targetId" column="target_id" />
+        <result property="targetName" column="target_name" />
+        <result property="buildingId" column="building_id" />
+        <result property="buildingName" column="building_name" />
+        <result property="spaceId" column="space_id" />
+        <result property="spaceName" column="space_name" />
+        <result property="fieldName" column="field_name" />
+        <result property="fieldLabel" column="field_label" />
+        <result property="oldValue" column="old_value" />
+        <result property="newValue" column="new_value" />
+        <result property="changeType" column="change_type" />
+        <result property="source" column="source" />
+        <result property="operatorId" column="operator_id" />
+        <result property="operatorName" column="operator_name" />
+        <result property="createTime" column="create_time" />
+    </resultMap>
+
+    <select id="selectActiveProjectId" resultType="Long">
+        select project_id
+        from sales_control_project
+        where status = 'active'
+        order by project_id desc
+        limit 1
+    </select>
+
+    <insert id="insertDefaultProject">
+        insert into sales_control_project(project_name, status, create_time, update_time)
+        values(#{projectName}, 'active', now(), now())
+    </insert>
+
+    <delete id="deleteBuildingsByProjectId" parameterType="Long">
+        delete from sales_control_building where project_id = #{projectId}
+    </delete>
+
+    <delete id="deleteSpacesByProjectId" parameterType="Long">
+        delete from sales_control_space where project_id = #{projectId}
+    </delete>
+
+    <insert id="insertBuilding" parameterType="SalesControlBuilding" useGeneratedKeys="true" keyProperty="buildingId">
+        insert into sales_control_building(
+            project_id, building_code, building_name, building_type, total_area, floors,
+            has_basement, has_power_room, splittable, layout_x, layout_y, layout_w, layout_h,
+            source_cell, description, remark, create_time, update_time
+        ) values(
+            #{projectId}, #{buildingCode}, #{buildingName}, #{buildingType}, #{totalArea}, #{floors},
+            #{hasBasement}, #{hasPowerRoom}, #{splittable}, #{layoutX}, #{layoutY}, #{layoutW}, #{layoutH},
+            #{sourceCell}, #{description}, #{remark}, now(), now()
+        )
+    </insert>
+
+    <insert id="insertSpace" parameterType="SalesControlSpace" useGeneratedKeys="true" keyProperty="spaceId">
+        insert into sales_control_space(
+            building_id, project_id, floor_no, unit_name, area, status, status_text,
+            buyer_name, buyer_code, fill_color, source_cell, raw_text, remark, create_time, update_time
+        ) values(
+            #{buildingId}, #{projectId}, #{floorNo}, #{unitName}, #{area}, #{status}, #{statusText},
+            #{buyerName}, #{buyerCode}, #{fillColor}, #{sourceCell}, #{rawText}, #{remark}, now(), now()
+        )
+    </insert>
+
+    <update id="updateBuilding" parameterType="SalesControlBuilding">
+        update sales_control_building
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="totalArea != null">total_area = #{totalArea},</if>
+            <if test="floors != null">floors = #{floors},</if>
+            <if test="description != null">description = #{description},</if>
+            <if test="remark != null">remark = #{remark},</if>
+            update_time = now(),
+        </trim>
+        where building_id = #{buildingId}
+    </update>
+
+    <update id="updateSpace" parameterType="SalesControlSpace">
+        update sales_control_space
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="floorNo != null">floor_no = #{floorNo},</if>
+            <if test="unitName != null and unitName != ''">unit_name = #{unitName},</if>
+            <if test="area != null">area = #{area},</if>
+            <if test="status != null and status != ''">status = #{status},</if>
+            <if test="statusText != null">status_text = #{statusText},</if>
+            <if test="buyerName != null">buyer_name = #{buyerName},</if>
+            <if test="buyerCode != null">buyer_code = #{buyerCode},</if>
+            <if test="fillColor != null">fill_color = #{fillColor},</if>
+            <if test="sourceCell != null">source_cell = #{sourceCell},</if>
+            <if test="rawText != null">raw_text = #{rawText},</if>
+            <if test="remark != null">remark = #{remark},</if>
+            update_time = now(),
+        </trim>
+        where space_id = #{spaceId}
+    </update>
+
+    <select id="selectBuildingById" parameterType="Long" resultMap="SalesControlBuildingResult">
+        select building_id, project_id, building_code, building_name, building_type, total_area, floors,
+               has_basement, has_power_room, splittable, layout_x, layout_y, layout_w, layout_h,
+               source_cell, description, remark, create_time, update_time
+        from sales_control_building
+        where building_id = #{buildingId}
+        limit 1
+    </select>
+
+    <select id="selectSpaceById" parameterType="Long" resultMap="SalesControlSpaceResult">
+        select space_id, building_id, project_id, floor_no, unit_name, area, status, status_text,
+               buyer_name, buyer_code, fill_color, source_cell, raw_text, remark, create_time, update_time
+        from sales_control_space
+        where space_id = #{spaceId}
+        limit 1
+    </select>
+
+    <select id="selectBuildingByCode" resultMap="SalesControlBuildingResult">
+        select building_id, project_id, building_code, building_name, building_type, total_area, floors,
+               has_basement, has_power_room, splittable, layout_x, layout_y, layout_w, layout_h,
+               source_cell, description, remark, create_time, update_time
+        from sales_control_building
+        where project_id = #{projectId}
+          and building_code = #{buildingCode}
+        limit 1
+    </select>
+
+    <select id="selectSpaceByNaturalKey" resultMap="SalesControlSpaceResult">
+        select space_id, building_id, project_id, floor_no, unit_name, area, status, status_text,
+               buyer_name, buyer_code, fill_color, source_cell, raw_text, remark, create_time, update_time
+        from sales_control_space
+        where project_id = #{projectId}
+          and building_id = #{buildingId}
+          and unit_name = #{unitName}
+        limit 1
+    </select>
+
+    <select id="selectSpaceByRoomAliases" resultMap="SalesControlSpaceResult">
+        select space_id, building_id, project_id, floor_no, unit_name, area, status, status_text,
+               buyer_name, buyer_code, fill_color, source_cell, raw_text, remark, create_time, update_time
+        from sales_control_space
+        where project_id = #{projectId}
+          and building_id = #{buildingId}
+          and (
+            unit_name = #{fullRoom}
+            <if test="shortRoom != null and shortRoom != ''">
+              or unit_name = #{shortRoom}
+            </if>
+          )
+        order by case
+            when unit_name = #{fullRoom} then 0
+            when unit_name = #{shortRoom} then 1
+            else 9
+          end
+        limit 1
+    </select>
+
+    <insert id="insertImportBatch" parameterType="SalesControlImportBatch" useGeneratedKeys="true" keyProperty="batchId">
+        insert into sales_control_import_batch(
+            project_id, file_name, total_buildings, total_spaces, issue_count,
+            operator_id, operator_name, status, template_snapshot, template_content_type, create_time
+        ) values(
+            #{projectId}, #{fileName}, #{totalBuildings}, #{totalSpaces}, #{issueCount},
+            #{operatorId}, #{operatorName}, #{status}, #{templateSnapshot,jdbcType=BLOB}, #{templateContentType}, now()
+        )
+    </insert>
+
+    <select id="selectLatestCommittedImportBatchWithSnapshot" resultMap="SalesControlImportBatchResult">
+        select batch_id, project_id, file_name, total_buildings, total_spaces, issue_count,
+               operator_id, operator_name, status, template_snapshot, template_content_type, create_time
+        from sales_control_import_batch
+        where project_id = #{projectId}
+          and status = 'committed'
+          and template_snapshot is not null
+        order by batch_id desc
+        limit 1
+    </select>
+
+    <insert id="insertImportIssue" parameterType="SalesControlImportIssue" useGeneratedKeys="true" keyProperty="issueId">
+        insert into sales_control_import_issue(
+            batch_id, issue_type, severity, source_cell, raw_text, message, create_time
+        ) values(
+            #{batchId}, #{issueType}, #{severity}, #{sourceCell}, #{rawText}, #{message}, now()
+        )
+    </insert>
+
+    <insert id="insertChangeLog" parameterType="SalesControlChangeLog" useGeneratedKeys="true" keyProperty="logId">
+        insert into sales_control_change_log(
+            project_id, target_type, target_id, target_name, building_id, building_name,
+            space_id, space_name, field_name, field_label, old_value, new_value,
+            change_type, source, operator_id, operator_name, create_time
+        ) values(
+            #{projectId}, #{targetType}, #{targetId}, #{targetName}, #{buildingId}, #{buildingName},
+            #{spaceId}, #{spaceName}, #{fieldName}, #{fieldLabel}, #{oldValue}, #{newValue},
+            #{changeType}, #{source}, #{operatorId}, #{operatorName}, now()
+        )
+    </insert>
+
+    <select id="selectChangeLogList" parameterType="SalesControlChangeLog" resultMap="SalesControlChangeLogResult">
+        select log_id, project_id, target_type, target_id, target_name, building_id, building_name,
+               space_id, space_name, field_name, field_label, old_value, new_value,
+               change_type, source, operator_id, operator_name, create_time
+        from sales_control_change_log
+        <where>
+            <if test="projectId != null"> and project_id = #{projectId}</if>
+            <if test="targetType != null and targetType != ''"> and target_type = #{targetType}</if>
+            <if test="targetId != null"> and target_id = #{targetId}</if>
+            <if test="buildingId != null"> and building_id = #{buildingId}</if>
+            <if test="spaceId != null"> and space_id = #{spaceId}</if>
+            <if test="changeType != null and changeType != ''"> and change_type = #{changeType}</if>
+        </where>
+        order by log_id desc
+    </select>
+
+    <select id="selectImportBatchList" parameterType="SalesControlImportBatch" resultMap="SalesControlImportBatchResult">
+        select batch_id, project_id, file_name, total_buildings, total_spaces, issue_count,
+               operator_id, operator_name, status, create_time
+        from sales_control_import_batch
+        <where>
+            <if test="fileName != null and fileName != ''"> and file_name like concat('%', #{fileName}, '%')</if>
+            <if test="status != null and status != ''"> and status = #{status}</if>
+        </where>
+        order by batch_id desc
+    </select>
+
+    <select id="selectBuildingsByProjectId" parameterType="Long" resultMap="SalesControlBuildingResult">
+        select building_id, project_id, building_code, building_name, building_type, total_area, floors,
+               has_basement, has_power_room, splittable, layout_x, layout_y, layout_w, layout_h,
+               source_cell, description, remark, create_time, update_time
+        from sales_control_building
+        where project_id = #{projectId}
+        order by building_type, layout_y, layout_x, building_id
+    </select>
+
+    <select id="selectSpacesByProjectId" parameterType="Long" resultMap="SalesControlSpaceResult">
+        select space_id, building_id, project_id, floor_no, unit_name, area, status, status_text,
+               buyer_name, buyer_code, fill_color, source_cell, raw_text, remark, create_time, update_time
+        from sales_control_space
+        where project_id = #{projectId}
+        order by building_id, floor_no, unit_name
+    </select>
+
+    <select id="selectStatusSummary" parameterType="Long" resultType="map">
+        select status, count(*) count
+        from sales_control_space
+        where project_id = #{projectId}
+        group by status
+    </select>
+
+    <select id="selectLegacyBuildings" resultType="BuildingInfo">
+        select building_id, building_name, building_type, total_area, floors,
+               has_basement, has_power_room, splittable, remark, create_time, update_time
+        from building_info
+        order by building_id
+    </select>
+
+    <select id="selectLegacyUnitsByBuildingId" parameterType="Long" resultType="BuildingUnit">
+        select unit_id, building_id, floor, unit_name, area, status, status_detail, buyer_name, create_time, update_time
+        from building_unit
+        where building_id = #{buildingId}
+        order by floor, unit_name
+    </select>
+</mapper>

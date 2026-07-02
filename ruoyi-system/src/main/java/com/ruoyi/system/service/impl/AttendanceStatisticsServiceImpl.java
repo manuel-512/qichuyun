@@ -20,9 +20,11 @@ import org.apache.poi.ss.util.RegionUtil;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import com.ruoyi.system.domain.AttendanceLocationRisk;
 import com.ruoyi.system.domain.AttendanceRecordAudit;
 import com.ruoyi.system.mapper.AttendanceRecordMapper;
 import com.ruoyi.system.mapper.AttendanceConfigMapper;
+import com.ruoyi.system.mapper.AttendanceLocationRiskMapper;
 import com.ruoyi.system.mapper.AttendanceRecordAuditMapper;
 import com.ruoyi.system.domain.AttendanceRecord;
 import com.ruoyi.system.domain.dto.MonthlyReportAuditDTO;
@@ -30,11 +32,12 @@ import com.ruoyi.system.domain.dto.MonthlyReportDayDetailDTO;
 import com.ruoyi.system.domain.dto.MonthlyReportDaySegmentDTO;
 import com.ruoyi.system.domain.dto.MonthlyReportEditRequest;
 import com.ruoyi.system.domain.dto.MonthlyReportSegmentEditDTO;
+import com.ruoyi.system.service.IAttendanceParticipantService;
 import com.ruoyi.system.service.IAttendanceStatisticsService;
 import com.ruoyi.system.service.ISysUserService;
 
 /**
- * 考勤统计Service业务层处�?
+ * 考勤统计Service业务层处理
  *
  * @author 伊甸
  * @date 2026-02-21
@@ -52,7 +55,13 @@ public class AttendanceStatisticsServiceImpl implements IAttendanceStatisticsSer
     private AttendanceRecordAuditMapper attendanceRecordAuditMapper;
 
     @Autowired
+    private AttendanceLocationRiskMapper attendanceLocationRiskMapper;
+
+    @Autowired
     private ISysUserService userService;
+
+    @Autowired
+    private IAttendanceParticipantService attendanceParticipantService;
 
     /**
      * 查询个人考勤统计
@@ -64,6 +73,10 @@ public class AttendanceStatisticsServiceImpl implements IAttendanceStatisticsSer
     @Override
     public Map<String, Object> getPersonalStatistics(Long employeeId, String month)
     {
+        if (!attendanceParticipantService.isAttendanceParticipant(employeeId)) {
+            return calculateStatistics(Collections.emptyList());
+        }
+
         AttendanceRecord query = new AttendanceRecord();
         query.setEmployeeId(employeeId);
 
@@ -185,9 +198,7 @@ public class AttendanceStatisticsServiceImpl implements IAttendanceStatisticsSer
         SysUser userQuery = new SysUser();
         userQuery.setStatus("0");
         List<SysUser> users = userService.selectUserList(userQuery);
-
-        boolean weekend = targetDate.getDayOfWeek() == java.time.DayOfWeek.SATURDAY
-            || targetDate.getDayOfWeek() == java.time.DayOfWeek.SUNDAY;
+        users = attendanceParticipantService.filterAttendanceParticipants(users);
 
         List<Map<String, Object>> employeeStats = new ArrayList<>();
         int normalCount = 0;
@@ -195,6 +206,7 @@ public class AttendanceStatisticsServiceImpl implements IAttendanceStatisticsSer
         int abnormalCount = 0;
         int leaveCount = 0;
         int dayoffCount = 0;
+        int makeupCount = 0;
         int noRecordCount = 0;
         int restCount = 0;
 
@@ -205,8 +217,7 @@ public class AttendanceStatisticsServiceImpl implements IAttendanceStatisticsSer
             Map<String, Object> employee = buildDailyEmployeeStatistics(
                 user,
                 groupedByEmployee.getOrDefault(user.getUserId(), Collections.emptyList()),
-                targetDate,
-                weekend
+                targetDate
             );
             employeeStats.add(employee);
 
@@ -214,6 +225,9 @@ public class AttendanceStatisticsServiceImpl implements IAttendanceStatisticsSer
             switch (status) {
                 case "normal":
                     normalCount++;
+                    break;
+                case "makeup":
+                    makeupCount++;
                     break;
                 case "late":
                     lateCount++;
@@ -230,6 +244,7 @@ public class AttendanceStatisticsServiceImpl implements IAttendanceStatisticsSer
                     break;
                 case "dayoff":
                 case "dayoffHalf":
+                case "legalPaidHoliday":
                     dayoffCount++;
                     break;
                 case "noRecord":
@@ -269,6 +284,7 @@ public class AttendanceStatisticsServiceImpl implements IAttendanceStatisticsSer
         result.put("employeeStatistics", employeeStats);
         result.put("totalEmployees", employeeStats.size());
         result.put("normalCount", normalCount);
+        result.put("makeupCount", makeupCount);
         result.put("lateCount", lateCount);
         result.put("abnormalCount", abnormalCount);
         result.put("leaveCount", leaveCount);
@@ -293,29 +309,37 @@ public class AttendanceStatisticsServiceImpl implements IAttendanceStatisticsSer
 
         Map<Long, List<AttendanceRecord>> groupedByEmployee = monthRecords.stream()
             .collect(Collectors.groupingBy(AttendanceRecord::getEmployeeId));
+        Map<Long, List<AttendanceLocationRisk>> locationRisksByEmployee = selectLocationRisksByMonth(month, null).stream()
+            .filter(risk -> risk.getEmployeeId() != null)
+            .collect(Collectors.groupingBy(AttendanceLocationRisk::getEmployeeId));
 
         List<Map<String, Object>> abnormalStats = new ArrayList<>();
-        for (Map.Entry<Long, List<AttendanceRecord>> entry : groupedByEmployee.entrySet()) {
-            Map<String, Object> stats = calculateStatistics(entry.getValue());
+        Set<Long> employeeIds = new LinkedHashSet<>();
+        employeeIds.addAll(groupedByEmployee.keySet());
+        employeeIds.addAll(locationRisksByEmployee.keySet());
+        for (Long employeeId : employeeIds) {
+            List<AttendanceRecord> employeeRecords = groupedByEmployee.getOrDefault(employeeId, Collections.emptyList());
+            List<AttendanceLocationRisk> employeeRisks = locationRisksByEmployee.getOrDefault(employeeId, Collections.emptyList());
+            Map<String, Object> stats = calculateStatistics(employeeRecords);
             long lateCount = (Long) stats.get("lateCount");
             long absentCount = (Long) stats.get("absentCount");
+            long locationRiskCount = employeeRisks.size();
 
-            if (lateCount > 0 || absentCount > 0) {
+            if (lateCount > 0 || absentCount > 0 || locationRiskCount > 0) {
                 Map<String, Object> abnormal = new HashMap<>();
-                abnormal.put("employeeId", entry.getKey());
-                if (!entry.getValue().isEmpty()) {
-                    abnormal.put("employeeName", entry.getValue().get(0).getEmployeeName());
-                    abnormal.put("deptName", entry.getValue().get(0).getDeptName());
-                }
+                abnormal.put("employeeId", employeeId);
+                abnormal.put("employeeName", resolveMonthlyEmployeeName(employeeId, employeeRecords, employeeRisks));
+                abnormal.put("deptName", resolveMonthlyDeptName(employeeId, employeeRecords, employeeRisks));
                 abnormal.put("lateCount", lateCount);
                 abnormal.put("absentCount", absentCount);
+                abnormal.put("locationRiskCount", locationRiskCount);
                 abnormalStats.add(abnormal);
             }
         }
 
         abnormalStats.sort((a, b) -> {
-            long aTotal = (Long) a.get("lateCount") + (Long) a.get("absentCount");
-            long bTotal = (Long) b.get("lateCount") + (Long) b.get("absentCount");
+            long aTotal = (Long) a.get("lateCount") + (Long) a.get("absentCount") + (Long) a.get("locationRiskCount");
+            long bTotal = (Long) b.get("lateCount") + (Long) b.get("absentCount") + (Long) b.get("locationRiskCount");
             return Long.compare(bTotal, aTotal);
         });
 
@@ -328,11 +352,11 @@ public class AttendanceStatisticsServiceImpl implements IAttendanceStatisticsSer
     }
 
     /**
-     * 查询月度考勤汇�?
+     * 查询月度考勤汇总
      *
      * @param employeeId 员工ID
      * @param month 月份(格式: yyyy-MM)
-     * @return 月度考勤汇总数�?
+     * @return 月度考勤汇总数据
      */
     @Override
     public Map<String, Object> getMonthlySummary(Long employeeId, String month)
@@ -341,10 +365,12 @@ public class AttendanceStatisticsServiceImpl implements IAttendanceStatisticsSer
     }
 
     /**
-     * 查询考勤月报表数�?     *
-     * @param deptId 部门ID(可�?
+     * 查询考勤月报表数据
+     *
+     * @param deptId 部门ID(可选)
      * @param month 月份(格式: yyyy-MM)
-     * @return 月报表数�?     */
+     * @return 月报表数据
+     */
     @Override
     public Map<String, Object> getMonthlyReport(Long deptId, String month)
     {
@@ -358,11 +384,20 @@ public class AttendanceStatisticsServiceImpl implements IAttendanceStatisticsSer
 
         Map<Long, List<AttendanceRecord>> groupedByEmployee = monthRecords.stream()
             .collect(Collectors.groupingBy(AttendanceRecord::getEmployeeId));
+        Map<Long, List<AttendanceLocationRisk>> risksByEmployee = selectLocationRisksByMonth(month, deptId).stream()
+            .filter(risk -> risk.getEmployeeId() != null)
+            .collect(Collectors.groupingBy(AttendanceLocationRisk::getEmployeeId));
 
         int daysInMonth = getDaysInMonth(month);
         List<Map<String, Object>> rows = new ArrayList<>();
         for (Map.Entry<Long, List<AttendanceRecord>> entry : groupedByEmployee.entrySet()) {
-            rows.add(buildMonthlyReportRow(entry.getKey(), entry.getValue(), daysInMonth));
+            rows.add(buildMonthlyReportRow(entry.getKey(), entry.getValue(), daysInMonth, risksByEmployee.get(entry.getKey())));
+        }
+        for (Map.Entry<Long, List<AttendanceLocationRisk>> entry : risksByEmployee.entrySet()) {
+            if (groupedByEmployee.containsKey(entry.getKey())) {
+                continue;
+            }
+            rows.add(buildMonthlyReportRow(entry.getKey(), Collections.emptyList(), daysInMonth, entry.getValue()));
         }
 
         Map<String, Object> result = new HashMap<>();
@@ -373,12 +408,39 @@ public class AttendanceStatisticsServiceImpl implements IAttendanceStatisticsSer
         return result;
     }
 
+    @Override
+    public Map<String, Object> getMonthlyReportRow(Long employeeId, String month)
+    {
+        if (employeeId == null || month == null || month.trim().isEmpty()) {
+            throw new ServiceException("员工和月份不能为空");
+        }
+
+        YearMonth ym;
+        try {
+            ym = YearMonth.parse(month);
+        } catch (Exception e) {
+            throw new ServiceException("月份格式不正确");
+        }
+
+        AttendanceRecord query = new AttendanceRecord();
+        query.setEmployeeId(employeeId);
+        query.setBeginClockTime(ym.atDay(1).toString());
+        query.setEndClockTime(ym.atEndOfMonth().toString());
+        List<AttendanceRecord> monthRecords = attendanceRecordMapper.selectAttendanceRecordList(query);
+        return buildMonthlyReportRow(employeeId, monthRecords, ym.lengthOfMonth(),
+            selectLocationRisksByEmployeeAndDateRange(employeeId, ym.atDay(1).toString(), ym.atEndOfMonth().toString()));
+    }
+
     /**
      * 查询月报单日详情
      */
     @Override
     public MonthlyReportDayDetailDTO getMonthlyReportDayDetail(Long employeeId, String date)
     {
+        if (!attendanceParticipantService.isAttendanceParticipant(employeeId)) {
+            throw new ServiceException("总经理不参与考勤统计");
+        }
+
         MonthlyReportDayDetailDTO detail = new MonthlyReportDayDetailDTO();
         detail.setEmployeeId(employeeId);
         detail.setDate(date);
@@ -430,6 +492,7 @@ public class AttendanceStatisticsServiceImpl implements IAttendanceStatisticsSer
             auditDTOs.add(dto);
         }
         detail.setAudits(auditDTOs);
+        detail.setLocationRisks(selectLocationRisksByEmployeeAndDateRange(employeeId, date, date));
 
         return detail;
     }
@@ -442,6 +505,9 @@ public class AttendanceStatisticsServiceImpl implements IAttendanceStatisticsSer
     {
         if (request == null || request.getEmployeeId() == null || request.getDate() == null) {
             throw new ServiceException("编辑参数不能为空");
+        }
+        if (!attendanceParticipantService.isAttendanceParticipant(request.getEmployeeId())) {
+            throw new ServiceException("总经理不参与考勤统计");
         }
         List<MonthlyReportSegmentEditDTO> segments = request.getSegments();
         if (segments == null || segments.isEmpty()) {
@@ -495,7 +561,8 @@ public class AttendanceStatisticsServiceImpl implements IAttendanceStatisticsSer
         Map<String, Object> result = new HashMap<>();
         result.put("month", month);
         result.put("daysInMonth", daysInMonth);
-        result.put("row", buildMonthlyReportRow(request.getEmployeeId(), monthRecords, daysInMonth));
+        result.put("row", buildMonthlyReportRow(request.getEmployeeId(), monthRecords, daysInMonth,
+            selectLocationRisksByEmployeeAndDateRange(request.getEmployeeId(), ym.atDay(1).toString(), ym.atEndOfMonth().toString())));
         result.put("companyStats", getCompanyStatistics(month));
         result.put("abnormalStats", getAbnormalStatistics(month));
         return result;
@@ -514,8 +581,7 @@ public class AttendanceStatisticsServiceImpl implements IAttendanceStatisticsSer
 
     private Map<String, Object> buildDailyEmployeeStatistics(SysUser user,
                                                              List<AttendanceRecord> records,
-                                                             LocalDate targetDate,
-                                                             boolean weekend)
+                                                             LocalDate targetDate)
     {
         List<AttendanceRecord> safeRecords = records == null ? Collections.emptyList() : records;
         Map<Integer, DaySummary> daySummaryMap = buildDaySummaryMap(safeRecords);
@@ -537,14 +603,11 @@ public class AttendanceStatisticsServiceImpl implements IAttendanceStatisticsSer
         }
 
         if (summary == null || (summary.clockInRecord == null && summary.clockOutRecord == null)) {
-            return buildEmptyDailyEmployeeStatistics(user != null ? user.getUserId() : null, employeeName, deptName, weekend);
+            return buildEmptyDailyEmployeeStatistics(user != null ? user.getUserId() : null, employeeName, deptName);
         }
 
         DayCellData dayData = evaluateDayCell(summary);
         String status = dayData.status;
-        if ("rest".equals(status) && !weekend) {
-            status = "noRecord";
-        }
 
         AttendanceRecord clockInRecord = summary.clockInRecord;
         AttendanceRecord clockOutRecord = summary.clockOutRecord;
@@ -561,6 +624,7 @@ public class AttendanceStatisticsServiceImpl implements IAttendanceStatisticsSer
         row.put("deemedDays", normalizeHalf(dayData.deemedDays));
         row.put("lateCount", dayData.lateSegments);
         row.put("absentCount", dayData.earlySegments + dayData.missingSegments + dayData.absentSegments);
+        row.put("makeupCount", dayData.makeupSegments);
         row.put("leaveDays", resolveDailyLeaveDays(status, dayData));
         row.put("totalRecords", safeRecords.size());
         return row;
@@ -568,11 +632,10 @@ public class AttendanceStatisticsServiceImpl implements IAttendanceStatisticsSer
 
     private Map<String, Object> buildEmptyDailyEmployeeStatistics(Long employeeId,
                                                                   String employeeName,
-                                                                  String deptName,
-                                                                  boolean weekend)
+                                                                  String deptName)
     {
         Map<String, Object> row = new HashMap<>();
-        String status = weekend ? "rest" : "noRecord";
+        String status = "noRecord";
         row.put("employeeId", employeeId);
         row.put("employeeName", (employeeName == null || employeeName.isEmpty()) ? "\u672A\u547D\u540D\u5458\u5DE5" : employeeName);
         row.put("deptName", (deptName == null || deptName.isEmpty()) ? "\u672A\u5206\u914D\u90E8\u95E8" : deptName);
@@ -601,6 +664,7 @@ public class AttendanceStatisticsServiceImpl implements IAttendanceStatisticsSer
         long leaveDays = 0;
         long lateCount = 0;
         long absentCount = 0;
+        long makeupCount = 0;
 
         for (DaySummary summary : daySummaryMap.values()) {
             DayCellData dayData = evaluateDayCell(summary);
@@ -612,11 +676,13 @@ public class AttendanceStatisticsServiceImpl implements IAttendanceStatisticsSer
             }
             lateCount += dayData.lateSegments;
             absentCount += dayData.earlySegments + dayData.missingSegments + dayData.absentSegments;
+            makeupCount += dayData.makeupSegments;
         }
 
         stats.put("attendanceDays", attendanceDays);
         stats.put("lateCount", lateCount);
         stats.put("absentCount", absentCount);
+        stats.put("makeupCount", makeupCount);
         stats.put("leaveDays", leaveDays);
         stats.put("totalRecords", records.size());
 
@@ -625,14 +691,32 @@ public class AttendanceStatisticsServiceImpl implements IAttendanceStatisticsSer
 
     private Map<String, Object> buildMonthlyReportRow(Long employeeId, List<AttendanceRecord> empRecords, int daysInMonth)
     {
+        return buildMonthlyReportRow(employeeId, empRecords, daysInMonth, null);
+    }
+
+    private Map<String, Object> buildMonthlyReportRow(Long employeeId,
+                                                      List<AttendanceRecord> empRecords,
+                                                      int daysInMonth,
+                                                      List<AttendanceLocationRisk> locationRisks)
+    {
         Map<Integer, DaySummary> daySummaryMap = buildDaySummaryMap(empRecords);
+        Map<Integer, List<AttendanceLocationRisk>> risksByDay = groupLocationRisksByDay(locationRisks);
 
         double actualDays = 0;
         double deemedDays = 0;
+        int lateCount = 0;
+        int earlyLeaveCount = 0;
+        int missedPunchCount = 0;
+        int absentDays = 0;
+        int makeupCount = 0;
+        int locationRiskCount = 0;
         List<Map<String, Object>> dayCells = new ArrayList<>(daysInMonth);
 
         for (int day = 1; day <= daysInMonth; day++) {
             Map<String, Object> cell = new HashMap<>();
+            List<AttendanceLocationRisk> dayRisks = risksByDay.getOrDefault(day, Collections.emptyList());
+            enrichDayCellWithLocationRisks(cell, dayRisks);
+            locationRiskCount += dayRisks.size();
             DayCellData dayData = evaluateDayCell(daySummaryMap.get(day));
             if (dayData.restDay) {
                 cell.put("value", "/");
@@ -646,19 +730,131 @@ public class AttendanceStatisticsServiceImpl implements IAttendanceStatisticsSer
                 cell.put("value", dayData.displayValue);
             }
             cell.put("status", dayData.status);
+            cell.put("statusText", getDailyStatusText(dayData.status));
             actualDays += dayData.actualDays;
             deemedDays += dayData.deemedDays;
+            lateCount += dayData.lateSegments;
+            earlyLeaveCount += dayData.earlySegments;
+            missedPunchCount += dayData.missingSegments;
+            absentDays += dayData.absentSegments;
+            makeupCount += dayData.makeupSegments;
             dayCells.add(cell);
         }
 
         Map<String, Object> row = new HashMap<>();
         row.put("employeeId", employeeId);
-        row.put("employeeName", empRecords.isEmpty() ? "" : empRecords.get(0).getEmployeeName());
-        row.put("deptName", empRecords.isEmpty() ? "" : empRecords.get(0).getDeptName());
+        row.put("employeeName", resolveMonthlyEmployeeName(employeeId, empRecords, locationRisks));
+        row.put("deptName", resolveMonthlyDeptName(employeeId, empRecords, locationRisks));
         row.put("days", dayCells);
         row.put("actualDays", normalizeHalf(actualDays));
         row.put("deemedDays", normalizeHalf(deemedDays));
+        row.put("lateCount", lateCount);
+        row.put("earlyLeaveCount", earlyLeaveCount);
+        row.put("missedPunchCount", missedPunchCount);
+        row.put("absentDays", absentDays);
+        row.put("makeupCount", makeupCount);
+        row.put("locationRiskCount", locationRiskCount);
         return row;
+    }
+
+    private List<AttendanceLocationRisk> selectLocationRisksByMonth(String month, Long deptId)
+    {
+        YearMonth ym;
+        try {
+            ym = YearMonth.parse(month);
+        } catch (Exception e) {
+            throw new ServiceException("月份格式不正确");
+        }
+        AttendanceLocationRisk query = new AttendanceLocationRisk();
+        query.setBeginClockTime(ym.atDay(1).toString());
+        query.setEndClockTime(ym.atEndOfMonth().toString());
+        query.setDeptId(deptId);
+        return attendanceLocationRiskMapper.selectAttendanceLocationRiskList(query);
+    }
+
+    private List<AttendanceLocationRisk> selectLocationRisksByEmployeeAndDateRange(Long employeeId, String beginDate, String endDate)
+    {
+        AttendanceLocationRisk query = new AttendanceLocationRisk();
+        query.setEmployeeId(employeeId);
+        query.setBeginClockTime(beginDate);
+        query.setEndClockTime(endDate);
+        return attendanceLocationRiskMapper.selectAttendanceLocationRiskList(query);
+    }
+
+    private Map<Integer, List<AttendanceLocationRisk>> groupLocationRisksByDay(List<AttendanceLocationRisk> risks)
+    {
+        Map<Integer, List<AttendanceLocationRisk>> result = new HashMap<>();
+        if (risks == null) {
+            return result;
+        }
+        for (AttendanceLocationRisk risk : risks) {
+            if (risk == null || risk.getClockTime() == null) {
+                continue;
+            }
+            Calendar cal = Calendar.getInstance();
+            cal.setTime(risk.getClockTime());
+            result.computeIfAbsent(cal.get(Calendar.DAY_OF_MONTH), key -> new ArrayList<>()).add(risk);
+        }
+        return result;
+    }
+
+    private void enrichDayCellWithLocationRisks(Map<String, Object> cell, List<AttendanceLocationRisk> risks)
+    {
+        int count = risks == null ? 0 : risks.size();
+        cell.put("locationRiskCount", count);
+        if (count <= 0) {
+            cell.put("locationRiskBlocked", false);
+            return;
+        }
+        boolean blocked = risks.stream().anyMatch(risk -> "block".equalsIgnoreCase(risk.getDecision()));
+        cell.put("locationRiskBlocked", blocked);
+        cell.put("locationRiskLevel", risks.stream()
+            .map(AttendanceLocationRisk::getRiskLevel)
+            .filter(Objects::nonNull)
+            .max(Comparator.comparingInt(this::riskLevelRank))
+            .orElse(""));
+    }
+
+    private int riskLevelRank(String level)
+    {
+        if ("high".equals(level)) {
+            return 3;
+        }
+        if ("medium".equals(level)) {
+            return 2;
+        }
+        if ("low".equals(level)) {
+            return 1;
+        }
+        return 0;
+    }
+
+    private String resolveMonthlyEmployeeName(Long employeeId,
+                                              List<AttendanceRecord> records,
+                                              List<AttendanceLocationRisk> risks)
+    {
+        if (records != null && !records.isEmpty() && records.get(0).getEmployeeName() != null) {
+            return records.get(0).getEmployeeName();
+        }
+        if (risks != null && !risks.isEmpty() && risks.get(0).getEmployeeName() != null) {
+            return risks.get(0).getEmployeeName();
+        }
+        SysUser user = userService.selectUserById(employeeId);
+        return resolveEmployeeName(user);
+    }
+
+    private String resolveMonthlyDeptName(Long employeeId,
+                                          List<AttendanceRecord> records,
+                                          List<AttendanceLocationRisk> risks)
+    {
+        if (records != null && !records.isEmpty() && records.get(0).getDeptName() != null) {
+            return records.get(0).getDeptName();
+        }
+        if (risks != null && !risks.isEmpty() && risks.get(0).getDeptName() != null) {
+            return risks.get(0).getDeptName();
+        }
+        SysUser user = userService.selectUserById(employeeId);
+        return user != null && user.getDept() != null ? user.getDept().getDeptName() : "";
     }
 
     private Map<Integer, DaySummary> buildDaySummaryMap(List<AttendanceRecord> records)
@@ -749,9 +945,11 @@ public class AttendanceStatisticsServiceImpl implements IAttendanceStatisticsSer
         int segmentCount = 0;
         int normalSegments = 0;
         int paidLeaveSegments = 0;
+        int legalPaidHolidaySegments = 0;
         int dayOffFullSegments = 0;
         int dayOffHalfSegments = 0;
         int unpaidLeaveSegments = 0;
+        int makeupSegments = 0;
 
         for (AttendanceRecord segment : segments) {
             if (segment == null) {
@@ -767,6 +965,10 @@ public class AttendanceStatisticsServiceImpl implements IAttendanceStatisticsSer
                         data.leaveDay = true;
                     } else {
                         normalSegments++;
+                        if (Boolean.TRUE.equals(segment.getMakeupCorrected())) {
+                            makeupSegments++;
+                            data.makeupSegments++;
+                        }
                     }
                     data.actualDays += 0.5d;
                     data.deemedDays += 0.5d;
@@ -795,7 +997,11 @@ public class AttendanceStatisticsServiceImpl implements IAttendanceStatisticsSer
                     break;
                 case 6:
                     data.leaveDay = true;
-                    if (isHalfDayOff(segment)) {
+                    if (isLegalPaidHolidayRecord(segment)) {
+                        legalPaidHolidaySegments++;
+                        data.actualDays += 0.5d;
+                        data.deemedDays += 0.5d;
+                    } else if (isHalfDayOff(segment)) {
                         dayOffHalfSegments++;
                         data.actualDays += 0.5d;
                         data.deemedDays += 0.5d;
@@ -845,6 +1051,11 @@ public class AttendanceStatisticsServiceImpl implements IAttendanceStatisticsSer
             data.displayValue = normalizeHalf(Math.max(data.actualDays, 0.5d));
             return data;
         }
+        if (legalPaidHolidaySegments > 0) {
+            data.status = "legalPaidHoliday";
+            data.displayValue = normalizeHalf(Math.max(data.actualDays, 0.5d));
+            return data;
+        }
         if (dayOffHalfSegments > 0 || (dayOffFullSegments > 0 && data.actualDays > 0d)) {
             data.status = "dayoffHalf";
             data.displayValue = normalizeHalf(Math.max(data.actualDays, 0.5d));
@@ -860,6 +1071,11 @@ public class AttendanceStatisticsServiceImpl implements IAttendanceStatisticsSer
             data.displayValue = normalizeHalf(data.actualDays);
             return data;
         }
+        if (makeupSegments > 0) {
+            data.status = "makeup";
+            data.displayValue = normalizeHalf(Math.max(data.actualDays, 0.5d));
+            return data;
+        }
         data.status = "normal";
         data.displayValue = normalizeHalf(Math.max(data.actualDays, 0.5d));
         return data;
@@ -872,9 +1088,52 @@ public class AttendanceStatisticsServiceImpl implements IAttendanceStatisticsSer
             && record.getRemark().contains("\u8C03\u4F11\u534A\u5929");
     }
 
+    private boolean isLegalPaidHolidayRecord(AttendanceRecord record)
+    {
+        return record != null
+            && (Integer.valueOf(2).equals(record.getQuotaType())
+                || (record.getRemark() != null && record.getRemark().contains("\u6CD5\u5B9A\u5E26\u85AA\u5047\u671F")));
+    }
+
+    private boolean isPaidAnnualLeaveRecord(AttendanceRecord record)
+    {
+        Long status = record != null && record.getStatus() != null ? record.getStatus() : 0L;
+        return record != null && Long.valueOf(0L).equals(status) && Long.valueOf(3L).equals(record.getAttendanceType());
+    }
+
+    private double countPaidAnnualLeaveDays(Map<Integer, DaySummary> daySummaryMap, int daysInMonth)
+    {
+        if (daySummaryMap == null || daySummaryMap.isEmpty()) {
+            return 0d;
+        }
+        double days = 0d;
+        for (int day = 1; day <= daysInMonth; day++) {
+            DaySummary summary = daySummaryMap.get(day);
+            if (summary == null) {
+                continue;
+            }
+            if (isPaidAnnualLeaveRecord(summary.clockInRecord)) {
+                days += 0.5d;
+            }
+            if (isPaidAnnualLeaveRecord(summary.clockOutRecord)) {
+                days += 0.5d;
+            }
+        }
+        return normalizeHalf(days);
+    }
+
     private double normalizeHalf(double value)
     {
         return Math.round(value * 2d) / 2d;
+    }
+
+    private String formatDayText(double value)
+    {
+        double normalized = normalizeHalf(value);
+        if (Math.abs(normalized - Math.rint(normalized)) < 0.000001d) {
+            return String.valueOf((long) Math.rint(normalized));
+        }
+        return String.valueOf(normalized);
     }
 
     private double resolveDailyLeaveDays(String status, DayCellData dayData)
@@ -884,6 +1143,9 @@ public class AttendanceStatisticsServiceImpl implements IAttendanceStatisticsSer
         }
         if ("dayoffHalf".equals(status)) {
             return 0.5d;
+        }
+        if ("legalPaidHoliday".equals(status)) {
+            return dayData.actualDays > 0d ? dayData.actualDays : 1d;
         }
         if ("dayoff".equals(status) || "paidLeave".equals(status) || "unpaidLeave".equals(status)) {
             return dayData.actualDays > 0d ? 0.5d : 1d;
@@ -899,6 +1161,8 @@ public class AttendanceStatisticsServiceImpl implements IAttendanceStatisticsSer
         switch (status) {
             case "normal":
                 return "\u6B63\u5E38";
+            case "makeup":
+                return "\u8865\u5361";
             case "late":
                 return "\u8FDF\u5230";
             case "early":
@@ -911,6 +1175,8 @@ public class AttendanceStatisticsServiceImpl implements IAttendanceStatisticsSer
                 return "\u5E26\u85AA\u5047";
             case "unpaidLeave":
                 return "\u8BF7\u5047";
+            case "legalPaidHoliday":
+                return "\u6CD5\u5B9A\u5E26\u85AA\u5047\u671F";
             case "dayoff":
                 return "\u8C03\u4F11";
             case "dayoffHalf":
@@ -946,12 +1212,14 @@ public class AttendanceStatisticsServiceImpl implements IAttendanceStatisticsSer
                 return 6;
             case "dayoffHalf":
                 return 7;
-            case "paidLeave":
+            case "legalPaidHoliday":
                 return 8;
-            case "normal":
+            case "paidLeave":
                 return 9;
-            case "rest":
+            case "normal":
                 return 10;
+            case "rest":
+                return 11;
             default:
                 return 99;
         }
@@ -981,6 +1249,7 @@ public class AttendanceStatisticsServiceImpl implements IAttendanceStatisticsSer
         private int earlySegments;
         private int missingSegments;
         private int absentSegments;
+        private int makeupSegments;
     }
 
     private MonthlyReportDaySegmentDTO buildDaySegment(AttendanceRecord record, Long clockType)
@@ -991,6 +1260,9 @@ public class AttendanceStatisticsServiceImpl implements IAttendanceStatisticsSer
             segment.setRecordId(record.getId());
             segment.setStatus(record.getStatus());
             segment.setAttendanceType(record.getAttendanceType());
+            segment.setDisplayStatus(record.getDisplayStatus());
+            segment.setDisplayStatusText(record.getDisplayStatusText());
+            segment.setMakeupCorrected(record.getMakeupCorrected());
             segment.setRemark(record.getRemark());
             segment.setClockTime(record.getClockTime() != null
                 ? DateUtils.parseDateToStr(DateUtils.YYYY_MM_DD_HH_MM_SS, record.getClockTime())
@@ -999,6 +1271,9 @@ public class AttendanceStatisticsServiceImpl implements IAttendanceStatisticsSer
         } else {
             segment.setStatus(0L);
             segment.setAttendanceType(1L);
+            segment.setDisplayStatus("");
+            segment.setDisplayStatusText("");
+            segment.setMakeupCorrected(false);
             segment.setRemark("");
             segment.setClockTime("");
             segment.setExists(false);
@@ -1211,7 +1486,7 @@ public class AttendanceStatisticsServiceImpl implements IAttendanceStatisticsSer
     {
         try (Workbook workbook = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream())
         {
-            Sheet sheet = workbook.createSheet("考勤月报表");
+            Sheet sheet = workbook.createSheet("考勤表");
 
             AttendanceRecord query = new AttendanceRecord();
             if (deptId != null) query.setDeptId(deptId);
@@ -1282,18 +1557,18 @@ public class AttendanceStatisticsServiceImpl implements IAttendanceStatisticsSer
     private void createMonthlyReportSheet(Workbook workbook, Sheet sheet, Map<Long, List<AttendanceRecord>> groupedByEmployee, String month, String creatorName)
     {
         int daysInMonth = getDaysInMonth(month);
+        int reportDayCols = 31;
         String[] weekDayNames = {"周日", "周一", "周二", "周三", "周四", "周五", "周六"};
         Calendar monthCal = Calendar.getInstance();
         try { monthCal.setTime(new SimpleDateFormat("yyyy-MM").parse(month)); } catch (Exception e) { return; }
         int year = monthCal.get(Calendar.YEAR);
         int monthNum = monthCal.get(Calendar.MONTH) + 1;
 
-        // 汇总列起始位置和列�?
-        int sumCol = daysInMonth + 1;
+        int sumCol = reportDayCols + 1;
         String[] sumHeaders = {"实际出勤（天）", "视为出勤（天）"};
         int totalCols = sumCol + sumHeaders.length;
+        int legendCol = totalCols;
 
-        // === 创建样式 ===
         CellStyle[] styles = createReportStyles(workbook);
         CellStyle defaultStyle = styles[0];
         CellStyle restStyle = styles[1];
@@ -1305,59 +1580,72 @@ public class AttendanceStatisticsServiceImpl implements IAttendanceStatisticsSer
         CellStyle headerStyle = styles[7];
         CellStyle dayOffFullStyle = styles[8];
         CellStyle dayOffHalfStyle = styles[9];
+        CellStyle legalPaidHolidayStyle = styles[10];
+        CellStyle summaryStyle = styles[11];
+        CellStyle summaryFirstStyle = styles[12];
+        CellStyle signatureStyle = styles[13];
+        CellStyle summaryHeaderFirstStyle = styles[14];
 
-        // === �?行：标题 ===
         Row titleRow = sheet.createRow(0);
-        titleRow.setHeightInPoints(30);
+        titleRow.setHeightInPoints(39.75f);
         Cell titleCell = titleRow.createCell(0);
-        titleCell.setCellValue("考勤月报表（" + year + "年" + monthNum + "月）");
+        titleCell.setCellValue("浙江起初企业运营管理有限公司" + monthNum + "月考勤表（" + year + "年" + monthNum + "月）");
         titleCell.setCellStyle(titleStyle);
         sheet.addMergedRegion(new CellRangeAddress(0, 0, 0, totalCols - 1));
 
-        // === �?行：日期编号表头 ===
         Row headerRow1 = sheet.createRow(1);
-        headerRow1.setHeightInPoints(25);
+        headerRow1.setHeightInPoints(24.95f);
         Cell nameHeader = headerRow1.createCell(0);
         nameHeader.setCellValue("姓名");
         nameHeader.setCellStyle(headerStyle);
-        for (int day = 1; day <= daysInMonth; day++) {
+        for (int day = 1; day <= reportDayCols; day++) {
             Cell c = headerRow1.createCell(day);
-            c.setCellValue(day);
+            if (day <= daysInMonth) {
+                c.setCellValue(day);
+            }
             c.setCellStyle(headerStyle);
         }
         for (int i = 0; i < sumHeaders.length; i++) {
             Cell c = headerRow1.createCell(sumCol + i);
             c.setCellValue(sumHeaders[i]);
-            c.setCellStyle(headerStyle);
+            c.setCellStyle(i == 0 ? summaryHeaderFirstStyle : headerStyle);
         }
 
-        // === �?行：星期 ===
         Row headerRow2 = sheet.createRow(2);
-        headerRow2.setHeightInPoints(30.5f);
-        headerRow2.createCell(0).setCellStyle(headerStyle);
-        sheet.addMergedRegion(new CellRangeAddress(1, 2, 0, 0)); // 合并姓名�?
-        for (int day = 1; day <= daysInMonth; day++) {
-            Calendar dayCal = (Calendar) monthCal.clone();
-            dayCal.set(Calendar.DAY_OF_MONTH, day);
+        headerRow2.setHeightInPoints(30.75f);
+        Cell nameHeader2 = headerRow2.createCell(0);
+        nameHeader2.setCellStyle(headerStyle);
+        sheet.addMergedRegion(new CellRangeAddress(1, 2, 0, 0));
+        for (int day = 1; day <= reportDayCols; day++) {
             Cell c = headerRow2.createCell(day);
-            c.setCellValue(weekDayNames[dayCal.get(Calendar.DAY_OF_WEEK) - 1]);
+            if (day <= daysInMonth) {
+                Calendar dayCal = (Calendar) monthCal.clone();
+                dayCal.set(Calendar.DAY_OF_MONTH, day);
+                c.setCellValue(weekDayNames[dayCal.get(Calendar.DAY_OF_WEEK) - 1]);
+            }
             c.setCellStyle(headerStyle);
         }
         for (int i = 0; i < sumHeaders.length; i++) {
-            headerRow2.createCell(sumCol + i).setCellStyle(headerStyle);
+            Cell c = headerRow2.createCell(sumCol + i);
+            c.setCellStyle(i == 0 ? summaryHeaderFirstStyle : headerStyle);
             sheet.addMergedRegion(new CellRangeAddress(1, 2, sumCol + i, sumCol + i));
         }
 
-        // === 数据�?===
         List<String> perfectAttendanceList = new ArrayList<>();
+        Map<String, Double> paidAnnualLeaveMap = new LinkedHashMap<>();
+        double scheduledAttendanceDays = 0d;
         int rowNum = 3;
-        for (Map.Entry<Long, List<AttendanceRecord>> entry : groupedByEmployee.entrySet()) {
+        List<Map.Entry<Long, List<AttendanceRecord>>> employeeEntries = new ArrayList<>(groupedByEmployee.entrySet());
+        employeeEntries.sort(Comparator.comparing(entry -> {
+            List<AttendanceRecord> empRecords = entry.getValue();
+            return empRecords.isEmpty() || empRecords.get(0).getEmployeeName() == null ? "" : empRecords.get(0).getEmployeeName();
+        }));
+        for (Map.Entry<Long, List<AttendanceRecord>> entry : employeeEntries) {
             List<AttendanceRecord> empRecords = entry.getValue();
             String empName = empRecords.isEmpty() ? "" : empRecords.get(0).getEmployeeName();
 
             Row row = sheet.createRow(rowNum++);
             row.setHeightInPoints(25);
-            if (rowNum - 1 == 17) { row.setHeightInPoints(97); } // �?8行（索引17）设置行高为97
             Cell nameCell = row.createCell(0);
             nameCell.setCellValue(empName != null ? empName : "");
             nameCell.setCellStyle(defaultStyle);
@@ -1367,12 +1655,15 @@ public class AttendanceStatisticsServiceImpl implements IAttendanceStatisticsSer
             double deemedDays = 0;
             int lateDays = 0;
             int missingDays = 0;
-            int paidLeaveDays = 0;
             int unpaidLeaveDays = 0;
             int absentDaysCnt = 0;
 
-            for (int day = 1; day <= daysInMonth; day++) {
+            for (int day = 1; day <= reportDayCols; day++) {
                 Cell cell = row.createCell(day);
+                if (day > daysInMonth) {
+                    cell.setCellStyle(defaultStyle);
+                    continue;
+                }
                 DayCellData dayData = evaluateDayCell(daySummaryMap.get(day));
                 if (dayData.restDay) {
                     cell.setCellValue("/");
@@ -1388,7 +1679,9 @@ public class AttendanceStatisticsServiceImpl implements IAttendanceStatisticsSer
                 switch (dayData.status) {
                     case "paidLeave":
                         cell.setCellStyle(paidLeaveStyle);
-                        paidLeaveDays++;
+                        break;
+                    case "legalPaidHoliday":
+                        cell.setCellStyle(legalPaidHolidayStyle);
                         break;
                     case "late":
                     case "early":
@@ -1396,9 +1689,6 @@ public class AttendanceStatisticsServiceImpl implements IAttendanceStatisticsSer
                         break;
                     case "missing":
                         cell.setCellStyle(missingStyle);
-                        break;
-                    case "absent":
-                        cell.setCellStyle(defaultStyle);
                         break;
                     case "unpaidLeave":
                         cell.setCellStyle(unpaidLeaveStyle);
@@ -1431,22 +1721,27 @@ public class AttendanceStatisticsServiceImpl implements IAttendanceStatisticsSer
                 deemedDays += dayData.deemedDays;
             }
 
-            // 汇总列（只保留实际出勤和视为出勤）
             double[] sumVals = {normalizeHalf(actualDays), normalizeHalf(deemedDays)};
+            scheduledAttendanceDays = Math.max(scheduledAttendanceDays, sumVals[0]);
             for (int i = 0; i < sumVals.length; i++) {
                 Cell c = row.createCell(sumCol + i);
                 c.setCellValue(sumVals[i]);
-                c.setCellStyle(defaultStyle);
+                c.setCellStyle(i == 0 ? summaryFirstStyle : summaryStyle);
             }
 
-            // 判断是否符合全勤奖条件：出勤�?4�?&& 无异常记�?
+            double paidAnnualLeaveDays = countPaidAnnualLeaveDays(daySummaryMap, daysInMonth);
+            if (paidAnnualLeaveDays > 0 && empName != null && !empName.isEmpty()) {
+                paidAnnualLeaveMap.put(empName, paidAnnualLeaveDays);
+            }
+
             boolean hasAbnormal = (lateDays > 0 || missingDays > 0 || absentDaysCnt > 0 || unpaidLeaveDays > 0);
             if (actualDays >= 24 && !hasAbnormal && empName != null && !empName.isEmpty()) {
                 perfectAttendanceList.add(empName);
             }
         }
 
-        // === 备注区域�?行包含所有内容） ===
+        createMonthlyReportLegend(sheet, legendCol, missingStyle, paidLeaveStyle, unpaidLeaveStyle, legalPaidHolidayStyle);
+
         Font blueFont = workbook.createFont();
         blueFont.setFontName("宋体");
         blueFont.setFontHeightInPoints((short) 11);
@@ -1463,35 +1758,36 @@ public class AttendanceStatisticsServiceImpl implements IAttendanceStatisticsSer
         remarkStyle.setAlignment(HorizontalAlignment.LEFT);
         remarkStyle.setVerticalAlignment(VerticalAlignment.TOP);
         remarkStyle.setWrapText(true);
-        remarkStyle.setFillForegroundColor(IndexedColors.LIGHT_GREEN.getIndex());
-        remarkStyle.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+        setBorders(remarkStyle);
 
-        // 计算实际出勤天数
-        int workDays = daysInMonth;
-
-        // 拼接所有备注内容到一行（使用换行符分行）
         String perfectNames = perfectAttendanceList.isEmpty() ? "无" : String.join("、", perfectAttendanceList);
         StringBuilder remarkText = new StringBuilder();
         remarkText.append("备注：");
-        remarkText.append("本月实际排班：出勤天数").append(workDays).append("天。\n");
+        remarkText.append("本月实际排班：出勤天数").append(formatDayText(scheduledAttendanceDays)).append("天。\n");
         remarkText.append("关于全勤奖规定：自然月内无迟到早退，请假缺勤，旷工现象，考勤优秀，奖励全勤奖100元。\n");
         remarkText.append("关于迟到规定：在规定上班时间内，迟到按每分钟扣除1元处理，以此类推，迟到扣除总金额不超出工资20%。若员工忘记打上班卡或下班卡，经核实，每月可有3次申请补卡机会。（如有特殊情况，需提前报备批准）\n");
         remarkText.append("关于高温补贴规定：6月起室外工作者300元/人；室内工作者200元/人。\n");
         remarkText.append("出温州市及丽水市以外的出差人员进行另行餐补50元/天。\n");
         remarkText.append("1.全勤奖人员：").append(perfectNames);
+        if (!paidAnnualLeaveMap.isEmpty()) {
+            List<String> paidAnnualLeaveTexts = new ArrayList<>();
+            for (Map.Entry<String, Double> annualLeave : paidAnnualLeaveMap.entrySet()) {
+                paidAnnualLeaveTexts.add(annualLeave.getKey() + "使用年假共计" + formatDayText(annualLeave.getValue()) + "天");
+            }
+            remarkText.append("\n2.").append(String.join("，", paidAnnualLeaveTexts));
+        }
 
         Row remarkRow = sheet.createRow(rowNum++);
-        remarkRow.setHeightInPoints(97);
+        remarkRow.setHeightInPoints(171);
         Cell remarkCell = remarkRow.createCell(0);
 
         org.apache.poi.xssf.usermodel.XSSFRichTextString richText = new org.apache.poi.xssf.usermodel.XSSFRichTextString(remarkText.toString());
-        int pos = 0;
-        richText.applyFont(pos, pos + 3, redFont); // ��ע
-        pos += 3;
-        int blueStart = pos;
-        pos = remarkText.indexOf("1.全勤奖人员：");
-        richText.applyFont(blueStart, pos, blueFont); // 所有规定内�?
-        richText.applyFont(pos, remarkText.length(), redFont); // "1.全勤奖人员：" + 名单
+        richText.applyFont(0, 3, redFont);
+        int perfectStart = remarkText.indexOf("1.全勤奖人员：");
+        if (perfectStart > 3) {
+            richText.applyFont(3, perfectStart, blueFont);
+            richText.applyFont(perfectStart, remarkText.length(), redFont);
+        }
 
         remarkCell.setCellValue(richText);
         remarkCell.setCellStyle(remarkStyle);
@@ -1502,21 +1798,53 @@ public class AttendanceStatisticsServiceImpl implements IAttendanceStatisticsSer
         RegionUtil.setBorderLeft(BorderStyle.THIN, remarkRegion, sheet);
         RegionUtil.setBorderRight(BorderStyle.THIN, remarkRegion, sheet);
 
-        // === 签名�?===
-        rowNum++;
         Row signRow = sheet.createRow(rowNum);
-        signRow.createCell(1).setCellValue("制表：" + creatorName);
-        signRow.createCell(14).setCellValue("审核：");
+        signRow.setHeightInPoints(24.95f);
+        Cell makerLabel = signRow.createCell(1);
+        makerLabel.setCellValue("制表：");
+        makerLabel.setCellStyle(signatureStyle);
+        Cell makerName = signRow.createCell(3);
+        makerName.setCellValue(creatorName != null ? creatorName : "");
+        makerName.setCellStyle(signatureStyle);
+        Cell reviewerLabel = signRow.createCell(14);
+        reviewerLabel.setCellValue("审核：");
+        reviewerLabel.setCellStyle(signatureStyle);
+        sheet.addMergedRegion(new CellRangeAddress(rowNum, rowNum, 1, 2));
+        sheet.addMergedRegion(new CellRangeAddress(rowNum, rowNum, 14, 15));
 
-        // === 列宽 ===
         int nameColWidth = Math.round(8.36f * 256);
         int dayColWidth = Math.round(4.45f * 256);
         int actualColWidth = Math.round(9.45f * 256);
         int deemedColWidth = Math.round(10.64f * 256);
         sheet.setColumnWidth(0, nameColWidth);
-        for (int i = 1; i <= daysInMonth; i++) { sheet.setColumnWidth(i, dayColWidth); }
+        for (int i = 1; i <= reportDayCols; i++) { sheet.setColumnWidth(i, dayColWidth); }
         sheet.setColumnWidth(sumCol, actualColWidth);
         sheet.setColumnWidth(sumCol + 1, deemedColWidth);
+        sheet.setColumnWidth(legendCol, Math.round(14.5f * 256));
+    }
+
+    private void createMonthlyReportLegend(Sheet sheet, int legendCol, CellStyle missingStyle, CellStyle paidLeaveStyle,
+                                           CellStyle unpaidLeaveStyle, CellStyle legalPaidHolidayStyle)
+    {
+        String[] labels = {"缺卡", "带薪年假", "普通请假", "法定带薪假期"};
+        CellStyle[] labelStyles = {missingStyle, paidLeaveStyle, unpaidLeaveStyle, legalPaidHolidayStyle};
+        for (int i = 0; i < labels.length; i++) {
+            int startRow = 2 + i * 2;
+            Row row = sheet.getRow(startRow);
+            if (row == null) {
+                row = sheet.createRow(startRow);
+            }
+            Row nextRow = sheet.getRow(startRow + 1);
+            if (nextRow == null) {
+                nextRow = sheet.createRow(startRow + 1);
+            }
+            Cell cell = row.createCell(legendCol);
+            cell.setCellValue(labels[i]);
+            cell.setCellStyle(labelStyles[i]);
+            Cell nextCell = nextRow.createCell(legendCol);
+            nextCell.setCellStyle(labelStyles[i]);
+            sheet.addMergedRegion(new CellRangeAddress(startRow, startRow + 1, legendCol, legendCol));
+        }
     }
 
     private void createDetailsSheet(Sheet sheet, List<AttendanceRecord> records)
@@ -1536,7 +1864,7 @@ public class AttendanceStatisticsServiceImpl implements IAttendanceStatisticsSer
             row.createCell(2).setCellValue(record.getDeptName());
             row.createCell(3).setCellValue(record.getClockTime() != null ? sdf.format(record.getClockTime()) : "");
             row.createCell(4).setCellValue(record.getClockType() == 1L ? "上班" : "下班");
-            row.createCell(5).setCellValue(getStatusText(record.getStatus()));
+            row.createCell(5).setCellValue(getStatusText(record));
         }
     }
 
@@ -1562,95 +1890,112 @@ public class AttendanceStatisticsServiceImpl implements IAttendanceStatisticsSer
     }
 
     /**
-     * 创建月报表所需的样式数�?
-     * [0]=默认, [1]=休息�? [2]=迟到, [3]=缺卡, [4]=请假, [5]=标题, [6]=表头
+     * 创建月报表所需的样式数组
+     * [0]=默认, [1]=休息日, [2]=迟到, [3]=缺卡, [4]=请假, [5]=标题, [6]=表头
      */
     private CellStyle[] createReportStyles(Workbook workbook)
     {
         Font defaultFont = workbook.createFont();
         defaultFont.setFontName("宋体");
-        defaultFont.setFontHeightInPoints((short) 10);
+        defaultFont.setFontHeightInPoints((short) 11);
+        defaultFont.setBold(true);
 
         Font redFont = workbook.createFont();
         redFont.setFontName("宋体");
-        redFont.setFontHeightInPoints((short) 10);
+        redFont.setFontHeightInPoints((short) 11);
         redFont.setColor(IndexedColors.RED.getIndex());
+        redFont.setBold(true);
 
         Font titleFont = workbook.createFont();
         titleFont.setFontName("宋体");
-        titleFont.setFontHeightInPoints((short) 14);
+        titleFont.setFontHeightInPoints((short) 18);
         titleFont.setBold(true);
 
         Font headerFont = workbook.createFont();
-        headerFont.setFontName("宋体");
-        headerFont.setFontHeightInPoints((short) 10);
+        headerFont.setFontName("新宋体");
+        headerFont.setFontHeightInPoints((short) 12);
         headerFont.setBold(true);
 
-        // [0] 默认样式（浅绿底色）
+        Font summaryFont = workbook.createFont();
+        summaryFont.setFontName("宋体");
+        summaryFont.setFontHeightInPoints((short) 12);
+        summaryFont.setBold(true);
+
         CellStyle defaultStyle = workbook.createCellStyle();
-        defaultStyle.setFillForegroundColor(IndexedColors.LIGHT_GREEN.getIndex());
-        defaultStyle.setFillPattern(FillPatternType.SOLID_FOREGROUND);
         defaultStyle.setFont(defaultFont);
         defaultStyle.setAlignment(HorizontalAlignment.CENTER);
         defaultStyle.setVerticalAlignment(VerticalAlignment.CENTER);
         setBorders(defaultStyle);
         defaultStyle.setWrapText(true);
 
-        // [1] 休息日（红色字体�?
         CellStyle restStyle = workbook.createCellStyle();
         restStyle.cloneStyleFrom(defaultStyle);
         restStyle.setFont(redFont);
 
-        // [2] 迟到/早退（红色填充，黑色字体�?
         CellStyle lateStyle = workbook.createCellStyle();
         lateStyle.cloneStyleFrom(defaultStyle);
         lateStyle.setFillForegroundColor(IndexedColors.CORAL.getIndex());
-        lateStyle.setFont(defaultFont);
+        lateStyle.setFillPattern(FillPatternType.SOLID_FOREGROUND);
 
-        // [3] 缺卡（黄色填充）
         CellStyle missingStyle = workbook.createCellStyle();
         missingStyle.cloneStyleFrom(defaultStyle);
-        missingStyle.setFillForegroundColor(IndexedColors.YELLOW.getIndex());
+        missingStyle.setFillForegroundColor(IndexedColors.LIGHT_BLUE.getIndex());
+        missingStyle.setFillPattern(FillPatternType.SOLID_FOREGROUND);
 
-        // [4] 带薪年假（橘色填充）
         CellStyle paidLeaveStyle = workbook.createCellStyle();
         paidLeaveStyle.cloneStyleFrom(defaultStyle);
-        paidLeaveStyle.setFillForegroundColor(IndexedColors.LIGHT_ORANGE.getIndex());
+        paidLeaveStyle.setFillForegroundColor(IndexedColors.ROSE.getIndex());
+        paidLeaveStyle.setFillPattern(FillPatternType.SOLID_FOREGROUND);
 
-        // [5] 普通请假（粉色填充�?
         CellStyle unpaidLeaveStyle = workbook.createCellStyle();
         unpaidLeaveStyle.cloneStyleFrom(defaultStyle);
-        unpaidLeaveStyle.setFillForegroundColor(IndexedColors.ROSE.getIndex());
+        unpaidLeaveStyle.setFillForegroundColor(IndexedColors.YELLOW.getIndex());
+        unpaidLeaveStyle.setFillPattern(FillPatternType.SOLID_FOREGROUND);
 
-        // [6] 标题样式
         CellStyle titleStyle = workbook.createCellStyle();
         titleStyle.setFont(titleFont);
         titleStyle.setAlignment(HorizontalAlignment.CENTER);
         titleStyle.setVerticalAlignment(VerticalAlignment.CENTER);
         titleStyle.setWrapText(true);
 
-        // [6] 表头样式
         CellStyle headerStyle = workbook.createCellStyle();
         headerStyle.cloneStyleFrom(defaultStyle);
         headerStyle.setFont(headerFont);
+        headerStyle.setFillForegroundColor(IndexedColors.PALE_BLUE.getIndex());
+        headerStyle.setFillPattern(FillPatternType.SOLID_FOREGROUND);
 
-        // [7] 调休全天（红色字�?无填充）
         CellStyle dayOffFullStyle = workbook.createCellStyle();
+        dayOffFullStyle.cloneStyleFrom(defaultStyle);
         dayOffFullStyle.setFont(redFont);
-        dayOffFullStyle.setAlignment(HorizontalAlignment.CENTER);
-        dayOffFullStyle.setVerticalAlignment(VerticalAlignment.CENTER);
-        setBorders(dayOffFullStyle);
-        dayOffFullStyle.setWrapText(true);
 
-        // [8] 调休半天（黑色字�?无填充）
         CellStyle dayOffHalfStyle = workbook.createCellStyle();
-        dayOffHalfStyle.setFont(defaultFont);
-        dayOffHalfStyle.setAlignment(HorizontalAlignment.CENTER);
-        dayOffHalfStyle.setVerticalAlignment(VerticalAlignment.CENTER);
-        setBorders(dayOffHalfStyle);
-        dayOffHalfStyle.setWrapText(true);
+        dayOffHalfStyle.cloneStyleFrom(defaultStyle);
 
-        return new CellStyle[]{defaultStyle, restStyle, lateStyle, missingStyle, paidLeaveStyle, unpaidLeaveStyle, titleStyle, headerStyle, dayOffFullStyle, dayOffHalfStyle};
+        CellStyle legalPaidHolidayStyle = workbook.createCellStyle();
+        legalPaidHolidayStyle.cloneStyleFrom(defaultStyle);
+        legalPaidHolidayStyle.setFillForegroundColor(IndexedColors.LIGHT_ORANGE.getIndex());
+        legalPaidHolidayStyle.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+
+        CellStyle summaryStyle = workbook.createCellStyle();
+        summaryStyle.cloneStyleFrom(defaultStyle);
+        summaryStyle.setFont(summaryFont);
+
+        CellStyle summaryFirstStyle = workbook.createCellStyle();
+        summaryFirstStyle.cloneStyleFrom(summaryStyle);
+        summaryFirstStyle.setBorderLeft(BorderStyle.MEDIUM);
+
+        CellStyle signatureStyle = workbook.createCellStyle();
+        signatureStyle.setFont(defaultFont);
+        signatureStyle.setAlignment(HorizontalAlignment.LEFT);
+        signatureStyle.setVerticalAlignment(VerticalAlignment.CENTER);
+
+        CellStyle summaryHeaderFirstStyle = workbook.createCellStyle();
+        summaryHeaderFirstStyle.cloneStyleFrom(headerStyle);
+        summaryHeaderFirstStyle.setBorderLeft(BorderStyle.MEDIUM);
+
+        return new CellStyle[]{defaultStyle, restStyle, lateStyle, missingStyle, paidLeaveStyle, unpaidLeaveStyle,
+            titleStyle, headerStyle, dayOffFullStyle, dayOffHalfStyle, legalPaidHolidayStyle, summaryStyle,
+            summaryFirstStyle, signatureStyle, summaryHeaderFirstStyle};
     }
 
     private void setBorders(CellStyle style)
@@ -1693,11 +2038,11 @@ public class AttendanceStatisticsServiceImpl implements IAttendanceStatisticsSer
         if (status == 6L) return "调休";
         return "";
     }
+
+    private String getStatusText(AttendanceRecord record)
+    {
+        if (record == null) return "";
+        if (Boolean.TRUE.equals(record.getMakeupCorrected())) return "\u8865\u5361";
+        return getStatusText(record.getStatus());
+    }
 }
-
-
-
-
-
-
-

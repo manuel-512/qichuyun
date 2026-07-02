@@ -17,6 +17,7 @@ import com.ruoyi.common.core.controller.BaseController;
 import com.ruoyi.common.core.domain.AjaxResult;
 import com.ruoyi.common.enums.BusinessType;
 import com.ruoyi.system.domain.LegalHolidayConfig;
+import com.ruoyi.system.domain.LegalHolidayMonthlyQuota;
 import com.ruoyi.system.service.ILegalHolidayConfigService;
 import com.ruoyi.common.utils.poi.ExcelUtil;
 import com.ruoyi.common.core.page.TableDataInfo;
@@ -124,6 +125,27 @@ public class LegalHolidayConfigController extends BaseController
     {
         int count = legalHolidayConfigService.loadHolidaysFromYaml(year);
         return success("加载完成，共加载" + count + "条节假日数据");
+    }
+
+    /**
+     * 获取公司月度法定节假日额度
+     */
+    @PreAuthorize("@ss.hasPermi('system:holiday:list')")
+    @GetMapping("/monthQuota/{year}")
+    public AjaxResult monthQuota(@PathVariable int year)
+    {
+        return success(legalHolidayConfigService.selectMonthlyQuotaByYear(year));
+    }
+
+    /**
+     * 修改公司月度法定节假日额度
+     */
+    @PreAuthorize("@ss.hasPermi('system:holiday:edit')")
+    @Log(title = "公司节假日额度", businessType = BusinessType.UPDATE)
+    @PutMapping("/monthQuota")
+    public AjaxResult updateMonthQuota(@RequestBody LegalHolidayMonthlyQuota quota)
+    {
+        return toAjax(legalHolidayConfigService.updateMonthlyQuota(quota));
     }
 
     /**

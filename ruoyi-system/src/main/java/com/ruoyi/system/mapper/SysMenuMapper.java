@@ -66,6 +66,27 @@ public interface SysMenuMapper
     public List<SysMenu> selectMenuTreeByUserId(Long userId);
 
     /**
+     * 查询成交档案路由菜单（供部门级权限补充路由）。
+     *
+     * @return 菜单列表
+     */
+    public List<SysMenu> selectParkEntryRouteMenus();
+
+    /**
+     * 查询员工档案路由菜单（供部门/角色级权限补充路由）。
+     *
+     * @return 菜单列表
+     */
+    public List<SysMenu> selectEmployeeProfileRouteMenus();
+
+    /**
+     * 查询GPS定位路由菜单，供所有登录用户补充入口。
+     *
+     * @return 菜单列表
+     */
+    public List<SysMenu> selectGpsRouteMenus();
+
+    /**
      * 根据角色ID查询菜单树信息
      * 
      * @param roleId 角色ID

@@ -30,8 +30,54 @@ public class AttendanceTask {
         invoke("markEveningAbsence");
     }
 
+    /**
+     * 自动拒绝已跨月但仍待审批的补卡申请
+     */
+    public void rejectExpiredPendingMakeupApplications() {
+        invoke("makeupClockApplicationServiceImpl", "rejectExpiredPendingMakeupApplications");
+    }
+
+    /**
+     * Mark DingTalk H5 track sessions interrupted when heartbeat stops.
+     */
+    public void markInterruptedTrackSessions() {
+        invoke("attendanceTrackServiceImpl", "markInterruptedSessions");
+    }
+
+    /**
+     * Pull recent DingTalk clock records into local raw sync tables.
+     */
+    public void syncRecentDingTalkAttendanceRecords() {
+        invoke("dingTalkAttendanceSyncServiceImpl", "syncRecentAttendanceRecords");
+    }
+
+    /**
+     * Pull recent DingTalk approval records into local raw sync tables.
+     */
+    public void syncRecentDingTalkApprovalRecords() {
+        invoke("dingTalkAttendanceSyncServiceImpl", "syncRecentApprovalRecords");
+    }
+
+    /**
+     * Convert recent DingTalk raw clock records into local attendance records.
+     */
+    public void interpretRecentDingTalkAttendanceRaw() {
+        invoke("dingTalkAttendanceSyncServiceImpl", "interpretRecentAttendanceRaw");
+    }
+
+    /**
+     * Convert recent DingTalk approval raw records into local leave/day-off/makeup records.
+     */
+    public void interpretRecentDingTalkApprovalRaw() {
+        invoke("dingTalkAttendanceSyncServiceImpl", "interpretRecentApprovalRaw");
+    }
+
     private void invoke(String method) {
-        Object service = SpringUtils.getBean("attendanceAutoMarkServiceImpl");
+        invoke("attendanceAutoMarkServiceImpl", method);
+    }
+
+    private void invoke(String beanName, String method) {
+        Object service = SpringUtils.getBean(beanName);
         try {
             service.getClass().getMethod(method).invoke(service);
         } catch (Exception e) {

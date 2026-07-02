@@ -1,47 +1,38 @@
-# 微信登录配置文件
-# 需要在 application.yml 中引入此配置: spring.profiles.include: wechat
+# 微信开放平台登录配置
+# Secret 必须通过服务器环境变量注入，不能写入代码仓库。
 
 wechat:
-  # 微信小程序/公众号/开放平台的 AppID
-  appid: ${WECHAT_APPID:your_appid_here}
-  # 微信小程序/公众号/开放平台的 AppSecret
-  appsecret: ${WECHAT_APPSECRET:your_appsecret_here}
-  # 微信登录二维码有效期(秒)，默认300秒(5分钟)
-  qrcode:
-    expire: 300
-  # 微信登录启用状态，默认true
   login:
-    enabled: true
-  # 微信授权回调地址（用于网页授权）
-  redirect:
-    uri: ${WECHAT_REDIRECT_URI:http://localhost/wechat/callback}
+    enabled: ${WECHAT_LOGIN_ENABLED:true}
+  qrcode:
+    expire: ${WECHAT_QRCODE_EXPIRE:300}
+  open:
+    web:
+      # 微信开放平台 - 网站应用
+      app-id: ${WECHAT_WEB_APPID:}
+      app-secret: ${WECHAT_WEB_APPSECRET:}
+      # 必须与微信开放平台「授权回调域」匹配，生产环境建议使用 HTTPS。
+      redirect-uri: ${WECHAT_WEB_REDIRECT_URI:https://qichucloud.cn/prod-api/wechat/web/callback}
+      frontend-callback-uri: ${WECHAT_WEB_FRONTEND_CALLBACK_URI:https://qichucloud.cn/wechat/callback}
+    app:
+      # 微信开放平台 - 移动应用
+      app-id: ${WECHAT_APP_APPID:}
+      app-secret: ${WECHAT_APP_APPSECRET:}
+
+apple:
+  login:
+    enabled: ${APPLE_LOGIN_ENABLED:true}
+  bundle-id: ${APPLE_BUNDLE_ID:com.qichuyun.app}
 
 ---
 
-# 开发环境配置
 spring:
   config:
     activate:
       on-profile: dev
 
 wechat:
-  # 开发环境使用测试配置
-  appid: wx_test_appid
-  appsecret: wx_test_secret
-  login:
-    enabled: true
-
----
-
-# 生产环境配置
-spring:
-  config:
-    activate:
-      on-profile: prod
-
-wechat:
-  # 生产环境从环境变量读取
-  appid: ${WECHAT_APPID}
-  appsecret: ${WECHAT_APPSECRET}
-  login:
-    enabled: true
+  open:
+    web:
+      redirect-uri: ${WECHAT_WEB_REDIRECT_URI:http://localhost:8080/wechat/web/callback}
+      frontend-callback-uri: ${WECHAT_WEB_FRONTEND_CALLBACK_URI:http://localhost:80/wechat/callback}

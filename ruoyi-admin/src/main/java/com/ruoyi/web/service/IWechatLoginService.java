@@ -1,96 +1,46 @@
 package com.ruoyi.web.service;
 
 import java.util.Map;
-import com.ruoyi.common.core.domain.entity.SysUser;
+import com.ruoyi.common.core.domain.model.TrustedDeviceCandidateBody;
 
 /**
- * 微信登录服务接口
- * 
- * @author ruoyi
+ * 微信开放平台登录服务接口
  */
 public interface IWechatLoginService
 {
-    /**
-     * 生成微信登录二维码
-     * 
-     * @return 包含场景码和二维码URL的Map
-     */
-    public Map<String, String> generateQrCode();
+    /** 网站应用登录 */
+    String buildWebLoginUrl(String mode, String redirect);
 
-    /**
-     * 检查扫码状态
-     * 
-     * @param sceneCode 场景码
-     * @return 状态信息
-     */
-    public Map<String, Object> checkScanStatus(String sceneCode);
+    /** 网站应用回调，返回前端回调地址 */
+    String handleWebCallback(String code, String state);
 
-    /**
-     * 处理微信扫码回调（扫描后）
-     * 
-     * @param sceneCode 场景码
-     * @param openid 微信OpenID
-     * @return 结果
-     */
-    public boolean handleScan(String sceneCode, String openid);
+    /** App移动应用登录 */
+    Map<String, Object> appLogin(String code, Boolean rememberMe, Boolean appClient, String trustedDeviceId,
+                                 TrustedDeviceCandidateBody candidate);
 
-    /**
-     * 处理微信确认登录
-     * 
-     * @param sceneCode 场景码
-     * @param userId 用户ID（扫码后绑定的用户）
-     * @return 登录token
-     */
-    public String handleConfirmLogin(String sceneCode, Long userId);
+    /** 登录用户通过App移动应用授权绑定当前账号 */
+    void bindCurrentAppUser(String code, Long userId);
 
-    /**
-     * 通过微信OpenID查询用户
-     * 
-     * @param openid 微信OpenID
-     * @return 用户信息
-     */
-    public SysUser selectUserByOpenid(String openid);
+    /** 消费网站应用回调生成的一次性登录票据 */
+    Map<String, Object> consumeLoginTicket(String ticket, Boolean rememberMe);
 
-    /**
-     * 绑定微信账号
-     * 
-     * @param userId 用户ID
-     * @param openid 微信OpenID
-     * @param unionid 微信UnionID
-     * @param nickname 微信昵称
-     * @param avatar 微信头像
-     * @return 结果
-     */
-    public boolean bindWechat(Long userId, String openid, String unionid, String nickname, String avatar);
+    /** 使用一次性绑定票据绑定已有账号并登录 */
+    Map<String, Object> bindByTicket(String ticket, String username, String password, Boolean rememberMe,
+                                     Boolean appClient, String trustedDeviceId, TrustedDeviceCandidateBody candidate);
 
-    /**
-     * 解绑微信账号
-     * 
-     * @param userId 用户ID
-     * @return 结果
-     */
-    public boolean unbindWechat(Long userId);
+    /** 使用短信验证码绑定已有账号并登录 */
+    Map<String, Object> bindBySmsTicket(String ticket, String phonenumber, String smsCode, Boolean rememberMe,
+                                        Boolean appClient, String trustedDeviceId, TrustedDeviceCandidateBody candidate);
 
-    /**
-     * 获取用户微信绑定状态
-     * 
-     * @param userId 用户ID
-     * @return 绑定状态信息
-     */
-    public Map<String, Object> getBindStatus(Long userId);
+    /** 登录用户绑定当前微信票据 */
+    void bindCurrentUser(String ticket, Long userId);
 
-    /**
-     * 微信登录（扫码后直接登录）
-     * 
-     * @param openid 微信OpenID
-     * @return 登录token
-     */
-    public String wechatLogin(String openid);
+    /** 登录用户解绑微信 */
+    boolean unbindWechat(Long userId, String appType);
 
-    /**
-     * 获取微信登录配置信息（前端用）
-     * 
-     * @return 配置信息
-     */
-    public Map<String, Object> getWechatConfig();
+    /** 获取用户微信绑定状态 */
+    Map<String, Object> getBindStatus(Long userId);
+
+    /** 获取微信登录配置信息 */
+    Map<String, Object> getWechatConfig();
 }

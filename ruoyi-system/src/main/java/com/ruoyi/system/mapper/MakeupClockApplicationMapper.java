@@ -1,6 +1,8 @@
 package com.ruoyi.system.mapper;
 
+import java.util.Date;
 import java.util.List;
+import org.apache.ibatis.annotations.Param;
 import com.ruoyi.system.domain.MakeupClockApplication;
 
 /**
@@ -66,7 +68,7 @@ public interface MakeupClockApplicationMapper
      * @param approverId 审批人ID
      * @return 结果
      */
-    public int approveMakeupClockApplication(Long id, Long approverId);
+    public int approveMakeupClockApplication(@Param("id") Long id, @Param("approverId") Long approverId);
 
     /**
      * 审批拒绝补卡申请
@@ -76,7 +78,18 @@ public interface MakeupClockApplicationMapper
      * @param rejectReason 拒绝原因
      * @return 结果
      */
-    public int rejectMakeupClockApplication(Long id, Long approverId, String rejectReason);
+    public int rejectMakeupClockApplication(@Param("id") Long id, @Param("approverId") Long approverId,
+        @Param("rejectReason") String rejectReason);
+
+    /**
+     * 查询已跨月但仍待审批的补卡申请
+     */
+    public List<MakeupClockApplication> selectExpiredPendingMakeupApplications(@Param("currentMonthStart") Date currentMonthStart);
+
+    /**
+     * 自动拒绝已跨月但仍待审批的补卡申请
+     */
+    public int rejectExpiredMakeupClockApplication(@Param("id") Long id, @Param("rejectReason") String rejectReason);
 
     /**
      * 统计员工当月补卡次数
@@ -85,5 +98,5 @@ public interface MakeupClockApplicationMapper
      * @param month 月份(格式: yyyy-MM)
      * @return 补卡次数
      */
-    public int countMonthMakeupByEmployee(Long employeeId, String month);
+    public int countMonthMakeupByEmployee(@Param("employeeId") Long employeeId, @Param("month") String month);
 }

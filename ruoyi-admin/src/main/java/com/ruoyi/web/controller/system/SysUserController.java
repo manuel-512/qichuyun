@@ -25,6 +25,7 @@ import com.ruoyi.common.core.domain.entity.SysRole;
 import com.ruoyi.common.core.domain.entity.SysUser;
 import com.ruoyi.common.core.page.TableDataInfo;
 import com.ruoyi.common.enums.BusinessType;
+import com.ruoyi.common.utils.RoleUtils;
 import com.ruoyi.common.utils.SecurityUtils;
 import com.ruoyi.common.utils.StringUtils;
 import com.ruoyi.common.utils.poi.ExcelUtil;
@@ -120,7 +121,7 @@ public class SysUserController extends BaseController
             ajax.put("roleIds", sysUser.getRoles().stream().map(SysRole::getRoleId).collect(Collectors.toList()));
         }
         List<SysRole> roles = roleService.selectRoleAll();
-        ajax.put("roles", SecurityUtils.isAdmin(userId) ? roles : roles.stream().filter(r -> !r.isAdmin()).collect(Collectors.toList()));
+        ajax.put("roles", filterManageableRoles(userId, roles));
         ajax.put("posts", postService.selectPostAll());
         return ajax;
     }
@@ -235,7 +236,7 @@ public class SysUserController extends BaseController
         SysUser user = userService.selectUserById(userId);
         List<SysRole> roles = roleService.selectRolesByUserId(userId);
         ajax.put("user", user);
-        ajax.put("roles", SecurityUtils.isAdmin(userId) ? roles : roles.stream().filter(r -> !r.isAdmin()).collect(Collectors.toList()));
+        ajax.put("roles", filterManageableRoles(userId, roles));
         return ajax;
     }
 
@@ -283,6 +284,14 @@ public class SysUserController extends BaseController
         role.setStatus("0");
         // 直接使用 mapper 查询，绕过 @DataScope 数据权限过滤
         List<SysRole> list = roleMapper.selectRoleList(role);
-        return success(list);
+        return success(list.stream().filter(RoleUtils::isSelfRegisterRole).collect(Collectors.toList()));
+    }
+
+    private List<SysRole> filterManageableRoles(Long userId, List<SysRole> roles)
+    {
+        return roles.stream()
+            .filter(RoleUtils::isAssignableRole)
+            .filter(r -> SecurityUtils.isAdmin(userId) || !r.isAdmin())
+            .collect(Collectors.toList());
     }
 }

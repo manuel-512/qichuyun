@@ -24,6 +24,7 @@ import com.ruoyi.common.utils.StringUtils;
 import com.ruoyi.framework.web.service.SysLoginService;
 import com.ruoyi.framework.web.service.SysPermissionService;
 import com.ruoyi.framework.web.service.TokenService;
+import com.ruoyi.system.mapper.SysUserWechatMapper;
 import com.ruoyi.system.service.ISysConfigService;
 import com.ruoyi.system.service.ISysMenuService;
 import com.ruoyi.system.service.ISysUserService;
@@ -54,6 +55,9 @@ public class SysLoginController
     @Autowired
     private ISysUserService userService;
 
+    @Autowired
+    private SysUserWechatMapper userWechatMapper;
+
     /**
      * 登录方法
      * 
@@ -67,7 +71,8 @@ public class SysLoginController
         AjaxResult ajax = AjaxResult.success();
         // 生成令牌
         Map<String, Object> tokenResult = loginService.login(loginBody.getUsername(), loginBody.getPassword(),
-                loginBody.getCode(), loginBody.getUuid(), loginBody.getRememberMe());
+                loginBody.getCode(), loginBody.getUuid(), loginBody.getRememberMe(),
+                loginBody.getAppClient(), loginBody.getTrustedDeviceId(), loginBody.getTrustedDeviceCandidate());
         ajax.putAll(tokenResult);
         return ajax;
     }
@@ -83,7 +88,8 @@ public class SysLoginController
     public AjaxResult refreshToken(@RequestBody LoginBody loginBody)
     {
         AjaxResult ajax = AjaxResult.success();
-        ajax.putAll(tokenService.refreshTokenPair(loginBody.getRefreshToken()));
+        ajax.putAll(tokenService.refreshTokenPair(loginBody.getRefreshToken(),
+                loginBody.getAppClient(), loginBody.getTrustedDeviceId()));
         return ajax;
     }
 
@@ -103,6 +109,8 @@ public class SysLoginController
             return AjaxResult.error("获取用户信息异常");
         }
         user.setPassword(null);
+        String wechatAvatar = resolveWechatAvatar(user.getUserId());
+        user.setAvatar(resolveEffectiveAvatar(user, wechatAvatar));
         // 角色集合
         Set<String> roles = permissionService.getRolePermission(user);
         // 权限集合
@@ -115,11 +123,26 @@ public class SysLoginController
         tokenService.refreshToken(loginUser);
         AjaxResult ajax = AjaxResult.success();
         ajax.put("user", user);
+        ajax.put("wechatAvatar", wechatAvatar);
         ajax.put("roles", roles);
         ajax.put("permissions", permissions);
         ajax.put("isDefaultModifyPwd", initPasswordIsModify(user.getPwdUpdateDate()));
         ajax.put("isPasswordExpired", passwordIsExpiration(user.getPwdUpdateDate()));
         return ajax;
+    }
+
+    private String resolveWechatAvatar(Long userId)
+    {
+        return userWechatMapper.selectLatestAvatarByUserId(userId);
+    }
+
+    private String resolveEffectiveAvatar(SysUser user, String wechatAvatar)
+    {
+        if (StringUtils.isNotEmpty(user.getAvatar()))
+        {
+            return user.getAvatar();
+        }
+        return wechatAvatar;
     }
 
     /**

@@ -22,14 +22,14 @@ public class SalesPerformanceController extends BaseController
     @Autowired
     private ISalesPerformanceService salesPerformanceService;
 
-    @PreAuthorize("@ss.hasPermi('system:sales:list') or @ss.hasAnyRoles('sales_manager,sales_staff,general_manager')")
+    @PreAuthorize("@ss.hasPermi('system:sales:list') or @ss.hasAnyRoles('sales_manager,general_manager')")
     @GetMapping("/data")
     public AjaxResult getData(@RequestParam Integer year, @RequestParam String targetType) {
         List<Map<String, Object>> data = salesPerformanceService.getSalesPerformanceData(year, targetType);
         return AjaxResult.success(data);
     }
 
-    @PreAuthorize("@ss.hasPermi('system:sales:list') or @ss.hasAnyRoles('sales_manager,sales_staff,general_manager')")
+    @PreAuthorize("@ss.hasPermi('system:sales:list') or @ss.hasAnyRoles('sales_manager,general_manager')")
     @GetMapping("/users")
     public AjaxResult getUsers() {
         List<Map<String, Object>> users = salesPerformanceService.getMarketingDeptUsers();
@@ -42,13 +42,13 @@ public class SalesPerformanceController extends BaseController
         return AjaxResult.success(salesPerformanceService.getMarketingOverview(year));
     }
 
-    @PreAuthorize("@ss.hasPermi('system:sales:edit') or @ss.hasAnyRoles('sales_manager,sales_staff,general_manager')")
+    @PreAuthorize("@ss.hasPermi('system:sales:edit') or @ss.hasAnyRoles('sales_manager,general_manager')")
     @PostMapping("/target")
     public AjaxResult saveTarget(@RequestBody SalesTarget salesTarget) {
         return toAjax(salesPerformanceService.saveSalesTarget(salesTarget));
     }
 
-    @PreAuthorize("@ss.hasPermi('system:sales:remove') or @ss.hasAnyRoles('sales_manager,sales_staff,general_manager')")
+    @PreAuthorize("@ss.hasPermi('system:sales:remove') or @ss.hasAnyRoles('sales_manager,general_manager')")
     @DeleteMapping("/target/{targetId}")
     public AjaxResult deleteTarget(@PathVariable Long targetId) {
         return toAjax(salesPerformanceService.deleteSalesTarget(targetId));

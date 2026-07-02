@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.TrustedDeviceChallengeMapper">
+
+    <resultMap type="TrustedDeviceChallenge" id="TrustedDeviceChallengeResult">
+        <result property="id" column="id" />
+        <result property="challengeId" column="challenge_id" />
+        <result property="userId" column="user_id" />
+        <result property="deviceId" column="device_id" />
+        <result property="challenge" column="challenge" />
+        <result property="purpose" column="purpose" />
+        <result property="expiresAt" column="expires_at" />
+        <result property="used" column="used" />
+        <result property="usedTime" column="used_time" />
+        <result property="createTime" column="create_time" />
+    </resultMap>
+
+    <select id="selectByChallengeId" resultMap="TrustedDeviceChallengeResult">
+        select id, challenge_id, user_id, device_id, challenge, purpose, expires_at, used, used_time, create_time
+        from device_challenge
+        where challenge_id = #{challengeId}
+        limit 1
+    </select>
+
+    <insert id="insertTrustedDeviceChallenge" parameterType="TrustedDeviceChallenge" useGeneratedKeys="true" keyProperty="id">
+        insert into device_challenge
+        (challenge_id, user_id, device_id, challenge, purpose, expires_at, used, create_time)
+        values
+        (#{challengeId}, #{userId}, #{deviceId}, #{challenge}, #{purpose}, #{expiresAt}, #{used}, sysdate())
+    </insert>
+
+    <update id="markUsed">
+        update device_challenge
+        set used = 1,
+            used_time = sysdate()
+        where challenge_id = #{challengeId}
+          and used = 0
+    </update>
+</mapper>

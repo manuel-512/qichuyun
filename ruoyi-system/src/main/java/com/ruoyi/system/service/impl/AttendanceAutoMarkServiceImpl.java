@@ -4,12 +4,14 @@ import com.ruoyi.common.core.domain.entity.SysUser;
 import com.ruoyi.common.utils.AttendanceUtils;
 import com.ruoyi.common.utils.DateUtils;
 import com.ruoyi.system.domain.AttendanceRecord;
+import com.ruoyi.system.domain.DayOffRequest;
 import com.ruoyi.system.mapper.AttendanceConfigMapper;
 import com.ruoyi.system.mapper.AttendanceRecordMapper;
 import com.ruoyi.system.mapper.DayOffRequestMapper;
 import com.ruoyi.system.mapper.LeaveApplicationMapper;
 import com.ruoyi.system.mapper.SysUserMapper;
 import com.ruoyi.system.service.IAttendanceAutoMarkService;
+import com.ruoyi.system.service.IAttendanceParticipantService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -47,6 +49,9 @@ public class AttendanceAutoMarkServiceImpl implements IAttendanceAutoMarkService
     @Autowired
     private AttendanceConfigMapper attendanceConfigMapper;
 
+    @Autowired
+    private IAttendanceParticipantService attendanceParticipantService;
+
     @Override
     public void markAbsence() {
         Date today = DateUtils.getNowDate();
@@ -63,7 +68,7 @@ public class AttendanceAutoMarkServiceImpl implements IAttendanceAutoMarkService
 
         for (SysUser user : users) {
             // 跳过管理员（userId=1）和总经理（userId=2，无需打卡）
-            if (user.getUserId() == 1L || user.getUserId() == 2L) {
+            if (shouldSkipAutoMark(user)) {
                 continue;
             }
 
@@ -94,11 +99,22 @@ public class AttendanceAutoMarkServiceImpl implements IAttendanceAutoMarkService
             }
 
             // 6. 未打卡的标记为缺勤(status=4)
-            if (!hasClockIn) {
+            boolean hasMorningDayOff = hasApprovedDayOffForClockType(user.getUserId(), today, 1L);
+            boolean hasEveningDayOff = hasApprovedDayOffForClockType(user.getUserId(), today, 2L);
+            if (hasMorningDayOff && !hasClockIn) {
+                createDayOffRecord(user, 1L, today);
+                leaveCount++;
+            }
+            if (hasEveningDayOff && !hasClockOut) {
+                createDayOffRecord(user, 2L, today);
+                leaveCount++;
+            }
+
+            if (!hasClockIn && !hasMorningDayOff) {
                 createAbsenceRecord(user, 1L, today);
                 absentCount++;
             }
-            if (!hasClockOut) {
+            if (!hasClockOut && !hasEveningDayOff) {
                 createAbsenceRecord(user, 2L, today);
                 absentCount++;
             }
@@ -112,7 +128,7 @@ public class AttendanceAutoMarkServiceImpl implements IAttendanceAutoMarkService
         Date today = DateUtils.getNowDate();
         String dateStr = DateUtils.parseDateToStr("yyyy-MM-dd", today);
         LocalDate localDate = today.toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
-        LocalTime now = LocalTime.now();
+        LocalTime now = AttendanceUtils.toMinute(LocalTime.now());
 
         // 读取当前季节的上班时间
         int month = localDate.getMonthValue();
@@ -126,7 +142,7 @@ public class AttendanceAutoMarkServiceImpl implements IAttendanceAutoMarkService
         LocalTime deadline = startTime.plusMinutes(30);
 
         // 安全校验：当前时间必须已过截止时间
-        if (now.isBefore(deadline)) {
+        if (!now.isAfter(deadline)) {
             log.info("[上班缺勤标记] 当前时间{}未过截止时间{}，跳过", now, deadline);
             return;
         }
@@ -139,7 +155,7 @@ public class AttendanceAutoMarkServiceImpl implements IAttendanceAutoMarkService
     public void markEveningAbsence() {
         Date today = DateUtils.getNowDate();
         String dateStr = DateUtils.parseDateToStr("yyyy-MM-dd", today);
-        LocalTime now = LocalTime.now();
+        LocalTime now = AttendanceUtils.toMinute(LocalTime.now());
 
         // 读取下班时间
         String endTimeStr = attendanceConfigMapper.selectConfigValueByKey("work_end_time");
@@ -147,9 +163,9 @@ public class AttendanceAutoMarkServiceImpl implements IAttendanceAutoMarkService
             endTimeStr = endTimeStr.trim().replaceAll("^\"|\"$", "");
         }
         LocalTime endTime = LocalTime.parse(endTimeStr.length() == 5 ? endTimeStr + ":00" : endTimeStr);
-        LocalTime deadline = endTime.plusMinutes(30);
+        LocalTime deadline = resolveEveningAbsenceDeadline(endTime);
 
-        if (now.isBefore(deadline)) {
+        if (!now.isAfter(deadline)) {
             log.info("[下班缺勤标记] 当前时间{}未过截止时间{}，跳过", now, deadline);
             return;
         }
@@ -164,6 +180,18 @@ public class AttendanceAutoMarkServiceImpl implements IAttendanceAutoMarkService
      * @param today   当天Date
      * @param clockType 1=上班 2=下班
      */
+    private LocalTime resolveEveningAbsenceDeadline(LocalTime workEndTime) {
+        String clockOutEndTimeStr = attendanceConfigMapper.selectConfigValueByKey("clock_out_end_time");
+        if (clockOutEndTimeStr == null || clockOutEndTimeStr.trim().isEmpty()) {
+            return workEndTime.plusMinutes(30);
+        }
+        clockOutEndTimeStr = clockOutEndTimeStr.trim().replaceAll("^\"|\"$", "");
+        if (clockOutEndTimeStr.length() == 5) {
+            clockOutEndTimeStr = clockOutEndTimeStr + ":00";
+        }
+        return LocalTime.parse(clockOutEndTimeStr);
+    }
+
     private void doMarkAbsence(String dateStr, Date today, Long clockType) {
         SysUser queryUser = new SysUser();
         queryUser.setStatus("0");
@@ -174,7 +202,7 @@ public class AttendanceAutoMarkServiceImpl implements IAttendanceAutoMarkService
         String typeName = clockType == 1L ? "上班" : "下班";
 
         for (SysUser user : users) {
-            if (user.getUserId() == 1L || user.getUserId() == 2L) {
+            if (shouldSkipAutoMark(user)) {
                 continue;
             }
 
@@ -196,9 +224,7 @@ public class AttendanceAutoMarkServiceImpl implements IAttendanceAutoMarkService
             }
 
             // 检查调休：已有调休记录则跳过
-            int approvedDayOff = dayOffRequestMapper.countApprovedDayOffByEmployeeAndDate(
-                    user.getUserId(), dateStr);
-            if (approvedDayOff > 0) {
+            if (hasApprovedDayOffForClockType(user.getUserId(), today, clockType)) {
                 if (records.isEmpty()) {
                     createDayOffRecord(user, clockType, today);
                 }
@@ -218,6 +244,60 @@ public class AttendanceAutoMarkServiceImpl implements IAttendanceAutoMarkService
     /**
      * 创建缺勤记录 status=4
      */
+    private boolean hasApprovedDayOffForClockType(Long employeeId, Date date, Long clockType) {
+        List<DayOffRequest> dayOffs = dayOffRequestMapper.selectApprovedDayOffByEmployeeAndRange(
+            employeeId, date, date, null);
+        if (dayOffs == null || dayOffs.isEmpty()) {
+            return false;
+        }
+        LocalDate target = date.toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
+        for (DayOffRequest dayOff : dayOffs) {
+            if (!Long.valueOf(1L).equals(dayOff.getStatus()) || dayOff.getDayOffDate() == null) {
+                continue;
+            }
+            LocalDate start = dayOff.getDayOffDate().toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
+            LocalDate end = (dayOff.getDayOffEndDate() != null ? dayOff.getDayOffEndDate() : dayOff.getDayOffDate())
+                .toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
+            if (target.isBefore(start) || target.isAfter(end)) {
+                continue;
+            }
+            int sp = dayOff.getStartPeriod() != null ? dayOff.getStartPeriod() : 3;
+            int ep = dayOff.getEndPeriod() != null ? dayOff.getEndPeriod() : sp;
+            if (dayOffCoversClockType(target, start, end, sp, ep, clockType)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean dayOffCoversClockType(LocalDate target, LocalDate start, LocalDate end,
+        int sp, int ep, Long clockType) {
+        boolean isFirst = target.equals(start);
+        boolean isLast = target.equals(end);
+        if (isFirst && isLast) {
+            return periodCoversClockType(sp, clockType) || periodCoversClockType(ep, clockType);
+        }
+        if (isFirst) {
+            return periodCoversClockType(sp, clockType);
+        }
+        if (isLast) {
+            return periodCoversClockType(ep, clockType);
+        }
+        return true;
+    }
+
+    private boolean periodCoversClockType(int period, Long clockType) {
+        return period == 3
+            || (period == 1 && Long.valueOf(1L).equals(clockType))
+            || (period == 2 && Long.valueOf(2L).equals(clockType));
+    }
+
+    private boolean shouldSkipAutoMark(SysUser user) {
+        return user == null
+            || Long.valueOf(1L).equals(user.getUserId())
+            || !attendanceParticipantService.isAttendanceParticipant(user.getUserId());
+    }
+
     private void createAbsenceRecord(SysUser user, Long clockType, Date clockTime) {
         AttendanceRecord record = new AttendanceRecord();
         record.setEmployeeId(user.getUserId());

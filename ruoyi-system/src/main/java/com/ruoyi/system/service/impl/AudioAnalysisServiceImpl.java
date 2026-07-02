@@ -17,10 +17,13 @@ import com.ruoyi.common.utils.aliyun.AliAiUtil;
 import com.ruoyi.common.utils.tencent.TencentCosUtil;
 import com.ruoyi.system.mapper.AudioAnalysisMapper;
 import com.ruoyi.system.domain.AudioAnalysisRecord;
+import com.ruoyi.system.domain.CustomerFollowAiAnalysis;
 import com.ruoyi.system.domain.CustomerFollowRecord;
 import com.ruoyi.system.mapper.CustomerFollowRecordMapper;
+import com.ruoyi.system.mapper.CustomerFollowAiAnalysisMapper;
 import com.ruoyi.system.service.IAudioAnalysisService;
 import com.ruoyi.system.service.helper.CustomerVisibilityHelper;
+import com.ruoyi.system.utils.FollowAiAnalysisCopyUtils;
 
 /**
  * 录音AI分析Service实现
@@ -49,6 +52,9 @@ public class AudioAnalysisServiceImpl implements IAudioAnalysisService {
     @Autowired
     private CustomerFollowRecordMapper customerFollowRecordMapper;
 
+    @Autowired
+    private CustomerFollowAiAnalysisMapper customerFollowAiAnalysisMapper;
+
     @Value("${server.public-url:http://localhost:8080}")
     private String serverPublicUrl;
 
@@ -64,6 +70,11 @@ public class AudioAnalysisServiceImpl implements IAudioAnalysisService {
 
     @Override
     public AudioAnalysisRecord uploadAndAnalyze(MultipartFile file, Long customerId) throws Exception {
+        return uploadAndAnalyze(file, customerId, null);
+    }
+
+    @Override
+    public AudioAnalysisRecord uploadAndAnalyze(MultipartFile file, Long customerId, String asrLanguage) throws Exception {
         if (customerId == null) {
             throw new ServiceException("请指定所属客户后再上传录音");
         }
@@ -86,12 +97,12 @@ public class AudioAnalysisServiceImpl implements IAudioAnalysisService {
         audioAnalysisMapper.insertAudioAnalysisRecord(record);
 
         // 3. 异步处理语音识别和AI分析
-        processAsync(record.getId(), fileUrl);
+        processAsync(record.getId(), fileUrl, asrLanguage);
 
         return record;
     }
 
-    private void processAsync(Long recordId, String fileUrl) {
+    private void processAsync(Long recordId, String fileUrl, String asrLanguage) {
         new Thread(() -> {
             String convertedUrl = null;
             try {
@@ -109,7 +120,7 @@ public class AudioAnalysisServiceImpl implements IAudioAnalysisService {
 
                 // 语音识别
                 System.out.println("开始语音识别...");
-                String transcript = tencentAsrUtil.recognizeSpeech(convertedUrl);
+                String transcript = tencentAsrUtil.recognizeSpeech(convertedUrl, asrLanguage);
                 System.out.println("语音识别完成，文本长度: " + (transcript != null ? transcript.length() : 0));
 
                 // 更新状态：AI分析
@@ -283,10 +294,25 @@ public class AudioAnalysisServiceImpl implements IAudioAnalysisService {
 
         customerFollowRecordMapper.insertCustomerFollowRecord(followRecord);
 
+        copyAudioAiAnalysisToFollow(record, followRecord.getId());
+
         record.setSyncedToFollow(true);
         record.setSyncedFollowId(followRecord.getId());
         audioAnalysisMapper.updateAudioAnalysisRecord(record);
 
         return followRecord.getId();
+    }
+
+    private void copyAudioAiAnalysisToFollow(AudioAnalysisRecord record, Long followId) {
+        CustomerFollowAiAnalysis analysis = FollowAiAnalysisCopyUtils.fromAudioAnalysis(followId, record.getAiAnalysis());
+        if (analysis == null) {
+            return;
+        }
+        CustomerFollowAiAnalysis existing = customerFollowAiAnalysisMapper.selectByFollowId(followId);
+        if (existing != null) {
+            customerFollowAiAnalysisMapper.updateByFollowId(analysis);
+        } else {
+            customerFollowAiAnalysisMapper.insertAnalysis(analysis);
+        }
     }
 }

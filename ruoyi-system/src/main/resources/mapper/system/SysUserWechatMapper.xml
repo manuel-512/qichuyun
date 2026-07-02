@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.SysUserWechatMapper">
+
+    <resultMap type="SysUserWechat" id="SysUserWechatResult">
+        <id     property="id"            column="id"              />
+        <result property="userId"        column="user_id"         />
+        <result property="appType"       column="app_type"        />
+        <result property="appid"         column="appid"           />
+        <result property="openid"        column="openid"          />
+        <result property="unionid"       column="unionid"         />
+        <result property="nickname"      column="nickname"        />
+        <result property="avatar"        column="avatar"          />
+        <result property="bindTime"      column="bind_time"       />
+        <result property="lastLoginTime" column="last_login_time" />
+        <result property="createTime"    column="create_time"     />
+        <result property="updateTime"    column="update_time"     />
+    </resultMap>
+
+    <sql id="selectUserWechatVo">
+        select id, user_id, app_type, appid, openid, unionid, nickname, avatar,
+               bind_time, last_login_time, create_time, update_time
+        from sys_user_wechat
+    </sql>
+
+    <select id="selectByAppOpenid" resultMap="SysUserWechatResult">
+        <include refid="selectUserWechatVo"/>
+        where appid = #{appid}
+          and openid = #{openid}
+        limit 1
+    </select>
+
+    <select id="selectByUserIdAndAppType" resultMap="SysUserWechatResult">
+        <include refid="selectUserWechatVo"/>
+        where user_id = #{userId}
+          and app_type = #{appType}
+        limit 1
+    </select>
+
+    <select id="selectFirstByUnionid" parameterType="String" resultMap="SysUserWechatResult">
+        <include refid="selectUserWechatVo"/>
+        where unionid = #{unionid}
+        order by bind_time asc
+        limit 1
+    </select>
+
+    <select id="selectByUserId" parameterType="Long" resultMap="SysUserWechatResult">
+        <include refid="selectUserWechatVo"/>
+        where user_id = #{userId}
+        order by bind_time desc
+    </select>
+
+    <select id="selectLatestAvatarByUserId" parameterType="Long" resultType="String">
+        select avatar
+        from sys_user_wechat
+        where user_id = #{userId}
+          and avatar is not null
+          and trim(avatar) != ''
+        order by coalesce(last_login_time, update_time, bind_time, create_time) desc, id desc
+        limit 1
+    </select>
+
+    <insert id="insert" parameterType="SysUserWechat" useGeneratedKeys="true" keyProperty="id">
+        insert into sys_user_wechat(
+            user_id, app_type, appid, openid, unionid, nickname, avatar,
+            bind_time, last_login_time, create_time
+        ) values (
+            #{userId}, #{appType}, #{appid}, #{openid}, #{unionid}, #{nickname}, #{avatar},
+            sysdate(), #{lastLoginTime}, sysdate()
+        )
+    </insert>
+
+    <update id="update" parameterType="SysUserWechat">
+        update sys_user_wechat
+        <set>
+            <if test="unionid != null">unionid = #{unionid},</if>
+            <if test="nickname != null">nickname = #{nickname},</if>
+            <if test="avatar != null">avatar = #{avatar},</if>
+            <if test="lastLoginTime != null">last_login_time = #{lastLoginTime},</if>
+            update_time = sysdate()
+        </set>
+        where id = #{id}
+    </update>
+
+    <update id="updateLastLoginTime" parameterType="Long">
+        update sys_user_wechat
+        set last_login_time = sysdate(), update_time = sysdate()
+        where id = #{id}
+    </update>
+
+    <delete id="deleteByUserIdAndAppType">
+        delete from sys_user_wechat
+        where user_id = #{userId}
+          and app_type = #{appType}
+    </delete>
+
+    <delete id="deleteByUserId" parameterType="Long">
+        delete from sys_user_wechat
+        where user_id = #{userId}
+    </delete>
+
+</mapper>

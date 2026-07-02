@@ -4,23 +4,28 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import jakarta.servlet.http.HttpServletResponse;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 import com.ruoyi.common.core.controller.BaseController;
 import com.ruoyi.common.core.domain.AjaxResult;
 import com.ruoyi.system.service.IAttendanceStatisticsService;
+import com.ruoyi.system.service.ISalaryCalculationService;
 import com.ruoyi.common.utils.SecurityUtils;
+import com.ruoyi.system.domain.salary.SalaryCalculation;
 import com.ruoyi.system.domain.dto.MonthlyReportEditRequest;
 import com.ruoyi.system.domain.dto.MonthlyReportDayDetailDTO;
+import com.ruoyi.web.service.SalaryRealtimeService;
 
 /**
  * 考勤统计Controller
  *
  * 权限矩阵（PRD 5.4 + 5.5）：
- * - 总经理(2)/行政部主管(3)/行政部员工(4): 查看全部 + 导出全部
- * - 部门主管(5,7): 查看本人 + 导出本部门/个人
- * - 普通员工(6,8,9): 查看本人 + 导出个人
+ * - 超管(1)/总经理(2)/行政部主管(3)/财务部主管(7): 查看全部 + 导出全部
+ * - 招商部主管(5): 查看本人 + 导出本部门/个人
+ * - 其他角色: 查看本人 + 导出个人
  *
  * @author 伊甸
  * @date 2026-02-21
@@ -29,11 +34,19 @@ import com.ruoyi.system.domain.dto.MonthlyReportDayDetailDTO;
 @RequestMapping("/system/attendance/statistics")
 public class AttendanceStatisticsController extends BaseController
 {
+    private static final Logger log = LoggerFactory.getLogger(AttendanceStatisticsController.class);
+
     @Autowired
     private IAttendanceStatisticsService attendanceStatisticsService;
 
-    /** 管理角色ID：总经理(2)、行政部主管(3)、行政部员工(4)、财务部主管(7)、财务部员工(8) */
-    private static final Set<Long> ADMIN_ROLE_IDS = Set.of(1L, 2L, 3L, 4L, 7L, 8L);
+    @Autowired
+    private ISalaryCalculationService salaryCalculationService;
+
+    @Autowired
+    private SalaryRealtimeService salaryRealtimeService;
+
+    /** 管理角色ID：超管(1)、总经理(2)、行政部主管(3)、财务部主管(7) */
+    private static final Set<Long> ADMIN_ROLE_IDS = Set.of(1L, 2L, 3L, 7L);
 
     /** 部门主管角色ID：招商部主管(5) */
     private static final Set<Long> DEPT_MANAGER_ROLE_IDS = Set.of(5L);
@@ -48,7 +61,7 @@ public class AttendanceStatisticsController extends BaseController
     }
 
     /**
-     * 是否为管理角色（总经理/行政部主管/行政部员工）
+     * 是否为管理角色（超管/总经理/行政部主管/财务部主管）
      */
     private boolean isAdminRole(Set<Long> roleIds)
     {
@@ -80,7 +93,7 @@ public class AttendanceStatisticsController extends BaseController
 
     /**
      * 查询部门考勤统计
-     * PRD: 管理角色可查看任意部门，部门主管只能查看本部门，普通员工无权限
+     * PRD: 管理角色可查看任意部门，部门主管只能查看本部门，其他角色无权限
      */
     @PreAuthorize("@ss.hasPermi('system:attendance:query')")
     @GetMapping("/department/{deptId}/{month}")
@@ -97,7 +110,7 @@ public class AttendanceStatisticsController extends BaseController
             Long userDeptId = SecurityUtils.getLoginUser().getUser().getDeptId();
             return success(attendanceStatisticsService.getDepartmentStatistics(userDeptId, month));
         }
-        // 普通员工无权查看部门统计
+        // 其他角色无权查看部门统计
         return error("您没有权限查看部门考勤统计");
     }
 
@@ -151,7 +164,7 @@ public class AttendanceStatisticsController extends BaseController
 
     /**
      * 查询考勤异常统计
-     * PRD: 管理角色查看全部，部门主管查看本部门，普通员工查看本人
+     * PRD: 管理角色查看全部，部门主管查看本部门，其他角色查看本人
      */
     @PreAuthorize("@ss.hasPermi('system:attendance:query')")
     @GetMapping("/abnormal/{month}")
@@ -167,7 +180,7 @@ public class AttendanceStatisticsController extends BaseController
             Long deptId = SecurityUtils.getLoginUser().getUser().getDeptId();
             return success(attendanceStatisticsService.getDepartmentStatistics(deptId, month));
         }
-        // 普通员工只能看自己
+        // 其他角色只能看自己
         return success(attendanceStatisticsService.getPersonalStatistics(getUserId(), month));
     }
 
@@ -229,12 +242,28 @@ public class AttendanceStatisticsController extends BaseController
         if (!isAdminRole(roleIds)) {
             return error("您没有权限编辑考勤月报表");
         }
-        return success(attendanceStatisticsService.editMonthlyReport(request));
+        Map<String, Object> result = attendanceStatisticsService.editMonthlyReport(request);
+        try {
+            String month = String.valueOf(result.get("month"));
+            SalaryCalculation salary = salaryCalculationService.recalculateExistingSalary(request.getEmployeeId(), month);
+            boolean salaryUpdated = salary != null;
+            result.put("salaryUpdated", salaryUpdated);
+            salaryRealtimeService.publishSalaryChanged(request.getEmployeeId(),
+                    String.valueOf(result.getOrDefault("employeeName", "")), month, salaryUpdated);
+        } catch (Exception e) {
+            log.warn("考勤月报已更新，但工资联动重算失败: employeeId={}, date={}", request.getEmployeeId(), request.getDate(), e);
+            result.put("salaryUpdated", false);
+            result.put("salaryUpdateMessage", "考勤已保存，工资联动重算失败，请在工资计算页面手动重算");
+            salaryRealtimeService.publishSalaryChanged(request.getEmployeeId(),
+                    String.valueOf(result.getOrDefault("employeeName", "")),
+                    String.valueOf(result.getOrDefault("month", "")), false);
+        }
+        return success(result);
     }
 
     /**
      * 导出考勤月报表
-     * PRD 5.5: 仅管理角色（总经理/行政部主管/行政部员工）可导出
+     * PRD 5.5: 仅管理角色（超管/总经理/行政部主管/财务部主管）可导出
      */
     @PreAuthorize("@ss.hasPermi('system:attendance:export')")
     @GetMapping("/export/monthly")
@@ -254,7 +283,7 @@ public class AttendanceStatisticsController extends BaseController
 
     /**
      * 导出考勤明细
-     * PRD 5.5: 仅管理角色（总经理/行政部主管/行政部员工）可导出
+     * PRD 5.5: 仅管理角色（超管/总经理/行政部主管/财务部主管）可导出
      */
     @PreAuthorize("@ss.hasPermi('system:attendance:export')")
     @GetMapping("/export/details")
@@ -274,7 +303,7 @@ public class AttendanceStatisticsController extends BaseController
 
     /**
      * 导出考勤异常记录
-     * PRD 5.5: 仅管理角色（总经理/行政部主管/行政部员工）可导出
+     * PRD 5.5: 仅管理角色（超管/总经理/行政部主管/财务部主管）可导出
      */
     @PreAuthorize("@ss.hasPermi('system:attendance:export')")
     @GetMapping("/export/abnormal")

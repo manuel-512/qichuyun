@@ -15,6 +15,8 @@ public interface IAudioAnalysisService {
 
     public AudioAnalysisRecord uploadAndAnalyze(MultipartFile file, Long customerId) throws Exception;
 
+    public AudioAnalysisRecord uploadAndAnalyze(MultipartFile file, Long customerId, String asrLanguage) throws Exception;
+
     public int deleteAudioAnalysisRecordById(Long id);
 
     /**

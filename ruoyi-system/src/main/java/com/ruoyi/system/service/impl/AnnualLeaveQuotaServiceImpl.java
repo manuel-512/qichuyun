@@ -56,6 +56,11 @@ public class AnnualLeaveQuotaServiceImpl implements IAnnualLeaveQuotaService
             quota.setRemainingDays(totalDays);
             annualLeaveQuotaMapper.insertQuota(quota);
         }
+        else if (employeeName != null && !employeeName.equals(quota.getEmployeeName()))
+        {
+            quota.setEmployeeName(employeeName);
+            annualLeaveQuotaMapper.updateQuota(quota);
+        }
         return quota;
     }
 
@@ -122,6 +127,7 @@ public class AnnualLeaveQuotaServiceImpl implements IAnnualLeaveQuotaService
             if (quota != null)
             {
                 BigDecimal diff = newTotalDays.subtract(quota.getTotalDays());
+                quota.setEmployeeName(user.getNickName());
                 quota.setTotalDays(newTotalDays);
                 quota.setRemainingDays(quota.getRemainingDays().add(diff));
                 annualLeaveQuotaMapper.updateQuota(quota);

@@ -36,7 +36,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                from_llm, analyzed_at, create_time
         from customer_ai_level_history
         where customer_id = #{customerId}
-        order by analyzed_at desc
+        order by analyzed_at desc, id desc
         limit 1
     </select>
 
@@ -47,6 +47,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         from customer_ai_level_history
         where customer_id = #{customerId}
         and DATE(analyzed_at) = CURDATE()
+        order by analyzed_at desc, id desc
         limit 1
     </select>
 
@@ -67,6 +68,12 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         set ai_level = #{aiLevel},
             days_in_level = #{daysInLevel},
             ai_score = #{aiScore},
+            freq_score = #{freqScore},
+            diversity_score = #{diversityScore},
+            data_score = #{dataScore},
+            recency_score = #{recencyScore},
+            status_score = #{statusScore},
+            output_score = #{outputScore},
             from_llm = #{fromLlm},
             analyzed_at = #{analyzedAt}
         where id = #{id}

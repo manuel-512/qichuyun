@@ -1,24 +1,25 @@
 package com.ruoyi.web.controller.system;
 
-import java.util.HashMap;
+import java.io.IOException;
 import java.util.Map;
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import com.ruoyi.common.annotation.Anonymous;
-import com.ruoyi.common.constant.Constants;
+import com.ruoyi.common.annotation.RateLimiter;
 import com.ruoyi.common.core.domain.AjaxResult;
-import com.ruoyi.common.core.domain.entity.SysUser;
+import com.ruoyi.common.core.domain.model.TrustedDeviceCandidateBody;
+import com.ruoyi.common.enums.LimitType;
 import com.ruoyi.common.utils.SecurityUtils;
 import com.ruoyi.web.service.IWechatLoginService;
 
 /**
- * 微信登录控制器
- * 
- * @author ruoyi
+ * 微信开放平台登录控制器
  */
 @RestController
 @RequestMapping("/wechat")
@@ -27,9 +28,6 @@ public class WechatLoginController
     @Autowired
     private IWechatLoginService wechatLoginService;
 
-    /**
-     * 获取微信登录配置
-     */
     @Anonymous
     @GetMapping("/config")
     public AjaxResult getConfig()
@@ -37,188 +35,225 @@ public class WechatLoginController
         return AjaxResult.success(wechatLoginService.getWechatConfig());
     }
 
-    /**
-     * 生成微信登录二维码
-     */
     @Anonymous
-    @GetMapping("/qrcode")
-    public AjaxResult generateQrCode()
+    @GetMapping("/web/login-url")
+    public AjaxResult webLoginUrl(@RequestParam(value = "mode", required = false) String mode,
+                                  @RequestParam(value = "redirect", required = false) String redirect)
     {
-        Map<String, String> result = wechatLoginService.generateQrCode();
-        return AjaxResult.success(result);
+        return AjaxResult.success("success", wechatLoginService.buildWebLoginUrl(mode, redirect));
     }
 
-    /**
-     * 检查扫码状态
-     */
     @Anonymous
-    @GetMapping("/check")
-    public AjaxResult checkScanStatus(@RequestParam("sceneCode") String sceneCode)
+    @GetMapping("/web/callback")
+    public void webCallback(@RequestParam(value = "code", required = false) String code,
+                            @RequestParam(value = "state", required = false) String state,
+                            HttpServletResponse response) throws IOException
     {
-        Map<String, Object> result = wechatLoginService.checkScanStatus(sceneCode);
-        return AjaxResult.success(result);
+        response.sendRedirect(wechatLoginService.handleWebCallback(code, state));
     }
 
-    /**
-     * 处理微信扫码回调（扫描后）
-     * 
-     * 注意：此接口应由微信服务器调用或在微信内打开
-     */
     @Anonymous
-    @PostMapping("/scan")
-    public AjaxResult handleScan(@RequestParam("sceneCode") String sceneCode,
-                                  @RequestParam("openid") String openid)
+    @PostMapping("/login/consume")
+    @RateLimiter(key = "wechatConsume", time = 60, count = 20, limitType = LimitType.IP)
+    public AjaxResult consumeLoginTicket(@RequestBody WechatTicketBody body)
     {
-        boolean success = wechatLoginService.handleScan(sceneCode, openid);
-        return success ? AjaxResult.success() : AjaxResult.error("处理失败");
-    }
-
-    /**
-     * 处理微信确认登录（手机端确认）
-     * 
-     * 场景：用户在微信中扫描二维码后，点击确认登录
-     */
-    @Anonymous
-    @PostMapping("/confirm")
-    public AjaxResult handleConfirmLogin(@RequestParam("sceneCode") String sceneCode,
-                                          @RequestParam("openid") String openid)
-    {
-        // 根据openid查询用户
-        SysUser user = wechatLoginService.selectUserByOpenid(openid);
-        
-        if (user == null)
-        {
-            // 用户未绑定，返回特定状态码，前端引导用户绑定
-            Map<String, Object> result = new HashMap<>();
-            result.put("needBind", true);
-            result.put("openid", openid);
-            return AjaxResult.success("需要绑定账号", result);
-        }
-        
-        // 用户已绑定，执行登录
-        String token = wechatLoginService.handleConfirmLogin(sceneCode, user.getUserId());
-        
-        if (token == null)
-        {
-            return AjaxResult.error("登录失败");
-        }
-        
-        Map<String, Object> result = new HashMap<>();
-        result.put(Constants.TOKEN, token);
-        result.put("needBind", false);
-        return AjaxResult.success("登录成功", result);
-    }
-
-    /**
-     * 微信直接登录（已绑定用户）
-     * 
-     * 通过openid直接登录，适用于已绑定的用户
-     */
-    @Anonymous
-    @PostMapping("/login")
-    public AjaxResult wechatLogin(@RequestParam("openid") String openid)
-    {
-        String token = wechatLoginService.wechatLogin(openid);
-        
-        if (token == null)
-        {
-            return AjaxResult.error("登录失败，请使用账号密码登录");
-        }
-        
         AjaxResult ajax = AjaxResult.success();
-        ajax.put(Constants.TOKEN, token);
+        ajax.putAll(wechatLoginService.consumeLoginTicket(body.getTicket(), body.getRememberMe()));
         return ajax;
     }
 
-    /**
-     * 获取当前用户微信绑定状态
-     */
+    @Anonymous
+    @PostMapping("/app/login")
+    @RateLimiter(key = "wechatAppLogin", time = 60, count = 20, limitType = LimitType.IP)
+    public AjaxResult appLogin(@RequestBody WechatAppLoginBody body)
+    {
+        AjaxResult ajax = AjaxResult.success();
+        ajax.putAll(wechatLoginService.appLogin(body.getCode(), body.getRememberMe(),
+                body.getAppClient(), body.getTrustedDeviceId(), body.getTrustedDeviceCandidate()));
+        return ajax;
+    }
+
+    @Anonymous
+    @PostMapping("/bind-by-ticket")
+    @RateLimiter(key = "wechatBind", time = 60, count = 10, limitType = LimitType.IP)
+    public AjaxResult bindByTicket(@RequestBody WechatBindBody body)
+    {
+        AjaxResult ajax = AjaxResult.success("绑定成功");
+        ajax.putAll(wechatLoginService.bindByTicket(body.getTicket(), body.getUsername(),
+                body.getPassword(), body.getRememberMe(), body.getAppClient(), body.getTrustedDeviceId(),
+                body.getTrustedDeviceCandidate()));
+        return ajax;
+    }
+
+    @Anonymous
+    @PostMapping("/bind-by-sms-ticket")
+    @RateLimiter(key = "wechatSmsBind", time = 60, count = 10, limitType = LimitType.IP)
+    public AjaxResult bindBySmsTicket(@RequestBody WechatSmsBindBody body)
+    {
+        AjaxResult ajax = AjaxResult.success("绑定成功");
+        ajax.putAll(wechatLoginService.bindBySmsTicket(body.getTicket(), body.getPhonenumber(),
+                body.getSmsCode(), body.getRememberMe(), body.getAppClient(), body.getTrustedDeviceId(),
+                body.getTrustedDeviceCandidate()));
+        return ajax;
+    }
+
+    @PostMapping("/bind/current")
+    public AjaxResult bindCurrent(@RequestBody WechatTicketBody body)
+    {
+        wechatLoginService.bindCurrentUser(body.getTicket(), SecurityUtils.getUserId());
+        return AjaxResult.success("绑定成功");
+    }
+
+    @PostMapping("/app/bind/current")
+    public AjaxResult bindCurrentApp(@RequestBody WechatAppLoginBody body)
+    {
+        wechatLoginService.bindCurrentAppUser(body.getCode(), SecurityUtils.getUserId());
+        return AjaxResult.success("绑定成功");
+    }
+
     @GetMapping("/bind/status")
     public AjaxResult getBindStatus()
     {
-        Long userId = SecurityUtils.getUserId();
-        Map<String, Object> result = wechatLoginService.getBindStatus(userId);
-        return AjaxResult.success(result);
+        return AjaxResult.success(wechatLoginService.getBindStatus(SecurityUtils.getUserId()));
     }
 
-    /**
-     * 绑定微信账号
-     * 
-     * @param openid 微信OpenID
-     * @param unionid 微信UnionID（可选）
-     * @param nickname 微信昵称
-     * @param avatar 微信头像
-     */
-    @PostMapping("/bind")
-    public AjaxResult bindWechat(@RequestParam("openid") String openid,
-                                  @RequestParam(value = "unionid", required = false) String unionid,
-                                  @RequestParam(value = "nickname", required = false) String nickname,
-                                  @RequestParam(value = "avatar", required = false) String avatar)
-    {
-        Long userId = SecurityUtils.getUserId();
-        
-        // 检查openid是否已被其他用户绑定
-        SysUser existUser = wechatLoginService.selectUserByOpenid(openid);
-        if (existUser != null && !existUser.getUserId().equals(userId))
-        {
-            return AjaxResult.error("该微信账号已被其他用户绑定");
-        }
-        
-        boolean success = wechatLoginService.bindWechat(userId, openid, unionid, nickname, avatar);
-        return success ? AjaxResult.success("绑定成功") : AjaxResult.error("绑定失败");
-    }
-
-    /**
-     * 解绑微信账号
-     */
     @PostMapping("/unbind")
-    public AjaxResult unbindWechat()
+    public AjaxResult unbindWechat(@RequestBody(required = false) Map<String, String> body)
     {
-        Long userId = SecurityUtils.getUserId();
-        boolean success = wechatLoginService.unbindWechat(userId);
-        return success ? AjaxResult.success("解绑成功") : AjaxResult.error("解绑失败");
+        String appType = body == null ? null : body.get("appType");
+        boolean success = wechatLoginService.unbindWechat(SecurityUtils.getUserId(), appType);
+        return success ? AjaxResult.success("解绑成功") : AjaxResult.error("当前账号未绑定微信");
     }
 
-    /**
-     * 模拟微信扫码登录（测试用）
-     * 
-     * 用于开发测试，模拟微信扫码后的回调
-     */
-    @Anonymous
-    @PostMapping("/mock/scan")
-    public AjaxResult mockScan(@RequestParam("sceneCode") String sceneCode,
-                                @RequestParam(value = "openid", defaultValue = "test_openid_123") String openid)
+    public static class WechatTicketBody
     {
-        // 生成测试用的openid
-        String testOpenid = "test_" + System.currentTimeMillis();
-        
-        boolean success = wechatLoginService.handleScan(sceneCode, testOpenid);
-        
-        Map<String, Object> result = new HashMap<>();
-        result.put("success", success);
-        result.put("testOpenid", testOpenid);
-        result.put("sceneCode", sceneCode);
-        
-        return AjaxResult.success("模拟扫描成功", result);
-    }
+        private String ticket;
 
-    /**
-     * 模拟微信确认登录（测试用）
-     */
-    @Anonymous
-    @PostMapping("/mock/confirm")
-    public AjaxResult mockConfirm(@RequestParam("sceneCode") String sceneCode,
-                                   @RequestParam("userId") Long userId)
-    {
-        String token = wechatLoginService.handleConfirmLogin(sceneCode, userId);
-        
-        if (token == null)
+        private Boolean rememberMe;
+
+        private Boolean appClient;
+
+        private String trustedDeviceId;
+
+        private TrustedDeviceCandidateBody trustedDeviceCandidate;
+
+        public String getTicket()
         {
-            return AjaxResult.error("确认登录失败");
+            return ticket;
         }
-        
-        AjaxResult ajax = AjaxResult.success();
-        ajax.put(Constants.TOKEN, token);
-        return ajax;
+
+        public void setTicket(String ticket)
+        {
+            this.ticket = ticket;
+        }
+
+        public Boolean getRememberMe()
+        {
+            return rememberMe;
+        }
+
+        public void setRememberMe(Boolean rememberMe)
+        {
+            this.rememberMe = rememberMe;
+        }
+
+        public Boolean getAppClient()
+        {
+            return appClient;
+        }
+
+        public void setAppClient(Boolean appClient)
+        {
+            this.appClient = appClient;
+        }
+
+        public String getTrustedDeviceId()
+        {
+            return trustedDeviceId;
+        }
+
+        public void setTrustedDeviceId(String trustedDeviceId)
+        {
+            this.trustedDeviceId = trustedDeviceId;
+        }
+
+        public TrustedDeviceCandidateBody getTrustedDeviceCandidate()
+        {
+            return trustedDeviceCandidate;
+        }
+
+        public void setTrustedDeviceCandidate(TrustedDeviceCandidateBody trustedDeviceCandidate)
+        {
+            this.trustedDeviceCandidate = trustedDeviceCandidate;
+        }
+    }
+
+    public static class WechatAppLoginBody extends WechatTicketBody
+    {
+        private String code;
+
+        public String getCode()
+        {
+            return code;
+        }
+
+        public void setCode(String code)
+        {
+            this.code = code;
+        }
+    }
+
+    public static class WechatSmsBindBody extends WechatTicketBody
+    {
+        private String phonenumber;
+
+        private String smsCode;
+
+        public String getPhonenumber()
+        {
+            return phonenumber;
+        }
+
+        public void setPhonenumber(String phonenumber)
+        {
+            this.phonenumber = phonenumber;
+        }
+
+        public String getSmsCode()
+        {
+            return smsCode;
+        }
+
+        public void setSmsCode(String smsCode)
+        {
+            this.smsCode = smsCode;
+        }
+    }
+
+    public static class WechatBindBody extends WechatTicketBody
+    {
+        private String username;
+
+        private String password;
+
+        public String getUsername()
+        {
+            return username;
+        }
+
+        public void setUsername(String username)
+        {
+            this.username = username;
+        }
+
+        public String getPassword()
+        {
+            return password;
+        }
+
+        public void setPassword(String password)
+        {
+            this.password = password;
+        }
     }
 }

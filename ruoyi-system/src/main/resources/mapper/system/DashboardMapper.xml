@@ -11,21 +11,25 @@
           AND status = 0
     </select>
 
-    <!-- 客户总数 - 全部 -->
+    <!-- 一年内客户总数 - 全部 -->
     <select id="selectCustomerCountAll" resultType="int">
         SELECT COUNT(*) FROM customer_info
+        WHERE create_time >= DATE_SUB(CURDATE(), INTERVAL 1 YEAR)
     </select>
 
-    <!-- 客户总数 - 按负责人 -->
+    <!-- 一年内客户总数 - 按负责人 -->
     <select id="selectCustomerCountByOwner" resultType="int">
-        SELECT COUNT(*) FROM customer_info WHERE owner_id = #{ownerId}
+        SELECT COUNT(*) FROM customer_info
+        WHERE owner_id = #{ownerId}
+          AND create_time >= DATE_SUB(CURDATE(), INTERVAL 1 YEAR)
     </select>
 
-    <!-- 客户总数 - 按部门（负责人所在部门） -->
+    <!-- 一年内客户总数 - 按部门（负责人所在部门） -->
     <select id="selectCustomerCountByDept" resultType="int">
         SELECT COUNT(*) FROM customer_info ci
         INNER JOIN sys_user su ON ci.owner_id = su.user_id
         WHERE su.dept_id = #{deptId}
+          AND ci.create_time >= DATE_SUB(CURDATE(), INTERVAL 1 YEAR)
     </select>
 
     <!-- 本月应发工资 -->
@@ -38,9 +42,21 @@
     <!-- 待审批数量 - 全部（排除自己） -->
     <select id="selectPendingCountAll" resultType="int">
         SELECT (
-            (SELECT COUNT(*) FROM leave_application WHERE status = 0 AND employee_id != #{excludeUserId}) +
+            (SELECT COUNT(*) FROM leave_application
+             WHERE status = 0
+               AND employee_id != #{excludeUserId}
+               <if test="hideGeneralManagerApproval">
+               AND NOT (leave_days &gt;= 3 OR TIME(apply_time) &gt;= '17:30:00')
+               </if>
+            ) +
             (SELECT COUNT(*) FROM makeup_clock_application WHERE status = 0 AND employee_id != #{excludeUserId}) +
-            (SELECT COUNT(*) FROM day_off_request WHERE status = 0 AND employee_id != #{excludeUserId})
+            (SELECT COUNT(*) FROM day_off_request
+             WHERE status = 0
+               AND employee_id != #{excludeUserId}
+               <if test="hideGeneralManagerApproval">
+               AND NOT (day_off_days &gt;= 3 OR TIME(create_time) &gt;= '17:30:00')
+               </if>
+            )
         )
     </select>
 
@@ -68,7 +84,13 @@
             CONCAT(CASE leave_type WHEN 1 THEN '事假' WHEN 2 THEN '病假' WHEN 3 THEN '年假' WHEN 4 THEN '婚假' WHEN 5 THEN '产假' WHEN 6 THEN '丧假' ELSE '其他' END,
             ' | ', leave_days, '天') AS detail,
             apply_time AS time
-        FROM leave_application WHERE status = 0 AND employee_id != #{excludeUserId})
+        FROM leave_application
+        WHERE status = 0
+          AND employee_id != #{excludeUserId}
+          <if test="hideGeneralManagerApproval">
+          AND NOT (leave_days &gt;= 3 OR TIME(apply_time) &gt;= '17:30:00')
+          </if>
+        )
         UNION ALL
         (SELECT id, 'makeup' AS type, employee_name, dept_name,
             CONCAT('补卡日期:', makeup_date, ' | ', CASE clock_type WHEN 1 THEN '上班卡' ELSE '下班卡' END) AS detail,
@@ -78,7 +100,13 @@
         (SELECT id, 'dayoff' AS type, employee_name, dept_name,
             CONCAT('调休日期:', day_off_date, ' | ', CASE day_off_type WHEN 1 THEN '全天' WHEN 2 THEN '上午' WHEN 3 THEN '下午' END) AS detail,
             create_time AS time
-        FROM day_off_request WHERE status = 0 AND employee_id != #{excludeUserId})
+        FROM day_off_request
+        WHERE status = 0
+          AND employee_id != #{excludeUserId}
+          <if test="hideGeneralManagerApproval">
+          AND NOT (day_off_days &gt;= 3 OR TIME(create_time) &gt;= '17:30:00')
+          </if>
+        )
         ORDER BY time DESC LIMIT 20
     </select>
 
@@ -149,13 +177,14 @@
     <!-- 成交客户数 - 按负责人 -->
     <select id="selectDealCustomerCount" resultType="int">
         SELECT COUNT(*) FROM customer_info
-        WHERE owner_id = #{ownerId} AND customer_status = 2
+        WHERE owner_id = #{ownerId}
+          AND (customer_status = 2 OR visit_status IN ('签约', '交付'))
     </select>
 
     <!-- 成交客户数 - 全部 -->
     <select id="selectDealCustomerCountAll" resultType="int">
         SELECT COUNT(*) FROM customer_info
-        WHERE customer_status = 2
+        WHERE customer_status = 2 OR visit_status IN ('签约', '交付')
     </select>
 
     <!-- 成交客户数 - 按部门 -->
@@ -163,20 +192,21 @@
         SELECT COUNT(*)
         FROM customer_info ci
         INNER JOIN sys_user su ON ci.owner_id = su.user_id
-        WHERE ci.customer_status = 2
+        WHERE (ci.customer_status = 2 OR ci.visit_status IN ('签约', '交付'))
           AND su.dept_id = #{deptId}
     </select>
 
     <!-- 成交客户总面积 - 按负责人 -->
     <select id="selectDealCustomerArea" resultType="java.lang.Double">
         SELECT IFNULL(SUM(area), 0) FROM customer_info
-        WHERE owner_id = #{ownerId} AND customer_status = 2
+        WHERE owner_id = #{ownerId}
+          AND (customer_status = 2 OR visit_status IN ('签约', '交付'))
     </select>
 
     <!-- 成交客户总面积 - 全部 -->
     <select id="selectDealCustomerAreaAll" resultType="java.lang.Double">
         SELECT IFNULL(SUM(area), 0) FROM customer_info
-        WHERE customer_status = 2
+        WHERE customer_status = 2 OR visit_status IN ('签约', '交付')
     </select>
 
     <!-- 成交客户总面积 - 按部门 -->
@@ -184,7 +214,7 @@
         SELECT IFNULL(SUM(ci.area), 0)
         FROM customer_info ci
         INNER JOIN sys_user su ON ci.owner_id = su.user_id
-        WHERE ci.customer_status = 2
+        WHERE (ci.customer_status = 2 OR ci.visit_status IN ('签约', '交付'))
           AND su.dept_id = #{deptId}
     </select>
 

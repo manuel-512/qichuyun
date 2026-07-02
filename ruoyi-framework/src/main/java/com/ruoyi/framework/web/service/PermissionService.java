@@ -18,6 +18,12 @@ import com.ruoyi.framework.security.context.PermissionContextHolder;
 @Service("ss")
 public class PermissionService
 {
+    private static final Long ADMIN_DEPT_ID = 101L;
+    private static final Long SALES_DEPT_ID = 102L;
+    private static final Long FINANCE_DEPT_ID = 103L;
+    private static final String ROLE_GENERAL_MANAGER = "general_manager";
+    private static final String ROLE_ADMIN_MANAGER = "admin_manager";
+
     /**
      * 验证用户是否具备某权限
      * 
@@ -146,14 +152,118 @@ public class PermissionService
     }
 
     /**
+     * 成交档案访问范围：超级管理员、总经理、招商部、财务部。
+     */
+    public boolean hasParkEntryAccess()
+    {
+        LoginUser loginUser = SecurityUtils.getLoginUser();
+        return isAdmin(loginUser) || isGeneralManager(loginUser) || isSalesDept(loginUser) || isFinanceDept(loginUser);
+    }
+
+    /**
+     * 员工档案访问范围：超级管理员、总经理、行政部。
+     */
+    public boolean hasEmployeeProfileAccess()
+    {
+        LoginUser loginUser = SecurityUtils.getLoginUser();
+        return isAdmin(loginUser) || isGeneralManager(loginUser) || isAdminDept(loginUser);
+    }
+
+    /**
+     * 成交客户创建范围：超级管理员、招商部。
+     */
+    public boolean hasParkEntryCreate()
+    {
+        LoginUser loginUser = SecurityUtils.getLoginUser();
+        return isAdmin(loginUser) || isSalesDept(loginUser);
+    }
+
+    /**
+     * 成交档案办理范围：超级管理员、招商部、财务部；总经理仅查看。
+     */
+    public boolean hasParkEntryOperate()
+    {
+        LoginUser loginUser = SecurityUtils.getLoginUser();
+        return isAdmin(loginUser) || isSalesDept(loginUser) || isFinanceDept(loginUser);
+    }
+
+    /**
      * 判断是否包含权限
      * 
      * @param permissions 权限列表
      * @param permission 权限字符串
      * @return 用户是否具备某权限
      */
+    public boolean hasSalesControlView()
+    {
+        LoginUser loginUser = SecurityUtils.getLoginUser();
+        return isAdmin(loginUser) || isSalesDept(loginUser) || hasPermi("system:building:list");
+    }
+
+    public boolean hasSalesControlEdit()
+    {
+        LoginUser loginUser = SecurityUtils.getLoginUser();
+        return isAdmin(loginUser) || isSalesDept(loginUser)
+                || hasPermi("system:building:edit") || hasPermi("system:building:import");
+    }
+
     private boolean hasPermissions(Set<String> permissions, String permission)
     {
         return permissions.contains(Constants.ALL_PERMISSION) || permissions.contains(StringUtils.trim(permission));
+    }
+
+    private boolean isAdmin(LoginUser loginUser)
+    {
+        return loginUser != null && SecurityUtils.isAdmin(loginUser.getUserId());
+    }
+
+    private boolean isSalesDept(LoginUser loginUser)
+    {
+        return loginUser != null && SALES_DEPT_ID.equals(loginUser.getDeptId());
+    }
+
+    private boolean isFinanceDept(LoginUser loginUser)
+    {
+        return loginUser != null && FINANCE_DEPT_ID.equals(loginUser.getDeptId());
+    }
+
+    private boolean isAdminDept(LoginUser loginUser)
+    {
+        if (loginUser == null)
+        {
+            return false;
+        }
+        if (ADMIN_DEPT_ID.equals(loginUser.getDeptId()))
+        {
+            return true;
+        }
+        if (loginUser.getUser() == null || CollectionUtils.isEmpty(loginUser.getUser().getRoles()))
+        {
+            return false;
+        }
+        for (SysRole role : loginUser.getUser().getRoles())
+        {
+            if (ROLE_ADMIN_MANAGER.equals(role.getRoleKey()))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean isGeneralManager(LoginUser loginUser)
+    {
+        if (loginUser == null || loginUser.getUser() == null || CollectionUtils.isEmpty(loginUser.getUser().getRoles()))
+        {
+            return false;
+        }
+        for (SysRole role : loginUser.getUser().getRoles())
+        {
+            if (ROLE_GENERAL_MANAGER.equals(role.getRoleKey()))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 }

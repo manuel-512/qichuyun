@@ -1,0 +1,194 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.AttendanceLocationRiskMapper">
+
+    <resultMap type="AttendanceLocationRisk" id="AttendanceLocationRiskResult">
+        <result property="id" column="id" />
+        <result property="recordId" column="record_id" />
+        <result property="employeeId" column="employee_id" />
+        <result property="employeeName" column="employee_name" />
+        <result property="deptId" column="dept_id" />
+        <result property="deptName" column="dept_name" />
+        <result property="clockTime" column="clock_time" />
+        <result property="gpsLat" column="gps_lat" />
+        <result property="gpsLng" column="gps_lng" />
+        <result property="address" column="address" />
+        <result property="gpsAccuracy" column="gps_accuracy" />
+        <result property="gpsSpeed" column="gps_speed" />
+        <result property="gpsAltitude" column="gps_altitude" />
+        <result property="provider" column="provider" />
+        <result property="clientMocked" column="client_mocked" />
+        <result property="developerMode" column="developer_mode" />
+        <result property="mockLocationEnabled" column="mock_location_enabled" />
+        <result property="sampleCount" column="sample_count" />
+        <result property="locationStable" column="location_stable" />
+        <result property="maxJumpDistance" column="max_jump_distance" />
+        <result property="maxSpeedMps" column="max_speed_mps" />
+        <result property="distanceToCompany" column="distance_to_company" />
+        <result property="wifiSsid" column="wifi_ssid" />
+        <result property="wifiBssid" column="wifi_bssid" />
+        <result property="networkType" column="network_type" />
+        <result property="clientIp" column="client_ip" />
+        <result property="officeIpMatched" column="office_ip_matched" />
+        <result property="clientTimeMillis" column="client_time_millis" />
+        <result property="timezoneOffsetMinutes" column="timezone_offset_minutes" />
+        <result property="clockSkewSeconds" column="clock_skew_seconds" />
+        <result property="riskScore" column="risk_score" />
+        <result property="riskLevel" column="risk_level" />
+        <result property="riskFlags" column="risk_flags" />
+        <result property="riskReason" column="risk_reason" />
+        <result property="decision" column="decision" />
+        <result property="processStatus" column="process_status" />
+        <result property="processBy" column="process_by" />
+        <result property="processTime" column="process_time" />
+        <result property="processRemark" column="process_remark" />
+        <result property="trustedDeviceId" column="trusted_device_id" />
+        <result property="appPlatform" column="app_platform" />
+        <result property="appVersion" column="app_version" />
+        <result property="clientPayload" column="client_payload" />
+        <result property="createTime" column="create_time" />
+        <result property="updateTime" column="update_time" />
+    </resultMap>
+
+    <sql id="selectAttendanceLocationRiskVo">
+        select id, record_id, employee_id, employee_name, dept_id, dept_name, clock_time,
+               gps_lat, gps_lng, address, gps_accuracy, gps_speed, gps_altitude, provider,
+               client_mocked, developer_mode, mock_location_enabled, sample_count, location_stable,
+               max_jump_distance, max_speed_mps, distance_to_company, wifi_ssid, wifi_bssid,
+               network_type, client_ip, office_ip_matched, client_time_millis, timezone_offset_minutes,
+               clock_skew_seconds, risk_score, risk_level,
+               risk_flags, risk_reason, decision, process_status, process_by, process_time,
+               process_remark, trusted_device_id, app_platform, app_version, client_payload,
+               create_time, update_time
+        from attendance_location_risk
+    </sql>
+
+    <select id="selectAttendanceLocationRiskById" resultMap="AttendanceLocationRiskResult">
+        <include refid="selectAttendanceLocationRiskVo" />
+        where id = #{id}
+    </select>
+
+    <select id="selectAttendanceLocationRiskList" parameterType="AttendanceLocationRisk" resultMap="AttendanceLocationRiskResult">
+        <include refid="selectAttendanceLocationRiskVo" />
+        <where>
+            <if test="recordId != null">and record_id = #{recordId}</if>
+            <if test="employeeId != null">and employee_id = #{employeeId}</if>
+            <if test="employeeName != null and employeeName != ''">and employee_name like concat('%', #{employeeName}, '%')</if>
+            <if test="deptId != null">and dept_id = #{deptId}</if>
+            <if test="riskLevel != null and riskLevel != ''">and risk_level = #{riskLevel}</if>
+            <if test="decision != null and decision != ''">and decision = #{decision}</if>
+            <if test="processStatus != null and processStatus != ''">and process_status = #{processStatus}</if>
+            <if test="beginClockTime != null and beginClockTime != '' and endClockTime != null and endClockTime != ''">
+                and DATE(clock_time) between #{beginClockTime} and #{endClockTime}
+            </if>
+        </where>
+        order by clock_time desc, id desc
+    </select>
+
+    <insert id="insertAttendanceLocationRisk" parameterType="AttendanceLocationRisk" useGeneratedKeys="true" keyProperty="id">
+        insert into attendance_location_risk
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="recordId != null">record_id,</if>
+            <if test="employeeId != null">employee_id,</if>
+            <if test="employeeName != null">employee_name,</if>
+            <if test="deptId != null">dept_id,</if>
+            <if test="deptName != null">dept_name,</if>
+            <if test="clockTime != null">clock_time,</if>
+            <if test="gpsLat != null">gps_lat,</if>
+            <if test="gpsLng != null">gps_lng,</if>
+            <if test="address != null">address,</if>
+            <if test="gpsAccuracy != null">gps_accuracy,</if>
+            <if test="gpsSpeed != null">gps_speed,</if>
+            <if test="gpsAltitude != null">gps_altitude,</if>
+            <if test="provider != null">provider,</if>
+            <if test="clientMocked != null">client_mocked,</if>
+            <if test="developerMode != null">developer_mode,</if>
+            <if test="mockLocationEnabled != null">mock_location_enabled,</if>
+            <if test="sampleCount != null">sample_count,</if>
+            <if test="locationStable != null">location_stable,</if>
+            <if test="maxJumpDistance != null">max_jump_distance,</if>
+            <if test="maxSpeedMps != null">max_speed_mps,</if>
+            <if test="distanceToCompany != null">distance_to_company,</if>
+            <if test="wifiSsid != null">wifi_ssid,</if>
+            <if test="wifiBssid != null">wifi_bssid,</if>
+            <if test="networkType != null">network_type,</if>
+            <if test="clientIp != null">client_ip,</if>
+            <if test="officeIpMatched != null">office_ip_matched,</if>
+            <if test="clientTimeMillis != null">client_time_millis,</if>
+            <if test="timezoneOffsetMinutes != null">timezone_offset_minutes,</if>
+            <if test="clockSkewSeconds != null">clock_skew_seconds,</if>
+            <if test="riskScore != null">risk_score,</if>
+            <if test="riskLevel != null">risk_level,</if>
+            <if test="riskFlags != null">risk_flags,</if>
+            <if test="riskReason != null">risk_reason,</if>
+            <if test="decision != null">decision,</if>
+            <if test="processStatus != null">process_status,</if>
+            <if test="trustedDeviceId != null">trusted_device_id,</if>
+            <if test="appPlatform != null">app_platform,</if>
+            <if test="appVersion != null">app_version,</if>
+            <if test="clientPayload != null">client_payload,</if>
+            create_time,
+        </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="recordId != null">#{recordId},</if>
+            <if test="employeeId != null">#{employeeId},</if>
+            <if test="employeeName != null">#{employeeName},</if>
+            <if test="deptId != null">#{deptId},</if>
+            <if test="deptName != null">#{deptName},</if>
+            <if test="clockTime != null">#{clockTime},</if>
+            <if test="gpsLat != null">#{gpsLat},</if>
+            <if test="gpsLng != null">#{gpsLng},</if>
+            <if test="address != null">#{address},</if>
+            <if test="gpsAccuracy != null">#{gpsAccuracy},</if>
+            <if test="gpsSpeed != null">#{gpsSpeed},</if>
+            <if test="gpsAltitude != null">#{gpsAltitude},</if>
+            <if test="provider != null">#{provider},</if>
+            <if test="clientMocked != null">#{clientMocked},</if>
+            <if test="developerMode != null">#{developerMode},</if>
+            <if test="mockLocationEnabled != null">#{mockLocationEnabled},</if>
+            <if test="sampleCount != null">#{sampleCount},</if>
+            <if test="locationStable != null">#{locationStable},</if>
+            <if test="maxJumpDistance != null">#{maxJumpDistance},</if>
+            <if test="maxSpeedMps != null">#{maxSpeedMps},</if>
+            <if test="distanceToCompany != null">#{distanceToCompany},</if>
+            <if test="wifiSsid != null">#{wifiSsid},</if>
+            <if test="wifiBssid != null">#{wifiBssid},</if>
+            <if test="networkType != null">#{networkType},</if>
+            <if test="clientIp != null">#{clientIp},</if>
+            <if test="officeIpMatched != null">#{officeIpMatched},</if>
+            <if test="clientTimeMillis != null">#{clientTimeMillis},</if>
+            <if test="timezoneOffsetMinutes != null">#{timezoneOffsetMinutes},</if>
+            <if test="clockSkewSeconds != null">#{clockSkewSeconds},</if>
+            <if test="riskScore != null">#{riskScore},</if>
+            <if test="riskLevel != null">#{riskLevel},</if>
+            <if test="riskFlags != null">#{riskFlags},</if>
+            <if test="riskReason != null">#{riskReason},</if>
+            <if test="decision != null">#{decision},</if>
+            <if test="processStatus != null">#{processStatus},</if>
+            <if test="trustedDeviceId != null">#{trustedDeviceId},</if>
+            <if test="appPlatform != null">#{appPlatform},</if>
+            <if test="appVersion != null">#{appVersion},</if>
+            <if test="clientPayload != null">#{clientPayload},</if>
+            sysdate(),
+        </trim>
+    </insert>
+
+    <update id="updateProcessStatus">
+        update attendance_location_risk
+        set process_status = #{processStatus},
+            process_by = #{processBy},
+            process_remark = #{processRemark},
+            process_time = sysdate(),
+            update_time = sysdate()
+        where id = #{id}
+    </update>
+
+    <delete id="deleteAttendanceLocationRiskByIds">
+        delete from attendance_location_risk where id in
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+</mapper>

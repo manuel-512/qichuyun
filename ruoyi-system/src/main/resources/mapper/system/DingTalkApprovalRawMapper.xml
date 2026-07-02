@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.DingTalkApprovalRawMapper">
+
+    <resultMap type="DingTalkApprovalRaw" id="DingTalkApprovalRawResult">
+        <id property="id" column="id" />
+        <result property="corpId" column="corp_id" />
+        <result property="processInstanceId" column="process_instance_id" />
+        <result property="processCode" column="process_code" />
+        <result property="title" column="title" />
+        <result property="dingUserId" column="ding_userid" />
+        <result property="userId" column="user_id" />
+        <result property="status" column="status" />
+        <result property="result" column="result" />
+        <result property="startTime" column="start_time" />
+        <result property="finishTime" column="finish_time" />
+        <result property="syncLogId" column="sync_log_id" />
+        <result property="localBizType" column="local_biz_type" />
+        <result property="localBizId" column="local_biz_id" />
+        <result property="interpretStatus" column="interpret_status" />
+        <result property="interpretError" column="interpret_error" />
+        <result property="interpretedTime" column="interpreted_time" />
+        <result property="rawPayload" column="raw_payload" />
+        <result property="createTime" column="create_time" />
+        <result property="updateTime" column="update_time" />
+    </resultMap>
+
+    <sql id="selectApprovalRawVo">
+        select id, corp_id, process_instance_id, process_code, title, ding_userid, user_id,
+               status, result, start_time, finish_time, sync_log_id, local_biz_type,
+               local_biz_id, interpret_status, interpret_error, interpreted_time, raw_payload,
+               create_time, update_time
+        from dingtalk_approval_raw
+    </sql>
+
+    <select id="selectById" parameterType="Long" resultMap="DingTalkApprovalRawResult">
+        <include refid="selectApprovalRawVo" />
+        where id = #{id}
+    </select>
+
+    <select id="selectByProcessInstanceId" parameterType="String" resultMap="DingTalkApprovalRawResult">
+        <include refid="selectApprovalRawVo" />
+        where process_instance_id = #{processInstanceId}
+        limit 1
+    </select>
+
+    <select id="selectList" parameterType="DingTalkApprovalRaw" resultMap="DingTalkApprovalRawResult">
+        <include refid="selectApprovalRawVo" />
+        <where>
+            <if test="corpId != null and corpId != ''">and corp_id = #{corpId}</if>
+            <if test="processCode != null and processCode != ''">and process_code = #{processCode}</if>
+            <if test="dingUserId != null and dingUserId != ''">and ding_userid = #{dingUserId}</if>
+            <if test="userId != null">and user_id = #{userId}</if>
+            <if test="status != null and status != ''">and status = #{status}</if>
+            <if test="result != null and result != ''">and result = #{result}</if>
+            <if test="localBizType != null and localBizType != ''">and local_biz_type = #{localBizType}</if>
+            <if test="interpretStatus != null and interpretStatus != ''">and interpret_status = #{interpretStatus}</if>
+            <if test="beginStartTime != null and beginStartTime != '' and endStartTime != null and endStartTime != ''">
+                and start_time between #{beginStartTime} and #{endStartTime}
+            </if>
+        </where>
+        order by start_time desc, id desc
+    </select>
+
+    <insert id="upsert" parameterType="DingTalkApprovalRaw">
+        insert into dingtalk_approval_raw (
+            corp_id, process_instance_id, process_code, title, ding_userid, user_id,
+            status, result, start_time, finish_time, sync_log_id, raw_payload, create_time
+        ) values (
+            #{corpId}, #{processInstanceId}, #{processCode}, #{title}, #{dingUserId}, #{userId},
+            #{status}, #{result}, #{startTime}, #{finishTime}, #{syncLogId}, #{rawPayload}, sysdate()
+        )
+        on duplicate key update
+            process_code = values(process_code),
+            title = values(title),
+            ding_userid = values(ding_userid),
+            user_id = values(user_id),
+            status = values(status),
+            result = values(result),
+            start_time = values(start_time),
+            finish_time = values(finish_time),
+            sync_log_id = values(sync_log_id),
+            raw_payload = values(raw_payload),
+            update_time = sysdate()
+    </insert>
+
+    <update id="updateInterpretResult" parameterType="DingTalkApprovalRaw">
+        update dingtalk_approval_raw
+        set local_biz_type = #{localBizType},
+            local_biz_id = #{localBizId},
+            interpret_status = #{interpretStatus},
+            interpret_error = #{interpretError},
+            interpreted_time = sysdate(),
+            update_time = sysdate()
+        where id = #{id}
+    </update>
+</mapper>

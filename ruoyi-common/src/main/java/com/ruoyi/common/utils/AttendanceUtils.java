@@ -4,6 +4,7 @@ import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 
 /**
  * 考勤工具类
@@ -27,7 +28,7 @@ public class AttendanceUtils
         }
         LocalTime startTime = LocalTime.parse(workStartTime, DateTimeFormatter.ofPattern("HH:mm"));
         LocalTime lateTime = startTime.plusMinutes(graceMinutes);
-        return clockTime.isAfter(lateTime);
+        return toMinute(clockTime).isAfter(lateTime);
     }
 
     /**
@@ -47,7 +48,15 @@ public class AttendanceUtils
         }
         LocalTime endTime = LocalTime.parse(workEndTime, DateTimeFormatter.ofPattern("HH:mm"));
         LocalTime earlyTime = endTime.minusMinutes(graceMinutes);
-        return clockTime.isBefore(earlyTime);
+        return toMinute(clockTime).isBefore(earlyTime);
+    }
+
+    /**
+     * 考勤规则按分钟粒度生效，忽略秒和毫秒，避免前后端分钟展示与后端秒级判断不一致。
+     */
+    public static LocalTime toMinute(LocalTime time)
+    {
+        return time.truncatedTo(ChronoUnit.MINUTES);
     }
 
     /**

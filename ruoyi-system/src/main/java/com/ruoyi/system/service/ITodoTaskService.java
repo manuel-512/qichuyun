@@ -37,6 +37,12 @@ public interface ITodoTaskService
      * 标记待办为已读
      */
     public void markAsRead(Long userId, String businessType, Long businessId);
+    public void markAllAsRead(Long userId, String businessType);
+
+    /**
+     * 完成当前用户的业务待办，保留记录但不再进入仪表盘待办列表。
+     */
+    public int completeUserTodo(Long userId, String businessType, Long businessId);
 
     /**
      * 创建或更新待办任务（用于定时提醒）

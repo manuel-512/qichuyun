@@ -1,0 +1,204 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.CustomerLedgerImportMapper">
+
+    <resultMap type="CustomerLedgerImportBatch" id="CustomerLedgerImportBatchResult">
+        <id property="batchId" column="batch_id" />
+        <result property="previewToken" column="preview_token" />
+        <result property="fileName" column="file_name" />
+        <result property="fileHash" column="file_hash" />
+        <result property="totalRows" column="total_rows" />
+        <result property="masterRows" column="master_rows" />
+        <result property="personRows" column="person_rows" />
+        <result property="validRows" column="valid_rows" />
+        <result property="skippedRows" column="skipped_rows" />
+        <result property="warningCount" column="warning_count" />
+        <result property="errorCount" column="error_count" />
+        <result property="successCount" column="success_count" />
+        <result property="insertCount" column="insert_count" />
+        <result property="updateCount" column="update_count" />
+        <result property="failureCount" column="failure_count" />
+        <result property="followRecordCount" column="follow_record_count" />
+        <result property="visitRecordCount" column="visit_record_count" />
+        <result property="operatorId" column="operator_id" />
+        <result property="operatorName" column="operator_name" />
+        <result property="status" column="status" />
+        <result property="createBy" column="create_by" />
+        <result property="createTime" column="create_time" />
+        <result property="updateBy" column="update_by" />
+        <result property="updateTime" column="update_time" />
+        <result property="remark" column="remark" />
+    </resultMap>
+
+    <resultMap type="CustomerLedgerImportIssue" id="CustomerLedgerImportIssueResult">
+        <id property="issueId" column="issue_id" />
+        <result property="batchId" column="batch_id" />
+        <result property="sourceSheet" column="source_sheet" />
+        <result property="sourceRow" column="source_row" />
+        <result property="fieldName" column="field_name" />
+        <result property="issueType" column="issue_type" />
+        <result property="severity" column="severity" />
+        <result property="sourceValueSummary" column="source_value_summary" />
+        <result property="message" column="message" />
+        <result property="handlingSuggestion" column="handling_suggestion" />
+        <result property="resolved" column="resolved" />
+        <result property="createTime" column="create_time" />
+    </resultMap>
+
+    <resultMap type="CustomerLedgerImportSource" id="CustomerLedgerImportSourceResult">
+        <id property="sourceId" column="source_id" />
+        <result property="batchId" column="batch_id" />
+        <result property="customerId" column="customer_id" />
+        <result property="followRecordId" column="follow_record_id" />
+        <result property="sourceFileHash" column="source_file_hash" />
+        <result property="sourceSheet" column="source_sheet" />
+        <result property="sourceRow" column="source_row" />
+        <result property="sourceSegmentHash" column="source_segment_hash" />
+        <result property="sourceType" column="source_type" />
+        <result property="createTime" column="create_time" />
+    </resultMap>
+
+    <insert id="insertImportBatch" parameterType="CustomerLedgerImportBatch" useGeneratedKeys="true" keyProperty="batchId">
+        insert into customer_ledger_import_batch(
+            preview_token, file_name, file_hash, total_rows, master_rows, person_rows, valid_rows, skipped_rows,
+            warning_count, error_count, success_count, insert_count, update_count, failure_count,
+            follow_record_count, visit_record_count, operator_id, operator_name, status,
+            create_by, create_time, update_by, update_time, remark
+        ) values(
+            #{previewToken}, #{fileName}, #{fileHash}, #{totalRows}, #{masterRows}, #{personRows}, #{validRows}, #{skippedRows},
+            #{warningCount}, #{errorCount}, #{successCount}, #{insertCount}, #{updateCount}, #{failureCount},
+            #{followRecordCount}, #{visitRecordCount}, #{operatorId}, #{operatorName}, #{status},
+            #{createBy}, now(), #{updateBy}, now(), #{remark}
+        )
+    </insert>
+
+    <update id="updateImportBatch" parameterType="CustomerLedgerImportBatch">
+        update customer_ledger_import_batch
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="fileName != null">file_name = #{fileName},</if>
+            <if test="fileHash != null">file_hash = #{fileHash},</if>
+            <if test="totalRows != null">total_rows = #{totalRows},</if>
+            <if test="masterRows != null">master_rows = #{masterRows},</if>
+            <if test="personRows != null">person_rows = #{personRows},</if>
+            <if test="validRows != null">valid_rows = #{validRows},</if>
+            <if test="skippedRows != null">skipped_rows = #{skippedRows},</if>
+            <if test="warningCount != null">warning_count = #{warningCount},</if>
+            <if test="errorCount != null">error_count = #{errorCount},</if>
+            <if test="successCount != null">success_count = #{successCount},</if>
+            <if test="insertCount != null">insert_count = #{insertCount},</if>
+            <if test="updateCount != null">update_count = #{updateCount},</if>
+            <if test="failureCount != null">failure_count = #{failureCount},</if>
+            <if test="followRecordCount != null">follow_record_count = #{followRecordCount},</if>
+            <if test="visitRecordCount != null">visit_record_count = #{visitRecordCount},</if>
+            <if test="operatorId != null">operator_id = #{operatorId},</if>
+            <if test="operatorName != null">operator_name = #{operatorName},</if>
+            <if test="status != null and status != ''">status = #{status},</if>
+            <if test="updateBy != null">update_by = #{updateBy},</if>
+            <if test="remark != null">remark = #{remark},</if>
+            update_time = now(),
+        </trim>
+        where batch_id = #{batchId}
+    </update>
+
+    <insert id="insertImportIssue" parameterType="CustomerLedgerImportIssue" useGeneratedKeys="true" keyProperty="issueId">
+        insert into customer_ledger_import_issue(
+            batch_id, source_sheet, source_row, field_name, issue_type, severity,
+            source_value_summary, message, handling_suggestion, resolved, create_time
+        ) values(
+            #{batchId}, #{sourceSheet}, #{sourceRow}, #{fieldName}, #{issueType}, #{severity},
+            #{sourceValueSummary}, #{message}, #{handlingSuggestion}, IFNULL(#{resolved}, 0), now()
+        )
+    </insert>
+
+    <insert id="insertImportSource" parameterType="CustomerLedgerImportSource" useGeneratedKeys="true" keyProperty="sourceId">
+        insert into customer_ledger_import_source(
+            batch_id, customer_id, follow_record_id, source_file_hash, source_sheet, source_row,
+            source_segment_hash, source_type, create_time
+        ) values(
+            #{batchId}, #{customerId}, #{followRecordId}, #{sourceFileHash}, #{sourceSheet}, #{sourceRow},
+            #{sourceSegmentHash}, #{sourceType}, now()
+        )
+    </insert>
+
+    <delete id="deleteAllImportSources">
+        delete from customer_ledger_import_source
+    </delete>
+
+    <delete id="deleteAllImportIssues">
+        delete from customer_ledger_import_issue
+    </delete>
+
+    <delete id="deleteAllImportBatches">
+        delete from customer_ledger_import_batch
+    </delete>
+
+    <select id="countImportSourceBySegment" resultType="int">
+        select count(1)
+        from customer_ledger_import_source
+        where source_file_hash = #{sourceFileHash}
+          and source_sheet = #{sourceSheet}
+          and source_row = #{sourceRow}
+          and source_segment_hash = #{sourceSegmentHash}
+          and source_type = #{sourceType}
+    </select>
+
+    <select id="selectImportBatchByPreviewToken" parameterType="String" resultMap="CustomerLedgerImportBatchResult">
+        select batch_id, preview_token, file_name, file_hash, total_rows, master_rows, person_rows, valid_rows, skipped_rows,
+               warning_count, error_count, success_count, insert_count, update_count, failure_count,
+               follow_record_count, visit_record_count, operator_id, operator_name, status,
+               create_by, create_time, update_by, update_time, remark
+        from customer_ledger_import_batch
+        where preview_token = #{previewToken}
+        order by batch_id desc
+        limit 1
+    </select>
+
+    <select id="selectImportBatchList" parameterType="CustomerLedgerImportBatch" resultMap="CustomerLedgerImportBatchResult">
+        select batch_id, preview_token, file_name, file_hash, total_rows, master_rows, person_rows, valid_rows, skipped_rows,
+               warning_count, error_count, success_count, insert_count, update_count, failure_count,
+               follow_record_count, visit_record_count, operator_id, operator_name, status,
+               create_by, create_time, update_by, update_time, remark
+        from customer_ledger_import_batch
+        <where>
+            <if test="fileName != null and fileName != ''"> and file_name like concat('%', #{fileName}, '%')</if>
+            <if test="fileHash != null and fileHash != ''"> and file_hash = #{fileHash}</if>
+            <if test="status != null and status != ''"> and status = #{status}</if>
+            <if test="operatorName != null and operatorName != ''"> and operator_name like concat('%', #{operatorName}, '%')</if>
+        </where>
+        order by batch_id desc
+    </select>
+
+    <select id="selectImportIssueList" parameterType="CustomerLedgerImportIssue" resultMap="CustomerLedgerImportIssueResult">
+        select issue_id, batch_id, source_sheet, source_row, field_name, issue_type, severity,
+               source_value_summary, message, handling_suggestion, resolved, create_time
+        from customer_ledger_import_issue
+        <where>
+            <if test="batchId != null"> and batch_id = #{batchId}</if>
+            <if test="sourceSheet != null and sourceSheet != ''"> and source_sheet = #{sourceSheet}</if>
+            <if test="sourceRow != null"> and source_row = #{sourceRow}</if>
+            <if test="fieldName != null and fieldName != ''"> and field_name = #{fieldName}</if>
+            <if test="issueType != null and issueType != ''"> and issue_type = #{issueType}</if>
+            <if test="severity != null and severity != ''"> and severity = #{severity}</if>
+            <if test="resolved != null"> and resolved = #{resolved}</if>
+        </where>
+        order by issue_id asc
+    </select>
+
+    <select id="selectImportSourceList" parameterType="CustomerLedgerImportSource" resultMap="CustomerLedgerImportSourceResult">
+        select source_id, batch_id, customer_id, follow_record_id, source_file_hash, source_sheet, source_row,
+               source_segment_hash, source_type, create_time
+        from customer_ledger_import_source
+        <where>
+            <if test="batchId != null"> and batch_id = #{batchId}</if>
+            <if test="customerId != null"> and customer_id = #{customerId}</if>
+            <if test="followRecordId != null"> and follow_record_id = #{followRecordId}</if>
+            <if test="sourceFileHash != null and sourceFileHash != ''"> and source_file_hash = #{sourceFileHash}</if>
+            <if test="sourceSheet != null and sourceSheet != ''"> and source_sheet = #{sourceSheet}</if>
+            <if test="sourceRow != null"> and source_row = #{sourceRow}</if>
+            <if test="sourceType != null and sourceType != ''"> and source_type = #{sourceType}</if>
+        </where>
+        order by source_id asc
+    </select>
+</mapper>

@@ -11,19 +11,14 @@ import com.ruoyi.common.utils.StringUtils;
 import com.ruoyi.system.domain.CustomerArchive;
 import com.ruoyi.system.domain.CustomerFollowRecord;
 import com.ruoyi.system.domain.CustomerInfo;
-import com.ruoyi.common.core.domain.entity.SysUser;
 import com.ruoyi.system.mapper.CustomerInfoMapper;
-import com.ruoyi.system.service.ISysUserService;
 
 /**
- * 客户数据可见范围：与请假等模块一致，超级管理员、总经理、行政部（主管/员工）看全部；
- * 其余人员仅可看：本人引入、本人负责、招商专员为自己、或引入人与自己同部门的客户及其跟进。
+ * 客户数据可见范围：超级管理员、总经理、行政部主管看全部；
+ * 其余人员仅可看：本人引入、本人负责或招商专员为自己的客户及其跟进。
  */
 @Component
 public class CustomerVisibilityHelper {
-
-    @Autowired
-    private ISysUserService userService;
 
     @Autowired
     private CustomerInfoMapper customerInfoMapper;
@@ -39,7 +34,7 @@ public class CustomerVisibilityHelper {
         for (SysRole r : roles) {
             String k = r.getRoleKey();
             if (Constants.SUPER_ADMIN.equals(k) || "general_manager".equals(k)
-                || "admin_manager".equals(k) || "admin_staff".equals(k)) {
+                || "admin_manager".equals(k)) {
                 return true;
             }
         }
@@ -65,8 +60,6 @@ public class CustomerVisibilityHelper {
         p.put("scopeUsername", SecurityUtils.getUsername());
         p.put("scopeUserId", SecurityUtils.getUserId());
         p.put("scopeUserIdStr", String.valueOf(SecurityUtils.getUserId()));
-        Long deptId = SecurityUtils.getDeptId();
-        p.put("scopeDeptId", deptId != null ? deptId : -1L);
     }
 
     public boolean canAccessCustomer(CustomerInfo ci) {
@@ -78,7 +71,6 @@ public class CustomerVisibilityHelper {
         }
         String un = SecurityUtils.getUsername();
         Long uid = SecurityUtils.getUserId();
-        Long deptId = SecurityUtils.getDeptId();
         if (StringUtils.isNotEmpty(un) && un.equals(ci.getCreateBy())) {
             return true;
         }
@@ -87,12 +79,6 @@ public class CustomerVisibilityHelper {
         }
         if (StringUtils.isNotEmpty(ci.getFollower())) {
             if (ci.getFollower().equals(un) || ci.getFollower().equals(String.valueOf(uid))) {
-                return true;
-            }
-        }
-        if (StringUtils.isNotEmpty(ci.getCreateBy()) && deptId != null) {
-            SysUser intro = userService.selectUserByUserName(ci.getCreateBy());
-            if (intro != null && deptId.equals(intro.getDeptId())) {
                 return true;
             }
         }

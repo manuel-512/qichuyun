@@ -7,6 +7,7 @@ import java.util.Map;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.ruoyi.common.core.redis.RedisCache;
 import com.ruoyi.common.core.domain.entity.SysUser;
 import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.common.utils.SecurityUtils;
@@ -18,7 +19,9 @@ import com.ruoyi.system.domain.CustomerFollowRecord;
 import com.ruoyi.system.domain.CustomerInfo;
 import com.ruoyi.system.domain.dto.FollowRecordListDTO;
 import com.ruoyi.system.service.ICustomerFollowRecordService;
+import com.ruoyi.system.service.ICustomerReminderService;
 import com.ruoyi.system.service.ISysUserService;
+import com.ruoyi.system.service.ITodoTaskService;
 import com.ruoyi.system.service.helper.CustomerVisibilityHelper;
 
 /**
@@ -30,6 +33,8 @@ import com.ruoyi.system.service.helper.CustomerVisibilityHelper;
 @Service
 public class CustomerFollowRecordServiceImpl implements ICustomerFollowRecordService
 {
+    private static final String TODAY_PRIORITY_CACHE_KEY_PREFIX = "sales_agent:today_priority:v4:";
+
     @Autowired
     private CustomerFollowRecordMapper customerFollowRecordMapper;
 
@@ -41,6 +46,15 @@ public class CustomerFollowRecordServiceImpl implements ICustomerFollowRecordSer
 
     @Autowired
     private ISysUserService userService;
+
+    @Autowired
+    private ICustomerReminderService customerReminderService;
+
+    @Autowired
+    private ITodoTaskService todoTaskService;
+
+    @Autowired(required = false)
+    private RedisCache redisCache;
 
     @Autowired(required = false)
     private CustomerFollowAiAnalysisMapper followAiAnalysisMapper;
@@ -82,6 +96,9 @@ public class CustomerFollowRecordServiceImpl implements ICustomerFollowRecordSer
         if (customerFollowRecord.getFollowBy() == null) {
             customerFollowRecord.setFollowBy(SecurityUtils.getUserId());
         }
+        if (customerFollowRecord.getFollowTime() == null) {
+            customerFollowRecord.setFollowTime(new java.util.Date());
+        }
         int result = customerFollowRecordMapper.insertCustomerFollowRecord(customerFollowRecord);
 
         if (result > 0 && customerFollowRecord.getCustomerId() != null) {
@@ -91,6 +108,10 @@ public class CustomerFollowRecordServiceImpl implements ICustomerFollowRecordSer
 
             if (customerFollowRecord.getFollowTime() != null) {
                 customer.setLastFollowTime(customerFollowRecord.getFollowTime());
+            }
+
+            if (customerFollowRecord.getNextFollowTime() != null) {
+                customer.setNextFollowTime(customerFollowRecord.getNextFollowTime());
             }
 
             if (customerFollowRecord.getCustomerStatus() != null) {
@@ -103,6 +124,8 @@ public class CustomerFollowRecordServiceImpl implements ICustomerFollowRecordSer
             }
 
             customerInfoMapper.updateCustomerInfo(customer);
+            customerReminderService.clearActiveFollowReminders(customerFollowRecord.getCustomerId());
+            completeCurrentUserAgentTodo(customerFollowRecord);
         }
 
         return result;
@@ -133,6 +156,9 @@ public class CustomerFollowRecordServiceImpl implements ICustomerFollowRecordSer
 
         if (result > 0) {
             clearFollowAiCache(existing.getId());
+            if (customerFollowRecord.getNextFollowTime() != null || customerFollowRecord.getFollowTime() != null) {
+                customerReminderService.clearActiveFollowReminders(existing.getCustomerId());
+            }
         }
 
         if (result > 0 && customerFollowRecord.getCustomerId() != null) {
@@ -246,6 +272,39 @@ public class CustomerFollowRecordServiceImpl implements ICustomerFollowRecordSer
     private void validateFollowType(Integer followType) {
         if (followType == null || followType < 0 || followType > 2) {
             throw new ServiceException("跟进方式仅支持：0电话、1拜访、2其他");
+        }
+    }
+
+    private void completeCurrentUserAgentTodo(CustomerFollowRecord customerFollowRecord) {
+        if (customerFollowRecord == null || customerFollowRecord.getCustomerId() == null) {
+            return;
+        }
+        Long userId = null;
+        try {
+            userId = SecurityUtils.getUserId();
+        } catch (Exception ignored) {
+            // Unit tests and some background contexts may not have a security subject.
+        }
+        if (userId == null) {
+            userId = customerFollowRecord.getFollowBy();
+        }
+        int completed = todoTaskService.completeUserTodo(userId, ICustomerReminderService.TYPE_AGENT_FOLLOW_TODO, customerFollowRecord.getCustomerId());
+        if (completed > 0) {
+            invalidateTodayPriorityCache(userId);
+        }
+    }
+
+    private void invalidateTodayPriorityCache(Long userId) {
+        if (redisCache == null || userId == null) {
+            return;
+        }
+        try {
+            java.util.Collection<String> keys = redisCache.keys(TODAY_PRIORITY_CACHE_KEY_PREFIX + userId + ":*");
+            if (keys != null && !keys.isEmpty()) {
+                redisCache.deleteObject(keys);
+            }
+        } catch (Exception ignored) {
+            // Redis is only an acceleration layer; follow record creation should not fail because of cache cleanup.
         }
     }
 

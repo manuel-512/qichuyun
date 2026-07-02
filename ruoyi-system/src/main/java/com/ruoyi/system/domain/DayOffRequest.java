@@ -54,6 +54,10 @@ public class DayOffRequest extends BaseEntity
     @Excel(name = "调休类型", readConverterExp = "1=全天,2=半天")
     private Integer dayOffType;
 
+    /** 额度类型（1普通调休/2法定带薪假期） */
+    @Excel(name = "额度类型", readConverterExp = "1=普通调休,2=法定带薪假期")
+    private Integer quotaType;
+
     /** 申请原因 */
     @Excel(name = "申请原因")
     private String reason;
@@ -86,6 +90,9 @@ public class DayOffRequest extends BaseEntity
     /** 结束时段（1=全天,2=上午） */
     private Integer endPeriod;
 
+    /** Whether this request should be handled by the general manager. */
+    private Boolean needGeneralManagerApproval;
+
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
 
@@ -112,6 +119,9 @@ public class DayOffRequest extends BaseEntity
 
     public Integer getDayOffType() { return dayOffType; }
     public void setDayOffType(Integer dayOffType) { this.dayOffType = dayOffType; }
+
+    public Integer getQuotaType() { return quotaType; }
+    public void setQuotaType(Integer quotaType) { this.quotaType = quotaType; }
 
     public String getReason() { return reason; }
     public void setReason(String reason) { this.reason = reason; }
@@ -140,6 +150,9 @@ public class DayOffRequest extends BaseEntity
     public Integer getEndPeriod() { return endPeriod; }
     public void setEndPeriod(Integer endPeriod) { this.endPeriod = endPeriod; }
 
+    public Boolean getNeedGeneralManagerApproval() { return needGeneralManagerApproval; }
+    public void setNeedGeneralManagerApproval(Boolean needGeneralManagerApproval) { this.needGeneralManagerApproval = needGeneralManagerApproval; }
+
     @Override
     public String toString() {
         return new ToStringBuilder(this, ToStringStyle.MULTI_LINE_STYLE)
@@ -150,6 +163,7 @@ public class DayOffRequest extends BaseEntity
             .append("deptName", getDeptName())
             .append("dayOffDate", getDayOffDate())
             .append("dayOffType", getDayOffType())
+            .append("quotaType", getQuotaType())
             .append("reason", getReason())
             .append("status", getStatus())
             .append("applyType", getApplyType())
@@ -157,6 +171,7 @@ public class DayOffRequest extends BaseEntity
             .append("approverName", getApproverName())
             .append("approveTime", getApproveTime())
             .append("approveRemark", getApproveRemark())
+            .append("needGeneralManagerApproval", getNeedGeneralManagerApproval())
             .append("createBy", getCreateBy())
             .append("createTime", getCreateTime())
             .append("updateBy", getUpdateBy())

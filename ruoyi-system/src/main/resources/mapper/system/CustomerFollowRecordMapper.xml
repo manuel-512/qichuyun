@@ -9,12 +9,6 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             ci_sc.create_by = #{params.scopeUsername}
             or ci_sc.owner_id = #{params.scopeUserId}
             or (ci_sc.follower is not null and ci_sc.follower != '' and (ci_sc.follower = #{params.scopeUsername} or ci_sc.follower = #{params.scopeUserIdStr}))
-            or exists (
-                select 1 from sys_user u_intro
-                where u_intro.user_name = ci_sc.create_by collate utf8mb4_unicode_ci
-                  and u_intro.del_flag = '0'
-                  and u_intro.dept_id = #{params.scopeDeptId}
-            )
     </sql>
     <sql id="frCustomerDataScopeFilter">
         <if test="params != null and params.customerScopeRestricted != null and params.customerScopeRestricted == true">
@@ -43,12 +37,6 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             ci.create_by = #{params.scopeUsername}
             or ci.owner_id = #{params.scopeUserId}
             or (ci.follower is not null and ci.follower != '' and (ci.follower = #{params.scopeUsername} or ci.follower = #{params.scopeUserIdStr}))
-            or exists (
-                select 1 from sys_user u_intro
-                where u_intro.user_name = ci.create_by collate utf8mb4_unicode_ci
-                  and u_intro.del_flag = '0'
-                  and u_intro.dept_id = #{params.scopeDeptId}
-            )
         )
     </sql>
     <sql id="ciCustomerDataScopeFilter">
@@ -90,6 +78,9 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="followBy" column="follow_by" />
         <result property="followerSnapshot" column="follower_snapshot" />
         <result property="intention" column="intention" />
+        <result property="ownerName" column="owner_name" />
+        <result property="createBy" column="create_by" />
+        <result property="createByRealName" column="create_by_real_name" />
     </resultMap>
 
     <sql id="selectCustomerFollowRecordVo">
@@ -172,9 +163,12 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <select id="selectLatestFollowRecordList" parameterType="CustomerFollowRecord" resultMap="FollowRecordListDTOResult">
         select cfr.id, cfr.customer_id, ci.customer_status, ci.visit_count, ci.customer_name,
                ci.contact_person, ci.gender, ci.contact_phone, cfr.customer_situation, cfr.follow_time,
-               cfr.follow_type, cfr.follow_content, cfr.next_follow_time, cfr.follow_by, cfr.follower_snapshot, ci.intention
+               cfr.follow_type, cfr.follow_content, cfr.next_follow_time, cfr.follow_by, cfr.follower_snapshot,
+               ci.intention, ci.owner_name, ci.create_by,
+               coalesce(nullif(trim(u.real_name), ''), nullif(trim(u.nick_name), ''), nullif(trim(ci.owner_name), ''), ci.create_by) as create_by_real_name
         from customer_follow_record cfr
         inner join customer_info ci on cfr.customer_id = ci.id
+        left join sys_user u on ci.create_by = u.user_name COLLATE utf8mb4_unicode_ci
         where cfr.follow_time = (
             select max(follow_time)
             from customer_follow_record
@@ -183,6 +177,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <if test="customerId != null">and cfr.customer_id = #{customerId}</if>
         <if test="followBy != null">and cfr.follow_by = #{followBy}</if>
         <if test="params != null and params.customerName != null and params.customerName != ''">and ci.customer_name like concat('%', #{params.customerName}, '%')</if>
+        <if test="intention != null and intention != ''">and ci.intention = #{intention}</if>
+        <if test="createBy != null and createBy != ''">and ci.create_by = #{createBy}</if>
         <if test="followType != null">and cfr.follow_type = #{followType}</if>
         <if test="params != null and params.beginFollowTime != null and params.beginFollowTime != '' and params.endFollowTime != null and params.endFollowTime != ''">and cfr.follow_time between #{params.beginFollowTime} and #{params.endFollowTime}</if>
         <include refid="cfrCustomerDataScopeFilter"/>
@@ -192,9 +188,12 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <select id="selectFollowRecordListByCustomerId" parameterType="CustomerFollowRecord" resultMap="FollowRecordListDTOResult">
         select cfr.id, cfr.customer_id, ci.customer_status, ci.visit_count, ci.customer_name,
                ci.contact_person, ci.gender, ci.contact_phone, cfr.customer_situation, cfr.follow_time,
-               cfr.follow_type, cfr.follow_content, cfr.next_follow_time, cfr.follow_by, cfr.follower_snapshot, ci.intention
+               cfr.follow_type, cfr.follow_content, cfr.next_follow_time, cfr.follow_by, cfr.follower_snapshot,
+               ci.intention, ci.owner_name, ci.create_by,
+               coalesce(nullif(trim(u.real_name), ''), nullif(trim(u.nick_name), ''), nullif(trim(ci.owner_name), ''), ci.create_by) as create_by_real_name
         from customer_follow_record cfr
         inner join customer_info ci on cfr.customer_id = ci.id
+        left join sys_user u on ci.create_by = u.user_name COLLATE utf8mb4_unicode_ci
         where cfr.customer_id = #{customerId}
         <include refid="cfrCustomerDataScopeFilter"/>
         order by cfr.follow_time desc

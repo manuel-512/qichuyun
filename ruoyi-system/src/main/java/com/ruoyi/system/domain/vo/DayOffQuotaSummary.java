@@ -8,6 +8,13 @@ public class DayOffQuotaSummary {
     private BigDecimal usedDays;
     private BigDecimal adjustDays;
     private BigDecimal remainingDays;
+    private BigDecimal normalQuotaDays;
+    private BigDecimal normalUsedDays;
+    private BigDecimal normalAdjustDays;
+    private BigDecimal normalRemainingDays;
+    private BigDecimal legalHolidayQuotaDays;
+    private BigDecimal legalHolidayUsedDays;
+    private BigDecimal legalHolidayRemainingDays;
 
     public String getMonth() {
         return month;
@@ -47,5 +54,61 @@ public class DayOffQuotaSummary {
 
     public void setRemainingDays(BigDecimal remainingDays) {
         this.remainingDays = remainingDays;
+    }
+
+    public BigDecimal getNormalQuotaDays() {
+        return normalQuotaDays;
+    }
+
+    public void setNormalQuotaDays(BigDecimal normalQuotaDays) {
+        this.normalQuotaDays = normalQuotaDays;
+    }
+
+    public BigDecimal getNormalUsedDays() {
+        return normalUsedDays;
+    }
+
+    public void setNormalUsedDays(BigDecimal normalUsedDays) {
+        this.normalUsedDays = normalUsedDays;
+    }
+
+    public BigDecimal getNormalAdjustDays() {
+        return normalAdjustDays;
+    }
+
+    public void setNormalAdjustDays(BigDecimal normalAdjustDays) {
+        this.normalAdjustDays = normalAdjustDays;
+    }
+
+    public BigDecimal getNormalRemainingDays() {
+        return normalRemainingDays;
+    }
+
+    public void setNormalRemainingDays(BigDecimal normalRemainingDays) {
+        this.normalRemainingDays = normalRemainingDays;
+    }
+
+    public BigDecimal getLegalHolidayQuotaDays() {
+        return legalHolidayQuotaDays;
+    }
+
+    public void setLegalHolidayQuotaDays(BigDecimal legalHolidayQuotaDays) {
+        this.legalHolidayQuotaDays = legalHolidayQuotaDays;
+    }
+
+    public BigDecimal getLegalHolidayUsedDays() {
+        return legalHolidayUsedDays;
+    }
+
+    public void setLegalHolidayUsedDays(BigDecimal legalHolidayUsedDays) {
+        this.legalHolidayUsedDays = legalHolidayUsedDays;
+    }
+
+    public BigDecimal getLegalHolidayRemainingDays() {
+        return legalHolidayRemainingDays;
+    }
+
+    public void setLegalHolidayRemainingDays(BigDecimal legalHolidayRemainingDays) {
+        this.legalHolidayRemainingDays = legalHolidayRemainingDays;
     }
 }

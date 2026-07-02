@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.AgentActionLogMapper">
+
+    <resultMap type="com.ruoyi.system.domain.agent.AgentActionLog" id="AgentActionLogResult">
+        <result property="id" column="id" />
+        <result property="runId" column="run_id" />
+        <result property="actionType" column="action_type" />
+        <result property="actionTargetType" column="action_target_type" />
+        <result property="actionTargetId" column="action_target_id" />
+        <result property="actionTitle" column="action_title" />
+        <result property="actionContent" column="action_content" />
+        <result property="userId" column="user_id" />
+        <result property="userName" column="user_name" />
+        <result property="adopted" column="adopted" />
+        <result property="adoptedTime" column="adopted_time" />
+        <result property="createBy" column="create_by" />
+        <result property="createTime" column="create_time" />
+        <result property="updateBy" column="update_by" />
+        <result property="updateTime" column="update_time" />
+        <result property="remark" column="remark" />
+    </resultMap>
+
+    <insert id="insertAgentActionLog" parameterType="com.ruoyi.system.domain.agent.AgentActionLog" useGeneratedKeys="true" keyProperty="id">
+        insert into agent_action_log
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="runId != null">run_id,</if>
+            <if test="actionType != null">action_type,</if>
+            <if test="actionTargetType != null">action_target_type,</if>
+            <if test="actionTargetId != null">action_target_id,</if>
+            <if test="actionTitle != null">action_title,</if>
+            <if test="actionContent != null">action_content,</if>
+            <if test="userId != null">user_id,</if>
+            <if test="userName != null">user_name,</if>
+            <if test="adopted != null">adopted,</if>
+            <if test="adoptedTime != null">adopted_time,</if>
+            <if test="createBy != null">create_by,</if>
+            <if test="createTime != null">create_time,</if>
+            <if test="remark != null">remark,</if>
+        </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="runId != null">#{runId},</if>
+            <if test="actionType != null">#{actionType},</if>
+            <if test="actionTargetType != null">#{actionTargetType},</if>
+            <if test="actionTargetId != null">#{actionTargetId},</if>
+            <if test="actionTitle != null">#{actionTitle},</if>
+            <if test="actionContent != null">#{actionContent},</if>
+            <if test="userId != null">#{userId},</if>
+            <if test="userName != null">#{userName},</if>
+            <if test="adopted != null">#{adopted},</if>
+            <if test="adoptedTime != null">#{adoptedTime},</if>
+            <if test="createBy != null">#{createBy},</if>
+            <if test="createTime != null">#{createTime},</if>
+            <if test="remark != null">#{remark},</if>
+        </trim>
+    </insert>
+
+    <select id="selectLatestAdoptedActionByUserAndCustomer" resultMap="AgentActionLogResult">
+        select id, run_id, action_type, action_target_type, action_target_id, action_title, action_content,
+               user_id, user_name, adopted, adopted_time, create_by, create_time, update_by, update_time, remark
+        from agent_action_log
+        where user_id = #{userId}
+          and action_target_type = 'customer'
+          and action_target_id = #{customerId}
+          and adopted = 1
+          and action_type in ('follow_draft_adopted', 'today_priority_todo_created')
+        order by coalesce(adopted_time, create_time) desc, id desc
+        limit 1
+    </select>
+
+    <select id="selectLatestIgnoredActionByUserAndCustomer" resultMap="AgentActionLogResult">
+        select id, run_id, action_type, action_target_type, action_target_id, action_title, action_content,
+               user_id, user_name, adopted, adopted_time, create_by, create_time, update_by, update_time, remark
+        from agent_action_log
+        where user_id = #{userId}
+          and action_target_type = 'customer'
+          and action_target_id = #{customerId}
+          and adopted = 0
+          and action_type in ('today_priority_ignored', 'customer_context_ignored')
+          and not exists (
+              select 1
+              from agent_action_log restored
+              where restored.user_id = agent_action_log.user_id
+                and restored.action_target_type = agent_action_log.action_target_type
+                and restored.action_target_id = agent_action_log.action_target_id
+                and restored.action_type in ('today_priority_restored', 'customer_context_restored')
+                and coalesce(restored.create_time, restored.adopted_time) &gt; coalesce(agent_action_log.create_time, agent_action_log.adopted_time)
+          )
+        order by coalesce(adopted_time, create_time) desc, id desc
+        limit 1
+    </select>
+
+    <select id="selectRecentIgnoredActionsByUser" resultMap="AgentActionLogResult">
+        select id, run_id, action_type, action_target_type, action_target_id, action_title, action_content,
+               user_id, user_name, adopted, adopted_time, create_by, create_time, update_by, update_time, remark
+        from agent_action_log
+        where user_id = #{userId}
+          and action_target_type = 'customer'
+          and adopted = 0
+          and action_type in ('today_priority_ignored', 'customer_context_ignored')
+          and not exists (
+              select 1
+              from agent_action_log restored
+              where restored.user_id = agent_action_log.user_id
+                and restored.action_target_type = agent_action_log.action_target_type
+                and restored.action_target_id = agent_action_log.action_target_id
+                and restored.action_type in ('today_priority_restored', 'customer_context_restored')
+                and coalesce(restored.create_time, restored.adopted_time) &gt; coalesce(agent_action_log.create_time, agent_action_log.adopted_time)
+          )
+        order by coalesce(create_time, adopted_time) desc, id desc
+        limit #{limit}
+    </select>
+
+    <select id="selectAdoptedClosureMetricsByUser" resultType="java.util.HashMap">
+        select count(*) as adoptedCount,
+               count(distinct action_target_id) as adoptedCustomerCount
+        from agent_action_log
+        where user_id = #{userId}
+          and adopted = 1
+          and action_target_type = 'customer'
+          and action_type in ('follow_draft_adopted', 'today_priority_todo_created')
+          and coalesce(adopted_time, create_time) &gt;= #{beginTime}
+    </select>
+</mapper>

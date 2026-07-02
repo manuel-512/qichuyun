@@ -9,6 +9,9 @@ public class MonthlyReportDaySegmentDTO
     private Long clockType;
     private Long status;
     private Long attendanceType;
+    private String displayStatus;
+    private String displayStatusText;
+    private Boolean makeupCorrected;
     private String remark;
     private String clockTime;
     private Boolean exists;
@@ -51,6 +54,36 @@ public class MonthlyReportDaySegmentDTO
     public void setAttendanceType(Long attendanceType)
     {
         this.attendanceType = attendanceType;
+    }
+
+    public String getDisplayStatus()
+    {
+        return displayStatus;
+    }
+
+    public void setDisplayStatus(String displayStatus)
+    {
+        this.displayStatus = displayStatus;
+    }
+
+    public String getDisplayStatusText()
+    {
+        return displayStatusText;
+    }
+
+    public void setDisplayStatusText(String displayStatusText)
+    {
+        this.displayStatusText = displayStatusText;
+    }
+
+    public Boolean getMakeupCorrected()
+    {
+        return makeupCorrected;
+    }
+
+    public void setMakeupCorrected(Boolean makeupCorrected)
+    {
+        this.makeupCorrected = makeupCorrected;
     }
 
     public String getRemark()

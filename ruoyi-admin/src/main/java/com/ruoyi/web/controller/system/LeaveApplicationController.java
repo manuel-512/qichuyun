@@ -24,6 +24,7 @@ import com.ruoyi.common.core.domain.AjaxResult;
 import com.ruoyi.common.core.domain.entity.SysUser;
 import com.ruoyi.common.enums.BusinessType;
 import com.ruoyi.system.domain.LeaveApplication;
+import com.ruoyi.system.service.IAttendanceParticipantService;
 import com.ruoyi.system.service.ILeaveApplicationService;
 import com.ruoyi.system.service.ISysUserService;
 import com.ruoyi.common.utils.poi.ExcelUtil;
@@ -44,6 +45,9 @@ public class LeaveApplicationController extends BaseController
 
     @Autowired
     private ISysUserService userService;
+
+    @Autowired
+    private IAttendanceParticipantService attendanceParticipantService;
 
     /**
      * 查询请假申请列表
@@ -160,6 +164,9 @@ public class LeaveApplicationController extends BaseController
     public AjaxResult getEmployeeInfo(@PathVariable Long employeeId)
     {
         SysUser user = userService.selectUserById(employeeId);
+        if (!attendanceParticipantService.isAttendanceParticipant(user)) {
+            return error("总经理不参与请假/调休申请");
+        }
         Map<String, Object> data = new HashMap<>();
         data.put("employeeName", user.getNickName());
         data.put("deptId", user.getDeptId());
@@ -175,7 +182,7 @@ public class LeaveApplicationController extends BaseController
     {
         SysUser user = new SysUser();
         List<SysUser> list = userService.selectUserList(user);
-        return success(list);
+        return success(attendanceParticipantService.filterAttendanceParticipants(list));
     }
 
     /**
@@ -218,8 +225,7 @@ public class LeaveApplicationController extends BaseController
         boolean hasGlobalView = currentUser.getRoles().stream()
             .anyMatch(role -> "admin".equals(role.getRoleKey())
                 || "general_manager".equals(role.getRoleKey())
-                || "admin_manager".equals(role.getRoleKey())
-                || "admin_staff".equals(role.getRoleKey()));
+                || "admin_manager".equals(role.getRoleKey()));
         if (!hasGlobalView || employeeId == null) {
             employeeId = getUserId();
         }

@@ -14,6 +14,7 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.authentication.logout.LogoutFilter;
 import org.springframework.web.filter.CorsFilter;
+import jakarta.servlet.DispatcherType;
 import com.ruoyi.framework.config.properties.PermitAllUrlProperties;
 import com.ruoyi.framework.security.filter.JwtAuthenticationTokenFilter;
 import com.ruoyi.framework.security.handle.AuthenticationEntryPointImpl;
@@ -99,12 +100,11 @@ public class SecurityConfig
             // 注解标记允许匿名访问的url
             .authorizeHttpRequests((requests) -> {
                 permitAllUrl.getUrls().forEach(url -> requests.requestMatchers(url).permitAll());
+                requests.dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR).permitAll();
                 // 对于登录login 注册register 验证码captchaImage 允许匿名访问
-                requests.requestMatchers("/login", "/register", "/register/deptTree", "/register/roleList", "/captchaImage").permitAll()
+                requests.requestMatchers("/login", "/sms/code/login", "/sms/code/register", "/sms/login", "/sms/bind-first", "/register", "/register/deptTree", "/register/roleList", "/captchaImage", "/error").permitAll()
                     // OSS/COS代理接口（供阿里云ASR API匿名访问）
                     .requestMatchers("/tool/oss/proxy/**", "/tool/cos/proxy/**").permitAll()
-                    // 抖音开放平台回调接口
-                    .requestMatchers("/publicity/douyin/account/callback").permitAll()
                     // 静态资源，可匿名访问
                     .requestMatchers(HttpMethod.GET, "/", "/*.html", "/**.html", "/**.css", "/**.js", "/profile/**").permitAll()
                     // 除上面外的所有请求全部需要鉴权认证

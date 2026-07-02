@@ -21,7 +21,26 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="isFieldWork"    column="is_field_work"    />
         <result property="fieldLocationName"    column="field_location_name"    />
         <result property="fieldReason"    column="field_reason"    />
+        <result property="lateReason"    column="late_reason"    />
+        <result property="lateScenePhoto"    column="late_scene_photo"    />
+        <result property="clockRequestId"    column="clock_request_id"    />
+        <result property="trustedDeviceId"    column="trusted_device_id"    />
+        <result property="trustedChallengeId"    column="trusted_challenge_id"    />
+        <result property="trustedSignature"    column="trusted_signature"    />
+        <result property="riskLevel"    column="risk_level"    />
+        <result property="riskTypes"    column="risk_types"    />
+        <result property="deviceRiskType"    column="device_risk_type"    />
+        <result property="deviceRiskConfirmed"    column="device_risk_confirmed"    />
+        <result property="deviceOwnerId"    column="device_owner_id"    />
+        <result property="deviceOwnerName"    column="device_owner_name"    />
+        <result property="abnormalScenePhoto"    column="abnormal_scene_photo"    />
+        <result property="abnormalRemark"    column="abnormal_remark"    />
+        <result property="abnormalProcessStatus"    column="abnormal_process_status"    />
+        <result property="abnormalProcessBy"    column="abnormal_process_by"    />
+        <result property="abnormalProcessTime"    column="abnormal_process_time"    />
+        <result property="abnormalProcessRemark"    column="abnormal_process_remark"    />
         <result property="status"    column="status"    />
+        <result property="quotaType"    column="quota_type"    />
         <result property="isAppealed"    column="is_appealed"    />
         <result property="appealStatus"    column="appeal_status"    />
         <result property="correctionReason"    column="correction_reason"    />
@@ -34,21 +53,33 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </resultMap>
 
     <sql id="selectAttendanceRecordVo">
-        select id, employee_id, employee_name, dept_id, dept_name, clock_type, attendance_type, clock_time, gps_lat, gps_lng, address, face_photo, scene_photo, is_field_work, field_location_name, field_reason, status, is_appealed, appeal_status, correction_reason, corrected_by, corrected_time, remark, is_half_day, create_time, update_time from attendance_record
+        select id, employee_id, employee_name, dept_id, dept_name, clock_type, attendance_type, clock_time, gps_lat, gps_lng, address, face_photo, scene_photo, is_field_work, field_location_name, field_reason, late_reason, late_scene_photo, clock_request_id, trusted_device_id, trusted_challenge_id, trusted_signature, risk_level, risk_types, device_risk_type, device_risk_confirmed, device_owner_id, device_owner_name, abnormal_scene_photo, abnormal_remark, abnormal_process_status, abnormal_process_by, abnormal_process_time, abnormal_process_remark, status, quota_type, is_appealed, appeal_status, correction_reason, corrected_by, corrected_time, remark, is_half_day, create_time, update_time from attendance_record
     </sql>
 
     <select id="selectAttendanceRecordList" parameterType="AttendanceRecord" resultMap="AttendanceRecordResult">
         <include refid="selectAttendanceRecordVo"/>
         <where>  
+            and not exists (
+                select 1
+                from sys_user_role aur
+                inner join sys_role ar on ar.role_id = aur.role_id
+                where aur.user_id = attendance_record.employee_id
+                  and ar.role_key = 'general_manager'
+            )
             <if test="employeeId != null "> and employee_id = #{employeeId}</if>
             <if test="employeeName != null  and employeeName != ''"> and employee_name like concat('%', #{employeeName}, '%')</if>
             <if test="deptId != null "> and dept_id = #{deptId}</if>
             <if test="deptName != null  and deptName != ''"> and dept_name like concat('%', #{deptName}, '%')</if>
             <if test="clockType != null "> and clock_type = #{clockType}</if>
             <if test="attendanceType != null "> and attendance_type = #{attendanceType}</if>
+            <if test="riskLevel != null and riskLevel != ''"> and risk_level = #{riskLevel}</if>
+            <if test="deviceRiskType != null and deviceRiskType != ''"> and device_risk_type = #{deviceRiskType}</if>
+            <if test="abnormalProcessStatus != null and abnormalProcessStatus != ''"> and abnormal_process_status = #{abnormalProcessStatus}</if>
+            <if test="deviceOwnerId != null"> and device_owner_id = #{deviceOwnerId}</if>
             <if test="beginClockTime != null and beginClockTime != '' and endClockTime != null and endClockTime != ''"> and DATE(clock_time) between #{beginClockTime} and #{endClockTime}</if>
             <if test="isFieldWork != null "> and is_field_work = #{isFieldWork}</if>
             <if test="status != null "> and status = #{status}</if>
+            <if test="quotaType != null "> and quota_type = #{quotaType}</if>
             <if test="isAppealed != null "> and is_appealed = #{isAppealed}</if>
             <if test="appealStatus != null "> and appeal_status = #{appealStatus}</if>
             <if test="params.beginCreateTime != null and params.beginCreateTime != '' and params.endCreateTime != null and params.endCreateTime != ''"> and create_time between #{params.beginCreateTime} and #{params.endCreateTime}</if>
@@ -79,7 +110,26 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="isFieldWork != null">is_field_work,</if>
             <if test="fieldLocationName != null">field_location_name,</if>
             <if test="fieldReason != null">field_reason,</if>
+            <if test="lateReason != null">late_reason,</if>
+            <if test="lateScenePhoto != null">late_scene_photo,</if>
+            <if test="clockRequestId != null">clock_request_id,</if>
+            <if test="trustedDeviceId != null">trusted_device_id,</if>
+            <if test="trustedChallengeId != null">trusted_challenge_id,</if>
+            <if test="trustedSignature != null">trusted_signature,</if>
+            <if test="riskLevel != null">risk_level,</if>
+            <if test="riskTypes != null">risk_types,</if>
+            <if test="deviceRiskType != null">device_risk_type,</if>
+            <if test="deviceRiskConfirmed != null">device_risk_confirmed,</if>
+            <if test="deviceOwnerId != null">device_owner_id,</if>
+            <if test="deviceOwnerName != null">device_owner_name,</if>
+            <if test="abnormalScenePhoto != null">abnormal_scene_photo,</if>
+            <if test="abnormalRemark != null">abnormal_remark,</if>
+            <if test="abnormalProcessStatus != null">abnormal_process_status,</if>
+            <if test="abnormalProcessBy != null">abnormal_process_by,</if>
+            <if test="abnormalProcessTime != null">abnormal_process_time,</if>
+            <if test="abnormalProcessRemark != null">abnormal_process_remark,</if>
             <if test="status != null">status,</if>
+            <if test="quotaType != null">quota_type,</if>
             <if test="isAppealed != null">is_appealed,</if>
             <if test="appealStatus != null">appeal_status,</if>
             <if test="correctionReason != null">correction_reason,</if>
@@ -106,7 +156,26 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="isFieldWork != null">#{isFieldWork},</if>
             <if test="fieldLocationName != null">#{fieldLocationName},</if>
             <if test="fieldReason != null">#{fieldReason},</if>
+            <if test="lateReason != null">#{lateReason},</if>
+            <if test="lateScenePhoto != null">#{lateScenePhoto},</if>
+            <if test="clockRequestId != null">#{clockRequestId},</if>
+            <if test="trustedDeviceId != null">#{trustedDeviceId},</if>
+            <if test="trustedChallengeId != null">#{trustedChallengeId},</if>
+            <if test="trustedSignature != null">#{trustedSignature},</if>
+            <if test="riskLevel != null">#{riskLevel},</if>
+            <if test="riskTypes != null">#{riskTypes},</if>
+            <if test="deviceRiskType != null">#{deviceRiskType},</if>
+            <if test="deviceRiskConfirmed != null">#{deviceRiskConfirmed},</if>
+            <if test="deviceOwnerId != null">#{deviceOwnerId},</if>
+            <if test="deviceOwnerName != null">#{deviceOwnerName},</if>
+            <if test="abnormalScenePhoto != null">#{abnormalScenePhoto},</if>
+            <if test="abnormalRemark != null">#{abnormalRemark},</if>
+            <if test="abnormalProcessStatus != null">#{abnormalProcessStatus},</if>
+            <if test="abnormalProcessBy != null">#{abnormalProcessBy},</if>
+            <if test="abnormalProcessTime != null">#{abnormalProcessTime},</if>
+            <if test="abnormalProcessRemark != null">#{abnormalProcessRemark},</if>
             <if test="status != null">#{status},</if>
+            <if test="quotaType != null">#{quotaType},</if>
             <if test="isAppealed != null">#{isAppealed},</if>
             <if test="appealStatus != null">#{appealStatus},</if>
             <if test="correctionReason != null">#{correctionReason},</if>
@@ -137,7 +206,26 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="isFieldWork != null">is_field_work = #{isFieldWork},</if>
             <if test="fieldLocationName != null">field_location_name = #{fieldLocationName},</if>
             <if test="fieldReason != null">field_reason = #{fieldReason},</if>
+            <if test="lateReason != null">late_reason = #{lateReason},</if>
+            <if test="lateScenePhoto != null">late_scene_photo = #{lateScenePhoto},</if>
+            <if test="clockRequestId != null">clock_request_id = #{clockRequestId},</if>
+            <if test="trustedDeviceId != null">trusted_device_id = #{trustedDeviceId},</if>
+            <if test="trustedChallengeId != null">trusted_challenge_id = #{trustedChallengeId},</if>
+            <if test="trustedSignature != null">trusted_signature = #{trustedSignature},</if>
+            <if test="riskLevel != null">risk_level = #{riskLevel},</if>
+            <if test="riskTypes != null">risk_types = #{riskTypes},</if>
+            <if test="deviceRiskType != null">device_risk_type = #{deviceRiskType},</if>
+            <if test="deviceRiskConfirmed != null">device_risk_confirmed = #{deviceRiskConfirmed},</if>
+            <if test="deviceOwnerId != null">device_owner_id = #{deviceOwnerId},</if>
+            <if test="deviceOwnerName != null">device_owner_name = #{deviceOwnerName},</if>
+            <if test="abnormalScenePhoto != null">abnormal_scene_photo = #{abnormalScenePhoto},</if>
+            <if test="abnormalRemark != null">abnormal_remark = #{abnormalRemark},</if>
+            <if test="abnormalProcessStatus != null">abnormal_process_status = #{abnormalProcessStatus},</if>
+            <if test="abnormalProcessBy != null">abnormal_process_by = #{abnormalProcessBy},</if>
+            <if test="abnormalProcessTime != null">abnormal_process_time = #{abnormalProcessTime},</if>
+            <if test="abnormalProcessRemark != null">abnormal_process_remark = #{abnormalProcessRemark},</if>
             <if test="status != null">status = #{status},</if>
+            <if test="quotaType != null">quota_type = #{quotaType},</if>
             <if test="isAppealed != null">is_appealed = #{isAppealed},</if>
             <if test="appealStatus != null">appeal_status = #{appealStatus},</if>
             <if test="correctionReason != null">correction_reason = #{correctionReason},</if>
@@ -200,6 +288,13 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
           and clock_type = #{clockType}
           and DATE(clock_time) = #{recordDate}
         order by clock_time desc
+        limit 1
+    </select>
+
+    <select id="selectByEmployeeAndRequestId" resultMap="AttendanceRecordResult">
+        <include refid="selectAttendanceRecordVo"/>
+        where employee_id = #{employeeId}
+          and clock_request_id = #{clockRequestId}
         limit 1
     </select>
 

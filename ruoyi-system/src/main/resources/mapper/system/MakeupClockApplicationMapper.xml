@@ -162,12 +162,30 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         update makeup_clock_application
         set status = 1, approver_id = #{approverId}, approve_time = now()
         where id = #{id}
+          and status = 0
     </update>
 
     <update id="rejectMakeupClockApplication">
         update makeup_clock_application
         set status = 2, approver_id = #{approverId}, approve_time = now(), reject_reason = #{rejectReason}
         where id = #{id}
+          and status = 0
+    </update>
+
+    <select id="selectExpiredPendingMakeupApplications" resultMap="MakeupClockApplicationResult">
+        <include refid="selectMakeupClockApplicationVo"/>
+        where status = 0
+          and makeup_date &lt; #{currentMonthStart}
+    </select>
+
+    <update id="rejectExpiredMakeupClockApplication">
+        update makeup_clock_application
+        set status = 2,
+            approve_time = now(),
+            reject_reason = #{rejectReason},
+            update_time = now()
+        where id = #{id}
+          and status = 0
     </update>
 
     <select id="countMonthMakeupByEmployee" resultType="int">

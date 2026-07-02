@@ -1,0 +1,121 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.DingTalkUserBindingMapper">
+
+    <resultMap type="DingTalkUserBinding" id="DingTalkUserBindingResult">
+        <id property="id" column="id" />
+        <result property="userId" column="user_id" />
+        <result property="userName" column="user_name" />
+        <result property="nickName" column="nick_name" />
+        <result property="deptId" column="dept_id" />
+        <result property="deptName" column="dept_name" />
+        <result property="corpId" column="corp_id" />
+        <result property="dingUserId" column="ding_userid" />
+        <result property="unionId" column="unionid" />
+        <result property="mobile" column="mobile" />
+        <result property="dingName" column="ding_name" />
+        <result property="activeFlag" column="active_flag" />
+        <result property="bindTime" column="bind_time" />
+        <result property="lastSyncTime" column="last_sync_time" />
+        <result property="remark" column="remark" />
+        <result property="createTime" column="create_time" />
+        <result property="updateTime" column="update_time" />
+    </resultMap>
+
+    <sql id="selectBindingVo">
+        select b.id, b.user_id, u.user_name, u.nick_name, d.dept_id, d.dept_name,
+               b.corp_id, b.ding_userid, b.unionid, b.mobile, b.ding_name, b.active_flag,
+               b.bind_time, b.last_sync_time, b.remark, b.create_time, b.update_time
+        from dingtalk_user_binding b
+        left join sys_user u on b.user_id = u.user_id
+        left join sys_dept d on u.dept_id = d.dept_id
+    </sql>
+
+    <select id="selectById" parameterType="Long" resultMap="DingTalkUserBindingResult">
+        <include refid="selectBindingVo" />
+        where b.id = #{id}
+    </select>
+
+    <select id="selectByUserId" parameterType="Long" resultMap="DingTalkUserBindingResult">
+        <include refid="selectBindingVo" />
+        where b.user_id = #{userId}
+        limit 1
+    </select>
+
+    <select id="selectByDingUserId" resultMap="DingTalkUserBindingResult">
+        <include refid="selectBindingVo" />
+        where b.corp_id = #{corpId}
+          and b.ding_userid = #{dingUserId}
+        limit 1
+    </select>
+
+    <select id="selectList" parameterType="DingTalkUserBinding" resultMap="DingTalkUserBindingResult">
+        <include refid="selectBindingVo" />
+        <where>
+            <if test="userId != null">and b.user_id = #{userId}</if>
+            <if test="corpId != null and corpId != ''">and b.corp_id = #{corpId}</if>
+            <if test="dingUserId != null and dingUserId != ''">and b.ding_userid = #{dingUserId}</if>
+            <if test="mobile != null and mobile != ''">and b.mobile = #{mobile}</if>
+            <if test="activeFlag != null">and b.active_flag = #{activeFlag}</if>
+        </where>
+        order by b.update_time desc, b.id desc
+    </select>
+
+    <select id="selectActiveList" resultMap="DingTalkUserBindingResult">
+        <include refid="selectBindingVo" />
+        where b.active_flag = 1
+        order by b.id asc
+    </select>
+
+    <insert id="insert" parameterType="DingTalkUserBinding" useGeneratedKeys="true" keyProperty="id">
+        insert into dingtalk_user_binding (
+            user_id, corp_id, ding_userid, unionid, mobile, ding_name, active_flag,
+            bind_time, last_sync_time, remark, create_time
+        ) values (
+            #{userId}, #{corpId}, #{dingUserId}, #{unionId}, #{mobile}, #{dingName}, ifnull(#{activeFlag}, 1),
+            sysdate(), #{lastSyncTime}, #{remark}, sysdate()
+        )
+    </insert>
+
+    <update id="update" parameterType="DingTalkUserBinding">
+        update dingtalk_user_binding
+        <set>
+            <if test="corpId != null">corp_id = #{corpId},</if>
+            <if test="dingUserId != null">ding_userid = #{dingUserId},</if>
+            <if test="unionId != null">unionid = #{unionId},</if>
+            <if test="mobile != null">mobile = #{mobile},</if>
+            <if test="dingName != null">ding_name = #{dingName},</if>
+            <if test="activeFlag != null">active_flag = #{activeFlag},</if>
+            <if test="lastSyncTime != null">last_sync_time = #{lastSyncTime},</if>
+            <if test="remark != null">remark = #{remark},</if>
+            update_time = sysdate()
+        </set>
+        where id = #{id}
+    </update>
+
+    <insert id="upsert" parameterType="DingTalkUserBinding">
+        insert into dingtalk_user_binding (
+            user_id, corp_id, ding_userid, unionid, mobile, ding_name, active_flag,
+            bind_time, last_sync_time, remark, create_time
+        ) values (
+            #{userId}, #{corpId}, #{dingUserId}, #{unionId}, #{mobile}, #{dingName}, ifnull(#{activeFlag}, 1),
+            sysdate(), #{lastSyncTime}, #{remark}, sysdate()
+        )
+        on duplicate key update
+            user_id = values(user_id),
+            unionid = values(unionid),
+            mobile = values(mobile),
+            ding_name = values(ding_name),
+            active_flag = values(active_flag),
+            remark = values(remark),
+            update_time = sysdate()
+    </insert>
+
+    <update id="updateLastSyncTime">
+        update dingtalk_user_binding
+        set last_sync_time = sysdate(), update_time = sysdate()
+        where id = #{id}
+    </update>
+</mapper>

@@ -37,6 +37,21 @@ public class LoginBody
      */
     private Boolean rememberMe;
 
+    /**
+     * 是否来自APP端
+     */
+    private Boolean appClient;
+
+    /**
+     * APP本地可信设备ID
+     */
+    private String trustedDeviceId;
+
+    /**
+     * APP pre-login trusted device evidence.
+     */
+    private TrustedDeviceCandidateBody trustedDeviceCandidate;
+
     public String getUsername()
     {
         return username;
@@ -95,5 +110,35 @@ public class LoginBody
     public void setRememberMe(Boolean rememberMe)
     {
         this.rememberMe = rememberMe;
+    }
+
+    public Boolean getAppClient()
+    {
+        return appClient;
+    }
+
+    public void setAppClient(Boolean appClient)
+    {
+        this.appClient = appClient;
+    }
+
+    public String getTrustedDeviceId()
+    {
+        return trustedDeviceId;
+    }
+
+    public void setTrustedDeviceId(String trustedDeviceId)
+    {
+        this.trustedDeviceId = trustedDeviceId;
+    }
+
+    public TrustedDeviceCandidateBody getTrustedDeviceCandidate()
+    {
+        return trustedDeviceCandidate;
+    }
+
+    public void setTrustedDeviceCandidate(TrustedDeviceCandidateBody trustedDeviceCandidate)
+    {
+        this.trustedDeviceCandidate = trustedDeviceCandidate;
     }
 }

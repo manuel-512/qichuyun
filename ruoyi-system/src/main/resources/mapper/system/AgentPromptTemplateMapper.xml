@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.AgentPromptTemplateMapper">
+
+    <resultMap type="com.ruoyi.system.domain.agent.AgentPromptTemplate" id="AgentPromptTemplateResult">
+        <result property="id" column="id" />
+        <result property="templateKey" column="template_key" />
+        <result property="templateName" column="template_name" />
+        <result property="scenario" column="scenario" />
+        <result property="versionNo" column="version_no" />
+        <result property="templateContent" column="template_content" />
+        <result property="enabled" column="enabled" />
+        <result property="createBy" column="create_by" />
+        <result property="createTime" column="create_time" />
+        <result property="updateBy" column="update_by" />
+        <result property="updateTime" column="update_time" />
+        <result property="remark" column="remark" />
+    </resultMap>
+
+    <select id="selectEnabledTemplate" resultMap="AgentPromptTemplateResult">
+        select id, template_key, template_name, scenario, version_no, template_content, enabled,
+               create_by, create_time, update_by, update_time, remark
+        from agent_prompt_template
+        where template_key = #{templateKey}
+          and enabled = 1
+          <if test="scenario != null and scenario != ''">
+              and scenario = #{scenario}
+          </if>
+        order by create_time desc, id desc
+        limit 1
+    </select>
+
+</mapper>

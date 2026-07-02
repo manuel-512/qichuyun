@@ -1,10 +1,18 @@
 package com.ruoyi.system.service.impl;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.List;
 import java.util.ArrayList;
 import java.util.Map;
+import java.util.stream.Collectors;
+import java.time.YearMonth;
+import java.time.ZoneId;
+import java.time.LocalDate;
+import java.util.Date;
 import java.text.SimpleDateFormat;
 import com.ruoyi.common.utils.DateUtils;
+import com.ruoyi.common.exception.ServiceException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
@@ -12,6 +20,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.ruoyi.system.mapper.LegalHolidayConfigMapper;
 import com.ruoyi.system.domain.LegalHolidayConfig;
+import com.ruoyi.system.domain.LegalHolidayMonthlyQuota;
 import com.ruoyi.system.service.ILegalHolidayConfigService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -140,6 +149,7 @@ public class LegalHolidayConfigServiceImpl implements ILegalHolidayConfigService
                 legalHolidayConfigMapper.insertLegalHolidayConfig(config);
                 count++;
             }
+            refreshMonthlyQuota(year);
             log.info("同步完成,共{}条", count);
             return count;
         } catch (Exception e) {
@@ -163,6 +173,101 @@ public class LegalHolidayConfigServiceImpl implements ILegalHolidayConfigService
         // 2. 解析节假日数据
         // 3. 批量保存到数据库
         return 0;
+    }
+
+    @Override
+    public List<LegalHolidayMonthlyQuota> selectMonthlyQuotaByYear(int year)
+    {
+        refreshMonthlyQuota(year);
+        List<LegalHolidayMonthlyQuota> list = legalHolidayConfigMapper.selectMonthlyQuotaByYear((long) year);
+        Map<Integer, LegalHolidayMonthlyQuota> byMonth = list.stream()
+            .collect(Collectors.toMap(LegalHolidayMonthlyQuota::getMonth, item -> item, (a, b) -> a));
+        List<LegalHolidayMonthlyQuota> result = new ArrayList<>();
+        for (int month = 1; month <= 12; month++) {
+            LegalHolidayMonthlyQuota quota = byMonth.get(month);
+            if (quota == null) {
+                quota = buildDefaultMonthlyQuota(year, month);
+            }
+            result.add(quota);
+        }
+        return result;
+    }
+
+    @Override
+    public int updateMonthlyQuota(LegalHolidayMonthlyQuota quota)
+    {
+        if (quota == null || quota.getYear() == null || quota.getMonth() == null) {
+            throw new ServiceException("年份和月份不能为空");
+        }
+        if (quota.getMonth() < 1 || quota.getMonth() > 12) {
+            throw new ServiceException("月份必须在1-12之间");
+        }
+        if (quota.getCompanyHolidayDays() == null || quota.getCompanyHolidayDays().compareTo(BigDecimal.ZERO) < 0) {
+            throw new ServiceException("公司节假日额度不能小于0");
+        }
+        LegalHolidayMonthlyQuota existing = legalHolidayConfigMapper.selectMonthlyQuota(quota.getYear(), quota.getMonth());
+        if (existing == null) {
+            existing = buildDefaultMonthlyQuota(quota.getYear().intValue(), quota.getMonth());
+            existing.setCompanyHolidayDays(quota.getCompanyHolidayDays().setScale(1, RoundingMode.DOWN));
+            existing.setCustomized(isCustomized(existing.getNationalHolidayDays(), existing.getCompanyHolidayDays()));
+            existing.setCreateTime(DateUtils.getNowDate());
+            return legalHolidayConfigMapper.insertMonthlyQuota(existing);
+        }
+        existing.setCompanyHolidayDays(quota.getCompanyHolidayDays().setScale(1, RoundingMode.DOWN));
+        existing.setCustomized(isCustomized(existing.getNationalHolidayDays(), existing.getCompanyHolidayDays()));
+        existing.setUpdateTime(DateUtils.getNowDate());
+        return legalHolidayConfigMapper.updateMonthlyQuota(existing);
+    }
+
+    private void refreshMonthlyQuota(int year)
+    {
+        for (int month = 1; month <= 12; month++) {
+            LegalHolidayMonthlyQuota target = buildDefaultMonthlyQuota(year, month);
+            LegalHolidayMonthlyQuota existing = legalHolidayConfigMapper.selectMonthlyQuota((long) year, month);
+            if (existing == null) {
+                target.setCreateTime(DateUtils.getNowDate());
+                legalHolidayConfigMapper.insertMonthlyQuota(target);
+                continue;
+            }
+            boolean keepCompanyQuota = existing.getCustomized() != null && existing.getCustomized() == 1;
+            existing.setNationalHolidayDays(target.getNationalHolidayDays());
+            if (!keepCompanyQuota) {
+                existing.setCompanyHolidayDays(target.getNationalHolidayDays());
+                existing.setCustomized(0);
+            }
+            existing.setUpdateTime(DateUtils.getNowDate());
+            legalHolidayConfigMapper.updateMonthlyQuota(existing);
+        }
+    }
+
+    private LegalHolidayMonthlyQuota buildDefaultMonthlyQuota(int year, int month)
+    {
+        BigDecimal nationalDays = BigDecimal.valueOf(countHolidayDays(year, month)).setScale(1, RoundingMode.DOWN);
+        LegalHolidayMonthlyQuota quota = new LegalHolidayMonthlyQuota();
+        quota.setYear((long) year);
+        quota.setMonth(month);
+        quota.setNationalHolidayDays(nationalDays);
+        quota.setCompanyHolidayDays(nationalDays);
+        quota.setCustomized(0);
+        return quota;
+    }
+
+    private int countHolidayDays(int year, int month)
+    {
+        YearMonth ym = YearMonth.of(year, month);
+        ZoneId zone = ZoneId.systemDefault();
+        LocalDate start = ym.atDay(1);
+        LocalDate end = ym.atEndOfMonth();
+        Date startDate = Date.from(start.atStartOfDay(zone).toInstant());
+        Date endDate = Date.from(end.atStartOfDay(zone).toInstant());
+        return legalHolidayConfigMapper.countHolidaysBetweenDates(startDate, endDate);
+    }
+
+    private int isCustomized(BigDecimal nationalDays, BigDecimal companyDays)
+    {
+        BigDecimal national = nationalDays == null ? BigDecimal.ZERO : nationalDays;
+        BigDecimal company = companyDays == null ? BigDecimal.ZERO : companyDays;
+        return company.compareTo(national) == 0 ? 0 : 1;
     }
 
     /**

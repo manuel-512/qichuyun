@@ -24,10 +24,10 @@ import com.ruoyi.common.core.page.TableDataInfo;
  * 补卡申请Controller
  *
  * 权限矩阵：
- * - 查看：审批角色(1–4)看全员，其余只看本人
- * - 审批：超管、总经理、行政部主管/员工
+ * - 查看：审批角色(1/2/3)看全员，其余只看本人
+ * - 审批：超管、总经理、行政部主管
  * - 导出：仅超管、总经理、行政部（菜单权限 system:makeup:export）
- * - 修改/删除：审批角色可操作他人；普通员工仅可改删本人且待审批的单据
+ * - 修改/删除：审批角色可操作他人；其他角色仅可改删本人且待审批的单据
  * - 新增：除总经理外需打卡人员（总经理不打卡；超管可新增便于测试）
  *
  * @author 伊甸
@@ -44,7 +44,7 @@ public class MakeupClockApplicationController extends BaseController
     private com.ruoyi.system.mapper.AttendanceRecordMapper attendanceRecordMapper;
 
     /** 管理角色 */
-    private static final Set<Long> ADMIN_ROLE_IDS = Set.of(1L, 2L, 3L, 4L);
+    private static final Set<Long> ADMIN_ROLE_IDS = Set.of(1L, 2L, 3L);
 
     private Set<Long> getCurrentRoleIds()
     {

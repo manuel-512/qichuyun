@@ -1,7 +1,10 @@
 package com.ruoyi.system.mapper;
 
+import java.math.BigDecimal;
 import java.util.List;
 import com.ruoyi.system.domain.LegalHolidayConfig;
+import com.ruoyi.system.domain.LegalHolidayMonthlyQuota;
+import org.apache.ibatis.annotations.Param;
 
 /**
  * 法定节假日Mapper接口
@@ -67,5 +70,15 @@ public interface LegalHolidayConfigMapper
     /**
      * 统计指定日期范围内的节假日天数
      */
-    public int countHolidaysBetweenDates(java.util.Date startDate, java.util.Date endDate);
+    public int countHolidaysBetweenDates(@Param("startDate") java.util.Date startDate, @Param("endDate") java.util.Date endDate);
+
+    public List<LegalHolidayMonthlyQuota> selectMonthlyQuotaByYear(@Param("year") Long year);
+
+    public LegalHolidayMonthlyQuota selectMonthlyQuota(@Param("year") Long year, @Param("month") Integer month);
+
+    public int insertMonthlyQuota(LegalHolidayMonthlyQuota quota);
+
+    public int updateMonthlyQuota(LegalHolidayMonthlyQuota quota);
+
+    public BigDecimal selectCompanyHolidayDays(@Param("year") Long year, @Param("month") Integer month);
 }

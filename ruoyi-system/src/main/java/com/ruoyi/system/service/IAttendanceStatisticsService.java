@@ -74,6 +74,15 @@ public interface IAttendanceStatisticsService
     public Map<String, Object> getMonthlyReport(Long deptId, String month);
 
     /**
+     * 查询单个员工的考勤月报行，用作工资计算的考勤数据源
+     *
+     * @param employeeId 员工ID
+     * @param month 月份(格式: yyyy-MM)
+     * @return 月报行数据
+     */
+    public Map<String, Object> getMonthlyReportRow(Long employeeId, String month);
+
+    /**
      * 查询月报单日详情
      *
      * @param employeeId 员工ID

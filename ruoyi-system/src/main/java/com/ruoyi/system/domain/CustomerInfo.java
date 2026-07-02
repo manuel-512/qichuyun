@@ -2,6 +2,7 @@ package com.ruoyi.system.domain;
 
 import java.math.BigDecimal;
 import java.util.Date;
+import java.util.List;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.ruoyi.common.annotation.Excel;
 import com.ruoyi.common.core.domain.BaseEntity;
@@ -17,6 +18,9 @@ public class CustomerInfo extends BaseEntity {
     
     @Excel(name = "状态", sort = 1, readConverterExp = "0=潜在客户,1=意向客户,2=成交客户")
     private Integer customerStatus;
+
+    @Excel(name = "台账状态", sort = 1)
+    private String visitStatus;
 
     /** 转为成交客户日期（销售业绩按季度统计用） */
     @JsonFormat(pattern = "yyyy-MM-dd")
@@ -34,7 +38,7 @@ public class CustomerInfo extends BaseEntity {
     @Excel(name = "性别", sort = 7)
     private String gender;
 
-    @Excel(name = "出生年月", sort = 5)
+    @Excel(name = "出生日期", sort = 5)
     private String birthDate;
 
     @Excel(name = "星座", sort = 6)
@@ -43,7 +47,7 @@ public class CustomerInfo extends BaseEntity {
     @Excel(name = "联系电话", sort = 8)
     private String contactPhone;
 
-    @Excel(name = "意向（ABCD类）", sort = 9)
+    @Excel(name = "意向", sort = 9)
     private String intention;
 
     @Excel(name = "区域", sort = 10)
@@ -69,8 +73,18 @@ public class CustomerInfo extends BaseEntity {
     @Excel(name = "产值/万", sort = 15)
     private BigDecimal outputValue;
 
+    private String outputValueRaw;
+    private BigDecimal outputValueMin;
+    private BigDecimal outputValueMax;
+
     @Excel(name = "税收/万", sort = 16)
     private BigDecimal taxRevenue;
+
+    private String taxRevenueRaw;
+    private BigDecimal taxRevenueMin;
+    private BigDecimal taxRevenueMax;
+
+    private BigDecimal registeredCapital;
 
     @Excel(name = "场地性质", sort = 19)
     private String siteNature;
@@ -78,11 +92,25 @@ public class CustomerInfo extends BaseEntity {
     @Excel(name = "租金/元", sort = 17)
     private BigDecimal rent;
 
+    private String rentRaw;
+    private BigDecimal rentMin;
+    private BigDecimal rentMax;
+    private String rentUnitType;
+    private String rentPeriod;
+    private String rentNote;
+
     @Excel(name = "面积㎡", sort = 18)
     private BigDecimal area;
 
+    private String areaRaw;
+    private BigDecimal areaMin;
+    private BigDecimal areaMax;
+
     @Excel(name = "企业痛点", sort = 20)
     private String painPoints;
+
+    @Excel(name = "成交抗性", sort = 21)
+    private String dealResistance;
 
     @Excel(name = "客情概览", sort = 27)
     private String customerSituation;
@@ -90,8 +118,19 @@ public class CustomerInfo extends BaseEntity {
     @Excel(name = "需求面积/㎡", sort = 22)
     private BigDecimal requiredArea;
 
+    private String requiredAreaRaw;
+    private BigDecimal requiredAreaMin;
+    private BigDecimal requiredAreaMax;
+    private String requiredFloor;
+    private String requiredSpaceNote;
+
     @Excel(name = "需求户型", sort = 23)
     private String requiredLayout;
+
+    @Excel(name = "宿舍数量", sort = 24)
+    private Integer dormitoryCount;
+
+    private String dormitoryCountRaw;
 
     @Excel(name = "车位", sort = 25)
     private Integer parkingSpaces;
@@ -100,11 +139,15 @@ public class CustomerInfo extends BaseEntity {
     @JsonFormat(pattern = "yyyy-MM-dd")
     private Date visitDate;
 
+    private String visitTimeRaw;
+
     @Excel(name = "到访渠道", sort = 27)
     private String visitChannel;
 
     @Excel(name = "客户分类", sort = 1)
     private String customerCategory;
+
+    private List<String> customerCategoryList;
 
     private Long ownerId;
 
@@ -139,6 +182,9 @@ public class CustomerInfo extends BaseEntity {
      */
     private String searchKeyword;
 
+    /** Last follow time sort direction: desc = newest first, asc = oldest first. */
+    private String followTimeSort;
+
     // Getters and Setters
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
@@ -148,6 +194,8 @@ public class CustomerInfo extends BaseEntity {
     public void setContactPerson(String contactPerson) { this.contactPerson = contactPerson; }
     public String getContactPhone() { return contactPhone; }
     public void setContactPhone(String contactPhone) { this.contactPhone = contactPhone; }
+    public String getVisitStatus() { return visitStatus; }
+    public void setVisitStatus(String visitStatus) { this.visitStatus = visitStatus; }
     public String getGender() { return gender; }
     public void setGender(String gender) { this.gender = gender; }
     public String getBirthDate() { return birthDate; }
@@ -170,26 +218,76 @@ public class CustomerInfo extends BaseEntity {
     public void setMainProducts(String mainProducts) { this.mainProducts = mainProducts; }
     public BigDecimal getOutputValue() { return outputValue; }
     public void setOutputValue(BigDecimal outputValue) { this.outputValue = outputValue; }
+    public String getOutputValueRaw() { return outputValueRaw; }
+    public void setOutputValueRaw(String outputValueRaw) { this.outputValueRaw = outputValueRaw; }
+    public BigDecimal getOutputValueMin() { return outputValueMin; }
+    public void setOutputValueMin(BigDecimal outputValueMin) { this.outputValueMin = outputValueMin; }
+    public BigDecimal getOutputValueMax() { return outputValueMax; }
+    public void setOutputValueMax(BigDecimal outputValueMax) { this.outputValueMax = outputValueMax; }
     public BigDecimal getTaxRevenue() { return taxRevenue; }
     public void setTaxRevenue(BigDecimal taxRevenue) { this.taxRevenue = taxRevenue; }
+    public String getTaxRevenueRaw() { return taxRevenueRaw; }
+    public void setTaxRevenueRaw(String taxRevenueRaw) { this.taxRevenueRaw = taxRevenueRaw; }
+    public BigDecimal getTaxRevenueMin() { return taxRevenueMin; }
+    public void setTaxRevenueMin(BigDecimal taxRevenueMin) { this.taxRevenueMin = taxRevenueMin; }
+    public BigDecimal getTaxRevenueMax() { return taxRevenueMax; }
+    public void setTaxRevenueMax(BigDecimal taxRevenueMax) { this.taxRevenueMax = taxRevenueMax; }
+    public BigDecimal getRegisteredCapital() { return registeredCapital; }
+    public void setRegisteredCapital(BigDecimal registeredCapital) { this.registeredCapital = registeredCapital; }
     public String getSiteNature() { return siteNature; }
     public void setSiteNature(String siteNature) { this.siteNature = siteNature; }
     public BigDecimal getRent() { return rent; }
     public void setRent(BigDecimal rent) { this.rent = rent; }
+    public String getRentRaw() { return rentRaw; }
+    public void setRentRaw(String rentRaw) { this.rentRaw = rentRaw; }
+    public BigDecimal getRentMin() { return rentMin; }
+    public void setRentMin(BigDecimal rentMin) { this.rentMin = rentMin; }
+    public BigDecimal getRentMax() { return rentMax; }
+    public void setRentMax(BigDecimal rentMax) { this.rentMax = rentMax; }
+    public String getRentUnitType() { return rentUnitType; }
+    public void setRentUnitType(String rentUnitType) { this.rentUnitType = rentUnitType; }
+    public String getRentPeriod() { return rentPeriod; }
+    public void setRentPeriod(String rentPeriod) { this.rentPeriod = rentPeriod; }
+    public String getRentNote() { return rentNote; }
+    public void setRentNote(String rentNote) { this.rentNote = rentNote; }
     public BigDecimal getArea() { return area; }
     public void setArea(BigDecimal area) { this.area = area; }
+    public String getAreaRaw() { return areaRaw; }
+    public void setAreaRaw(String areaRaw) { this.areaRaw = areaRaw; }
+    public BigDecimal getAreaMin() { return areaMin; }
+    public void setAreaMin(BigDecimal areaMin) { this.areaMin = areaMin; }
+    public BigDecimal getAreaMax() { return areaMax; }
+    public void setAreaMax(BigDecimal areaMax) { this.areaMax = areaMax; }
     public String getPainPoints() { return painPoints; }
     public void setPainPoints(String painPoints) { this.painPoints = painPoints; }
+    public String getDealResistance() { return dealResistance; }
+    public void setDealResistance(String dealResistance) { this.dealResistance = dealResistance; }
     public String getCustomerSituation() { return customerSituation; }
     public void setCustomerSituation(String customerSituation) { this.customerSituation = customerSituation; }
     public BigDecimal getRequiredArea() { return requiredArea; }
     public void setRequiredArea(BigDecimal requiredArea) { this.requiredArea = requiredArea; }
+    public String getRequiredAreaRaw() { return requiredAreaRaw; }
+    public void setRequiredAreaRaw(String requiredAreaRaw) { this.requiredAreaRaw = requiredAreaRaw; }
+    public BigDecimal getRequiredAreaMin() { return requiredAreaMin; }
+    public void setRequiredAreaMin(BigDecimal requiredAreaMin) { this.requiredAreaMin = requiredAreaMin; }
+    public BigDecimal getRequiredAreaMax() { return requiredAreaMax; }
+    public void setRequiredAreaMax(BigDecimal requiredAreaMax) { this.requiredAreaMax = requiredAreaMax; }
+    public String getRequiredFloor() { return requiredFloor; }
+    public void setRequiredFloor(String requiredFloor) { this.requiredFloor = requiredFloor; }
+    public String getRequiredSpaceNote() { return requiredSpaceNote; }
+    public void setRequiredSpaceNote(String requiredSpaceNote) { this.requiredSpaceNote = requiredSpaceNote; }
     public String getRequiredLayout() { return requiredLayout; }
     public void setRequiredLayout(String requiredLayout) { this.requiredLayout = requiredLayout; }
+    public Integer getDormitoryCount() { return dormitoryCount; }
+    public void setDormitoryCount(Integer dormitoryCount) { this.dormitoryCount = dormitoryCount; }
+    public String getDormitoryCountRaw() { return dormitoryCountRaw; }
+    public void setDormitoryCountRaw(String dormitoryCountRaw) { this.dormitoryCountRaw = dormitoryCountRaw; }
     public Integer getParkingSpaces() { return parkingSpaces; }
     public void setParkingSpaces(Integer parkingSpaces) { this.parkingSpaces = parkingSpaces; }
     public Date getVisitDate() { return visitDate; }
     public void setVisitDate(Date visitDate) { this.visitDate = visitDate; }
+    public String getVisitTimeRaw() { return visitTimeRaw; }
+    public void setVisitTimeRaw(String visitTimeRaw) { this.visitTimeRaw = visitTimeRaw; }
     public String getVisitChannel() { return visitChannel; }
     public void setVisitChannel(String visitChannel) { this.visitChannel = visitChannel; }
     public Integer getVisitCount() { return visitCount; }
@@ -198,6 +296,8 @@ public class CustomerInfo extends BaseEntity {
     public void setIntention(String intention) { this.intention = intention; }
     public String getCustomerCategory() { return customerCategory; }
     public void setCustomerCategory(String customerCategory) { this.customerCategory = customerCategory; }
+    public List<String> getCustomerCategoryList() { return customerCategoryList; }
+    public void setCustomerCategoryList(List<String> customerCategoryList) { this.customerCategoryList = customerCategoryList; }
     public Integer getCustomerStatus() { return customerStatus; }
     public void setCustomerStatus(Integer customerStatus) { this.customerStatus = customerStatus; }
     public Date getDealDate() { return dealDate; }
@@ -224,4 +324,6 @@ public class CustomerInfo extends BaseEntity {
     public void setCreateByRealName(String createByRealName) { this.createByRealName = createByRealName; }
     public String getSearchKeyword() { return searchKeyword; }
     public void setSearchKeyword(String searchKeyword) { this.searchKeyword = searchKeyword; }
+    public String getFollowTimeSort() { return followTimeSort; }
+    public void setFollowTimeSort(String followTimeSort) { this.followTimeSort = followTimeSort; }
 }

@@ -18,9 +18,15 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import com.ruoyi.common.core.controller.BaseController;
 import com.ruoyi.common.core.domain.AjaxResult;
+import com.ruoyi.common.core.domain.entity.SysDept;
+import com.ruoyi.common.core.domain.entity.SysUser;
 import com.ruoyi.common.core.page.TableDataInfo;
+import com.ruoyi.common.utils.AttendanceUtils;
+import com.ruoyi.common.utils.SecurityUtils;
 import com.ruoyi.system.domain.AttendanceRecord;
 import com.ruoyi.system.domain.GpsTrack;
+import com.ruoyi.system.mapper.SysDeptMapper;
+import com.ruoyi.system.mapper.SysUserMapper;
 import com.ruoyi.system.service.IAttendanceRecordService;
 import com.ruoyi.system.service.IGpsTrackService;
 import com.ruoyi.system.service.IAttendanceConfigService;
@@ -47,14 +53,23 @@ public class GpsTrackController extends BaseController
     @Autowired
     private IAttendanceRecordService attendanceRecordService;
 
+    @Autowired
+    private SysUserMapper userMapper;
+
+    @Autowired
+    private SysDeptMapper deptMapper;
+
     /**
-     * 查询所有在线员工的实时位置（最近30分钟内有GPS记录的员工）
+     * 查询员工实时位置（普通员工只返回本人，管理员/总经理返回全员）
      */
     @Operation(summary = "查询员工实时位置")
-    @PreAuthorize("@ss.hasPermi('system:gps:realtime')")
     @GetMapping("/realtime")
     public TableDataInfo realtimeLocations(GpsTrack gpsTrack, Boolean forExport)
     {
+        if (!canViewAllGpsTrack()) {
+            gpsTrack.setEmployeeId(getUserId());
+        }
+
         // 如果不是导出请求，判断当前是否在工作时间内
         if (forExport == null || !forExport) {
             if (!isWorkingTime()) {
@@ -66,15 +81,14 @@ public class GpsTrackController extends BaseController
     }
 
     /**
-     * 查询指定员工的GPS轨迹（轨迹回放用）
+     * 查询员工GPS轨迹（普通员工只返回本人，管理员/总经理返回全员）
      */
     @Operation(summary = "查询员工GPS轨迹")
-    @PreAuthorize("@ss.hasPermi('system:gps:track')")
     @GetMapping("/track")
     public TableDataInfo trackList(GpsTrack gpsTrack)
     {
-        // 数据权限控制：非管理员只能查看自己的轨迹
-        if (!getLoginUser().getUser().isAdmin()) {
+        // 数据权限控制：超级管理员、总经理可查看全部；其他账号只能查看自己的轨迹
+        if (!canViewAllGpsTrack()) {
             gpsTrack.setEmployeeId(getUserId());
         }
 
@@ -84,6 +98,31 @@ public class GpsTrackController extends BaseController
         }
         List<GpsTrack> list = gpsTrackService.selectGpsTrackList(gpsTrack);
         return getDataTable(list);
+    }
+
+    @Operation(summary = "查询GPS员工选项")
+    @GetMapping("/employees")
+    public TableDataInfo employeeOptions(SysUser user)
+    {
+        if (!canViewAllGpsTrack()) {
+            SysUser self = userMapper.selectUserById(getUserId());
+            return getDataTable(self == null ? List.of() : List.of(self));
+        }
+        user.setStatus("0");
+        List<SysUser> list = userMapper.selectUserList(user);
+        return getDataTable(list);
+    }
+
+    @Operation(summary = "查询GPS部门选项")
+    @GetMapping("/depts")
+    public AjaxResult deptOptions(SysDept dept)
+    {
+        if (!canViewAllGpsTrack()) {
+            SysDept selfDept = deptMapper.selectDeptById(getLoginUser().getDeptId());
+            return success(selfDept == null ? List.of() : List.of(selfDept));
+        }
+        dept.setStatus("0");
+        return success(deptMapper.selectDeptList(dept));
     }
 
     /**
@@ -126,11 +165,13 @@ public class GpsTrackController extends BaseController
     {
         LocalTime workStart = getWorkStartTime();
         LocalTime workEnd = getWorkEndTime();
+        LocalTime morningEnd = getConfigTime("am_end_time", "11:30:00");
+        LocalTime afternoonStart = getConfigTime("pm_start_time", "13:30:00");
         return AjaxResult.success()
             .put("workStart", workStart.toString())
             .put("workEnd", workEnd.toString())
-            .put("morningEnd", "11:30")
-            .put("afternoonStart", "13:30");
+            .put("morningEnd", morningEnd.toString())
+            .put("afternoonStart", afternoonStart.toString());
     }
 
     /**
@@ -149,21 +190,21 @@ public class GpsTrackController extends BaseController
      * 工作时间：上班时间-11:30 和 13:30-下班时间
      */
     private boolean isWorkingTime() {
-        LocalTime now = LocalTime.now();
+        LocalTime now = AttendanceUtils.toMinute(LocalTime.now());
         LocalTime workStart = getWorkStartTime();
         LocalTime workEnd = getWorkEndTime();
-        LocalTime morningEnd = LocalTime.of(11, 30);
-        LocalTime afternoonStart = LocalTime.of(13, 30);
+        LocalTime morningEnd = getConfigTime("am_end_time", "11:30:00");
+        LocalTime afternoonStart = getConfigTime("pm_start_time", "13:30:00");
 
-        return (now.isAfter(workStart) && now.isBefore(morningEnd)) ||
-               (now.isAfter(afternoonStart) && now.isBefore(workEnd));
+        return (!now.isBefore(workStart) && !now.isAfter(morningEnd)) ||
+               (!now.isBefore(afternoonStart) && !now.isAfter(workEnd));
     }
 
     /**
      * 判断当前是否在上班前（上班时间开始前）
      */
     private boolean isBeforeWorkStart() {
-        LocalTime now = LocalTime.now();
+        LocalTime now = AttendanceUtils.toMinute(LocalTime.now());
         LocalTime workStart = getWorkStartTime();
         return now.isBefore(workStart);
     }
@@ -184,6 +225,33 @@ public class GpsTrackController extends BaseController
         query.setEndClockTime(day);
         List<AttendanceRecord> list = attendanceRecordService.selectAttendanceRecordList(query);
         return list != null && !list.isEmpty();
+    }
+
+    private boolean canViewAllGpsTrack() {
+        return getLoginUser().getUser().isAdmin()
+            || isAdminDept()
+            || SecurityUtils.hasRole("general_manager")
+            || SecurityUtils.hasRole("admin_manager");
+    }
+
+    private boolean isAdminDept() {
+        Long deptId = getLoginUser().getDeptId();
+        if (deptId == null) {
+            return false;
+        }
+        if (deptId == 101L) {
+            return true;
+        }
+        SysDept dept = deptMapper.selectDeptById(deptId);
+        if (dept == null || dept.getAncestors() == null) {
+            return false;
+        }
+        for (String ancestor : dept.getAncestors().split(",")) {
+            if ("101".equals(ancestor.trim())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -211,6 +279,19 @@ public class GpsTrackController extends BaseController
             return LocalTime.parse(timeStr);
         }
         return LocalTime.of(17, 30);
+    }
+
+    private LocalTime getConfigTime(String key, String fallback) {
+        String timeStr = attendanceConfigService.getConfigValueByKey(key);
+        if (timeStr == null || timeStr.trim().isEmpty()) {
+            timeStr = fallback;
+        } else {
+            timeStr = timeStr.trim().replaceAll("^\"|\"$", "");
+        }
+        if (timeStr.length() == 5) {
+            timeStr = timeStr + ":00";
+        }
+        return LocalTime.parse(timeStr);
     }
 
     /**

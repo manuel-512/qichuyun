@@ -44,6 +44,15 @@
         from salary_calculation
     </sql>
 
+    <sql id="excludeManagementSalaryUsers">
+        and employee_id not in (
+            select ur.user_id
+            from sys_user_role ur
+            inner join sys_role r on r.role_id = ur.role_id
+            where r.role_key in ('admin', 'general_manager')
+        )
+    </sql>
+
     <select id="selectSalaryCalculationById" parameterType="Long" resultMap="SalaryCalculationResult">
         <include refid="selectVo"/>
         where id = #{id}
@@ -57,6 +66,7 @@
             <if test="deptName != null and deptName != ''"> and dept_name like concat('%', #{deptName}, '%')</if>
             <if test="month != null and month != ''"> and month = #{month}</if>
             <if test="status != null and status != ''"> and status = #{status}</if>
+            <include refid="excludeManagementSalaryUsers"/>
         </where>
         order by create_time desc
     </select>
@@ -170,6 +180,7 @@
                IFNULL(sum(tax), 0) as totalTax
         from salary_calculation
         where month = #{month} and status = '0'
+        <include refid="excludeManagementSalaryUsers"/>
     </select>
 
     <select id="selectDeptStatistics" resultType="com.ruoyi.system.domain.salary.SalaryStatisticsVo">
@@ -185,6 +196,7 @@
                IFNULL(sum(tax), 0) as totalTax
         from salary_calculation
         where month = #{month} and status = '0'
+        <include refid="excludeManagementSalaryUsers"/>
         group by dept_name
         order by totalSalary desc
     </select>
@@ -192,6 +204,7 @@
     <select id="selectByEmployeeId" resultMap="SalaryCalculationResult">
         <include refid="selectVo"/>
         where employee_id = #{employeeId} and status = '0'
+        <include refid="excludeManagementSalaryUsers"/>
         order by month desc
     </select>
 

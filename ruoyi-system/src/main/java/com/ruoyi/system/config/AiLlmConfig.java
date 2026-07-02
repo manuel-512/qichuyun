@@ -43,6 +43,9 @@ public class AiLlmConfig
     /** 是否启用评论分析详细日志 */
     private boolean debugLog = false;
 
+    /** DeepSeek V4 thinking 策略配置 */
+    private Thinking thinking = new Thinking();
+
     public boolean isEnabled()
     {
         return enabled;
@@ -143,6 +146,206 @@ public class AiLlmConfig
         this.debugLog = debugLog;
     }
 
+    public Thinking getThinking()
+    {
+        return thinking;
+    }
+
+    public void setThinking(Thinking thinking)
+    {
+        this.thinking = thinking == null ? new Thinking() : thinking;
+    }
+
+    public boolean supportsThinking()
+    {
+        return "deepseek".equalsIgnoreCase(provider)
+                && model != null
+                && model.toLowerCase().contains("deepseek-v4");
+    }
+
+    public boolean shouldUseThinking(String scenario, String modeOverride, String sourceText)
+    {
+        if (thinking == null || !thinking.isEnabled() || !supportsThinking())
+        {
+            return false;
+        }
+        String policy = normalizeThinkingPolicy(firstNonBlank(modeOverride, getThinkingPolicy(scenario)));
+        if ("disabled".equals(policy))
+        {
+            return false;
+        }
+        if ("enabled".equals(policy) || isReasoningEffort(policy))
+        {
+            return true;
+        }
+        return shouldAutoUseThinking(scenario, sourceText);
+    }
+
+    public String resolveReasoningEffort(String scenario, String modeOverride, String effortOverride, String sourceText)
+    {
+        String effort = normalizeEffort(effortOverride);
+        if (effort != null)
+        {
+            return effort;
+        }
+        String policy = normalizeThinkingPolicy(firstNonBlank(modeOverride, getThinkingPolicy(scenario)));
+        if (isReasoningEffort(policy))
+        {
+            return policy;
+        }
+        if ("level_analysis".equals(normalizeScenario(scenario))
+                || "today_priority_rerank".equals(normalizeScenario(scenario))
+                || "silent_customer_wakeup".equals(normalizeScenario(scenario)))
+        {
+            return "high";
+        }
+        String text = sourceText == null ? "" : sourceText;
+        if (text.length() >= 3000)
+        {
+            return "high";
+        }
+        return normalizeEffort(thinking.getDefaultEffort()) == null ? "medium" : normalizeEffort(thinking.getDefaultEffort());
+    }
+
+    public String getThinkingPolicy(String scenario)
+    {
+        if (thinking == null)
+        {
+            return "disabled";
+        }
+        String normalized = normalizeScenario(scenario);
+        if ("level_analysis".equals(normalized) || "customer_level_analysis".equals(normalized))
+        {
+            return thinking.getLevelAnalysis();
+        }
+        if ("follow_analysis".equals(normalized) || "customer_follow_analysis".equals(normalized))
+        {
+            return thinking.getFollowAnalysis();
+        }
+        if ("call_summary".equals(normalized))
+        {
+            return thinking.getCallSummary();
+        }
+        if ("call_analysis".equals(normalized) || "sales_call_analysis".equals(normalized))
+        {
+            return thinking.getCallAnalysis();
+        }
+        if ("sales_follow_draft".equals(normalized) || "sales_audio_follow_draft".equals(normalized))
+        {
+            return thinking.getFollowDraft();
+        }
+        if (normalized != null && (normalized.startsWith("sales_agent")
+                || normalized.contains("today_priority")
+                || normalized.contains("silent_customer")
+                || normalized.contains("wakeup")))
+        {
+            return thinking.getSalesAgent();
+        }
+        return thinking.getDefaultMode();
+    }
+
+    private boolean shouldAutoUseThinking(String scenario, String sourceText)
+    {
+        String normalized = normalizeScenario(scenario);
+        if ("level_analysis".equals(normalized) || "customer_level_analysis".equals(normalized)
+                || (normalized != null && (normalized.contains("today_priority") || normalized.contains("silent_customer"))))
+        {
+            return true;
+        }
+        if ("call_summary".equals(normalized))
+        {
+            return false;
+        }
+        String text = sourceText == null ? "" : sourceText;
+        if (text.length() >= 1500)
+        {
+            return true;
+        }
+        if ("call_analysis".equals(normalized) || "sales_call_analysis".equals(normalized))
+        {
+            return containsAny(text, "预算", "报价", "合同", "签约", "面积", "入驻", "决策", "竞品", "不需要", "再看看", "暂缓");
+        }
+        if ("follow_analysis".equals(normalized) || "customer_follow_analysis".equals(normalized))
+        {
+            return text.length() >= 500 || containsAny(text, "预算", "报价", "合同", "签约", "决策", "不需要", "再看看", "暂缓");
+        }
+        if ("sales_follow_draft".equals(normalized) || "sales_audio_follow_draft".equals(normalized))
+        {
+            return text.length() >= 800 || containsAny(text, "异议", "预算", "报价", "合同", "签约", "决策", "不需要", "再看看");
+        }
+        return false;
+    }
+
+    private String normalizeScenario(String scenario)
+    {
+        return scenario == null ? null : scenario.trim().toLowerCase();
+    }
+
+    private String normalizeThinkingPolicy(String value)
+    {
+        String normalized = value == null ? "" : value.trim().toLowerCase();
+        if (normalized.isEmpty())
+        {
+            return "auto";
+        }
+        if ("off".equals(normalized) || "false".equals(normalized) || "none".equals(normalized))
+        {
+            return "disabled";
+        }
+        if ("on".equals(normalized) || "true".equals(normalized))
+        {
+            return "enabled";
+        }
+        if ("disabled".equals(normalized) || "enabled".equals(normalized) || "auto".equals(normalized) || isReasoningEffort(normalized))
+        {
+            return normalized;
+        }
+        return "auto";
+    }
+
+    private String normalizeEffort(String value)
+    {
+        String normalized = value == null ? "" : value.trim().toLowerCase();
+        return isReasoningEffort(normalized) ? normalized : null;
+    }
+
+    private boolean isReasoningEffort(String value)
+    {
+        return "low".equals(value) || "medium".equals(value) || "high".equals(value) || "max".equals(value);
+    }
+
+    private boolean containsAny(String text, String... keywords)
+    {
+        if (text == null)
+        {
+            return false;
+        }
+        for (String keyword : keywords)
+        {
+            if (keyword != null && !keyword.isEmpty() && text.contains(keyword))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private String firstNonBlank(String... values)
+    {
+        if (values == null)
+        {
+            return null;
+        }
+        for (String value : values)
+        {
+            if (value != null && !value.trim().isEmpty())
+            {
+                return value;
+            }
+        }
+        return null;
+    }
+
     /**
      * 判断LLM是否可用（完整配置检查）
      */
@@ -167,5 +370,37 @@ public class AiLlmConfig
         if (apiUrl.equals("http://your-api-url")) return "API地址为示例值";
         if (model == null || model.isEmpty()) return "模型名称未配置";
         return null;
+    }
+
+    public static class Thinking
+    {
+        private boolean enabled = true;
+        private String defaultMode = "auto";
+        private String defaultEffort = "medium";
+        private String levelAnalysis = "high";
+        private String followAnalysis = "auto";
+        private String callSummary = "disabled";
+        private String callAnalysis = "auto";
+        private String salesAgent = "auto";
+        private String followDraft = "auto";
+
+        public boolean isEnabled() { return enabled; }
+        public void setEnabled(boolean enabled) { this.enabled = enabled; }
+        public String getDefaultMode() { return defaultMode; }
+        public void setDefaultMode(String defaultMode) { this.defaultMode = defaultMode; }
+        public String getDefaultEffort() { return defaultEffort; }
+        public void setDefaultEffort(String defaultEffort) { this.defaultEffort = defaultEffort; }
+        public String getLevelAnalysis() { return levelAnalysis; }
+        public void setLevelAnalysis(String levelAnalysis) { this.levelAnalysis = levelAnalysis; }
+        public String getFollowAnalysis() { return followAnalysis; }
+        public void setFollowAnalysis(String followAnalysis) { this.followAnalysis = followAnalysis; }
+        public String getCallSummary() { return callSummary; }
+        public void setCallSummary(String callSummary) { this.callSummary = callSummary; }
+        public String getCallAnalysis() { return callAnalysis; }
+        public void setCallAnalysis(String callAnalysis) { this.callAnalysis = callAnalysis; }
+        public String getSalesAgent() { return salesAgent; }
+        public void setSalesAgent(String salesAgent) { this.salesAgent = salesAgent; }
+        public String getFollowDraft() { return followDraft; }
+        public void setFollowDraft(String followDraft) { this.followDraft = followDraft; }
     }
 }

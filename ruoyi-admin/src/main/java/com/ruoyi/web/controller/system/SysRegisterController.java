@@ -15,6 +15,7 @@ import com.ruoyi.common.core.domain.entity.SysDept;
 import com.ruoyi.common.core.domain.entity.SysRole;
 import com.ruoyi.common.core.domain.model.RegisterBody;
 import com.ruoyi.common.enums.LimitType;
+import com.ruoyi.common.utils.RoleUtils;
 import com.ruoyi.common.utils.StringUtils;
 import com.ruoyi.framework.web.service.SysRegisterService;
 import com.ruoyi.system.mapper.SysDeptMapper;
@@ -80,7 +81,7 @@ public class SysRegisterController extends BaseController
         role.setStatus("0");
         List<SysRole> list = roleMapper.selectRoleList(role);
         List<SysRole> filtered = list.stream()
-            .filter(r -> !"admin".equals(r.getRoleKey()))
+            .filter(RoleUtils::isSelfRegisterRole)
             .collect(Collectors.toList());
         return success(filtered);
     }

@@ -23,6 +23,18 @@ public class CallAiAnalysisService {
     @Value("${ai.llm.model}")
     private String model;
 
+    @Value("${ai.llm.provider:}")
+    private String provider;
+
+    @Value("${ai.llm.thinking.enabled:true}")
+    private boolean thinkingEnabled;
+
+    @Value("${ai.llm.thinking.default-effort:medium}")
+    private String thinkingDefaultEffort;
+
+    @Value("${ai.llm.thinking.call-analysis:auto}")
+    private String thinkingCallAnalysis;
+
     public JSONObject analyzeCall(String callContent) {
         String content = callContent == null ? "" : callContent.trim();
         try {
@@ -48,6 +60,7 @@ public class CallAiAnalysisService {
                     new JSONObject().fluentPut("role", "user").fluentPut("content", prompt)
             });
             requestBody.put("temperature", 0.3);
+            applyThinkingOptions(requestBody, content);
 
             HttpEntity<String> entity = new HttpEntity<>(requestBody.toJSONString(), headers);
             ResponseEntity<String> response = restTemplate.exchange(apiUrl, HttpMethod.POST, entity, String.class);
@@ -73,6 +86,41 @@ public class CallAiAnalysisService {
             fallback.put("error", e.getMessage());
             return normalizeCallResult(fallback, content);
         }
+    }
+
+    private void applyThinkingOptions(JSONObject requestBody, String sourceText) {
+        if (!supportsThinking()) return;
+        boolean enabled = shouldUseThinking(sourceText);
+        JSONObject thinking = new JSONObject();
+        thinking.put("type", enabled ? "enabled" : "disabled");
+        requestBody.put("thinking", thinking);
+        if (enabled) {
+            requestBody.remove("temperature");
+            requestBody.put("reasoning_effort", resolveReasoningEffort(sourceText));
+        }
+    }
+
+    private boolean supportsThinking() {
+        return thinkingEnabled
+                && "deepseek".equalsIgnoreCase(provider)
+                && model != null
+                && model.toLowerCase().contains("deepseek-v4");
+    }
+
+    private boolean shouldUseThinking(String sourceText) {
+        String policy = normalizeThinkingPolicy(thinkingCallAnalysis);
+        if ("disabled".equals(policy)) return false;
+        if ("enabled".equals(policy) || isReasoningEffort(policy)) return true;
+        String text = sourceText == null ? "" : sourceText;
+        return text.length() >= 1500 || containsAny(text, "预算", "报价", "合同", "签约", "面积", "入驻", "决策", "竞品", "不需要", "再看看", "暂缓");
+    }
+
+    private String resolveReasoningEffort(String sourceText) {
+        String policy = normalizeThinkingPolicy(thinkingCallAnalysis);
+        if (isReasoningEffort(policy)) return policy;
+        if (sourceText != null && sourceText.length() >= 3000) return "high";
+        String effort = normalizeEffort(thinkingDefaultEffort);
+        return effort == null ? "medium" : effort;
     }
 
     private String cleanJsonText(String text) {
@@ -223,5 +271,33 @@ public class CallAiAnalysisService {
         item.put("label", label);
         item.put("value", value.trim());
         arr.add(item);
+    }
+
+    private String normalizeThinkingPolicy(String value) {
+        String normalized = value == null ? "" : value.trim().toLowerCase();
+        if (normalized.isEmpty()) return "auto";
+        if ("off".equals(normalized) || "false".equals(normalized) || "none".equals(normalized)) return "disabled";
+        if ("on".equals(normalized) || "true".equals(normalized)) return "enabled";
+        if ("disabled".equals(normalized) || "enabled".equals(normalized) || "auto".equals(normalized) || isReasoningEffort(normalized)) {
+            return normalized;
+        }
+        return "auto";
+    }
+
+    private String normalizeEffort(String value) {
+        String normalized = value == null ? "" : value.trim().toLowerCase();
+        return isReasoningEffort(normalized) ? normalized : null;
+    }
+
+    private boolean isReasoningEffort(String value) {
+        return "low".equals(value) || "medium".equals(value) || "high".equals(value) || "max".equals(value);
+    }
+
+    private boolean containsAny(String text, String... keywords) {
+        if (text == null || keywords == null) return false;
+        for (String keyword : keywords) {
+            if (keyword != null && !keyword.isEmpty() && text.contains(keyword)) return true;
+        }
+        return false;
     }
 }

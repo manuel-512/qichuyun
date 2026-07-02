@@ -26,6 +26,7 @@ import com.ruoyi.system.mapper.DayOffRequestMapper;
 import com.ruoyi.system.mapper.LegalHolidayConfigMapper;
 import com.ruoyi.system.domain.SysUserNotice;
 import com.ruoyi.system.service.IDayOffRequestService;
+import com.ruoyi.system.service.IAttendanceParticipantService;
 import com.ruoyi.system.service.IPushNotificationService;
 import com.ruoyi.system.service.ISysUserNoticeService;
 import com.ruoyi.system.service.ITodoTaskService;
@@ -42,6 +43,9 @@ import com.ruoyi.system.service.ISysUserService;
 @Service
 public class DayOffRequestServiceImpl implements IDayOffRequestService
 {
+    private static final int QUOTA_TYPE_NORMAL = 1;
+    private static final int QUOTA_TYPE_LEGAL_PAID_HOLIDAY = 2;
+
     @Autowired
     private DayOffRequestMapper dayOffRequestMapper;
 
@@ -69,21 +73,35 @@ public class DayOffRequestServiceImpl implements IDayOffRequestService
     @Autowired
     private IPushNotificationService pushNotificationService;
 
+    @Autowired
+    private IAttendanceParticipantService attendanceParticipantService;
+
+    @Autowired
+    private DepartmentAttendanceGuard departmentAttendanceGuard;
+
     @Override
     public DayOffRequest selectDayOffRequestById(Long id)
     {
-        return dayOffRequestMapper.selectDayOffRequestById(id);
+        DayOffRequest request = dayOffRequestMapper.selectDayOffRequestById(id);
+        fillApprovalRoute(request);
+        return request;
     }
 
     @Override
     public List<DayOffRequest> selectDayOffRequestList(DayOffRequest dayOffRequest)
     {
-        return dayOffRequestMapper.selectDayOffRequestList(dayOffRequest);
+        List<DayOffRequest> list = dayOffRequestMapper.selectDayOffRequestList(dayOffRequest);
+        for (DayOffRequest request : list) {
+            fillApprovalRoute(request);
+        }
+        return list;
     }
 
     @Override
     public int insertDayOffRequest(DayOffRequest dayOffRequest)
     {
+        prepareEmployeeSnapshot(dayOffRequest);
+        normalizeAndSetQuotaType(dayOffRequest);
         calcDayOffDays(dayOffRequest);
 
         // 校验日期是否与已有请假/调休重叠
@@ -95,9 +113,11 @@ public class DayOffRequestServiceImpl implements IDayOffRequestService
         validateDayOffQuota(dayOffRequest);
 
         // 检查部门出勤人数
-        validateDepartmentAttendance(dayOffRequest);
+        departmentAttendanceGuard.validateDayOffAvailable(dayOffRequest, null);
 
         dayOffRequest.setCreateBy(SecurityUtils.getUsername());
+        dayOffRequest.setCreateTime(DateUtils.getNowDate());
+        fillApprovalRoute(dayOffRequest);
         int result = dayOffRequestMapper.insertDayOffRequest(dayOffRequest);
 
         // 生成待办任务给所有审批人
@@ -121,6 +141,17 @@ public class DayOffRequestServiceImpl implements IDayOffRequestService
                     dayOffRequest.getDayOffDate(),
                     endDate,
                     dayOffRequest.getId());
+                DayOffRequest candidate = new DayOffRequest();
+                candidate.setId(existing.getId());
+                candidate.setEmployeeId(existing.getEmployeeId());
+                candidate.setEmployeeName(existing.getEmployeeName());
+                candidate.setDeptId(existing.getDeptId());
+                candidate.setDeptName(existing.getDeptName());
+                candidate.setDayOffDate(dayOffRequest.getDayOffDate());
+                candidate.setDayOffEndDate(endDate);
+                candidate.setStartPeriod(dayOffRequest.getStartPeriod() != null ? dayOffRequest.getStartPeriod() : existing.getStartPeriod());
+                candidate.setEndPeriod(dayOffRequest.getEndPeriod() != null ? dayOffRequest.getEndPeriod() : existing.getEndPeriod());
+                departmentAttendanceGuard.validateDayOffAvailable(candidate, existing.getId());
             }
         }
         dayOffRequest.setUpdateBy(SecurityUtils.getUsername());
@@ -143,6 +174,7 @@ public class DayOffRequestServiceImpl implements IDayOffRequestService
             throw new ServiceException("该调休申请不存在或已处理");
         }
         validateDayOffQuota(request);
+        departmentAttendanceGuard.validateDayOffAvailable(request, request.getId());
         // 更新审批状态
         DayOffRequest update = new DayOffRequest();
         update.setId(id);
@@ -260,6 +292,8 @@ public class DayOffRequestServiceImpl implements IDayOffRequestService
     @Transactional
     public int assignDayOff(DayOffRequest dayOffRequest)
     {
+        prepareEmployeeSnapshot(dayOffRequest);
+        normalizeAndSetQuotaType(dayOffRequest);
         calcDayOffDays(dayOffRequest);
 
         // 校验日期是否与已有请假/调休重叠
@@ -269,17 +303,39 @@ public class DayOffRequestServiceImpl implements IDayOffRequestService
             null);
 
         validateDayOffQuota(dayOffRequest);
+        departmentAttendanceGuard.validateDayOffAvailable(dayOffRequest, null);
         dayOffRequest.setApplyType(2);
         dayOffRequest.setStatus(1);
         dayOffRequest.setApproverId(SecurityUtils.getUserId());
         dayOffRequest.setApproverName(SecurityUtils.getLoginUser().getUser().getNickName());
         dayOffRequest.setApproveTime(new Date());
         dayOffRequest.setCreateBy(SecurityUtils.getUsername());
+        dayOffRequest.setCreateTime(DateUtils.getNowDate());
+        fillApprovalRoute(dayOffRequest);
         int rows = dayOffRequestMapper.insertDayOffRequest(dayOffRequest);
 
         // 自动生成考勤记录
         generateDayOffAttendanceRecord(dayOffRequest);
         return rows;
+    }
+
+    private void prepareEmployeeSnapshot(DayOffRequest request)
+    {
+        if (request == null || request.getEmployeeId() == null) {
+            throw new ServiceException("调休员工不能为空");
+        }
+        SysUser employee = userService.selectUserById(request.getEmployeeId());
+        if (employee == null) {
+            throw new ServiceException("调休员工不存在");
+        }
+        if (!attendanceParticipantService.isAttendanceParticipant(employee)) {
+            throw new ServiceException("总经理不参与调休申请");
+        }
+        request.setEmployeeName(employee.getNickName());
+        request.setDeptId(employee.getDeptId());
+        if (employee.getDept() != null) {
+            request.setDeptName(employee.getDept().getDeptName());
+        }
     }
 
     /**
@@ -349,8 +405,8 @@ public class DayOffRequestServiceImpl implements IDayOffRequestService
     {
         if (request.getDayOffDate() == null) return;
         Date endDate = request.getDayOffEndDate() != null ? request.getDayOffEndDate() : request.getDayOffDate();
-        int sp = request.getStartPeriod() != null ? request.getStartPeriod() : 1;
-        int ep = request.getEndPeriod() != null ? request.getEndPeriod() : 1;
+        int sp = request.getStartPeriod() != null ? request.getStartPeriod() : 3;
+        int ep = request.getEndPeriod() != null ? request.getEndPeriod() : 3;
 
         Calendar cal = Calendar.getInstance();
         cal.setTime(request.getDayOffDate());
@@ -360,17 +416,14 @@ public class DayOffRequestServiceImpl implements IDayOffRequestService
         while (!cal.after(endCal))
         {
             LocalDate localDate = cal.getTime().toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
-            if (!com.ruoyi.common.utils.AttendanceUtils.isWeekend(localDate))
-            {
-                boolean isFirst = isSameDay(cal, request.getDayOffDate());
-                boolean isLast = isSameDay(cal, endDate);
-                List<DayOffSegment> segments = getDayOffSegments(isFirst, isLast, sp, ep);
-                String dateStr = localDate.toString();
-                for (DayOffSegment segment : segments) {
-                    if (attendanceRecordMapper.selectRecordByEmployeeDateAndClockType(
-                            request.getEmployeeId(), segment.clockType, dateStr) == null) {
-                        insertDayOffRecord(request, cal.getTime(), segment.clockType, segment.remark);
-                    }
+            boolean isFirst = isSameDay(cal, request.getDayOffDate());
+            boolean isLast = isSameDay(cal, endDate);
+            List<DayOffSegment> segments = getDayOffSegments(isFirst, isLast, sp, ep);
+            String dateStr = localDate.toString();
+            for (DayOffSegment segment : segments) {
+                if (attendanceRecordMapper.selectRecordByEmployeeDateAndClockType(
+                        request.getEmployeeId(), segment.clockType, dateStr) == null) {
+                    insertDayOffRecord(request, cal.getTime(), segment.clockType, segment.remark);
                 }
             }
             cal.add(Calendar.DAY_OF_MONTH, 1);
@@ -432,21 +485,29 @@ public class DayOffRequestServiceImpl implements IDayOffRequestService
         record.setClockTime(clockTime);
         record.setIsFieldWork(0L);
         record.setStatus(6L);
-        record.setRemark(remark);
+        record.setQuotaType(normalizeQuotaType(request));
+        record.setRemark(buildDayOffRecordRemark(request, remark));
         attendanceRecordMapper.insertAttendanceRecord(record);
     }
 
     private void validateDayOffQuota(DayOffRequest request)
     {
         if (request.getEmployeeId() == null || request.getDayOffDate() == null) return;
+        int quotaType = normalizeAndSetQuotaType(request);
         Date endDate = request.getDayOffEndDate() != null ? request.getDayOffEndDate() : request.getDayOffDate();
         Map<YearMonth, BigDecimal> requested = splitDayOffDaysByMonth(request);
         if (requested.isEmpty()) return;
+        if (quotaType == QUOTA_TYPE_LEGAL_PAID_HOLIDAY && requested.size() > 1) {
+            throw new ServiceException("法定带薪假期调休暂不支持跨月，请按月份拆分提交");
+        }
 
         List<DayOffRequest> approved = dayOffRequestMapper.selectApprovedDayOffByEmployeeAndRange(
-            request.getEmployeeId(), request.getDayOffDate(), endDate, null);
+            request.getEmployeeId(), request.getDayOffDate(), endDate, request.getId());
         Map<YearMonth, BigDecimal> usedByMonth = new HashMap<>();
         for (DayOffRequest approvedReq : approved) {
+            if (normalizeQuotaType(approvedReq) != quotaType) {
+                continue;
+            }
             Map<YearMonth, BigDecimal> split = splitDayOffDaysByMonth(approvedReq);
             for (Map.Entry<YearMonth, BigDecimal> entry : split.entrySet()) {
                 usedByMonth.merge(entry.getKey(), entry.getValue(), BigDecimal::add);
@@ -464,22 +525,23 @@ public class DayOffRequestServiceImpl implements IDayOffRequestService
 
         for (Map.Entry<YearMonth, BigDecimal> entry : requested.entrySet()) {
             YearMonth ym = entry.getKey();
+            BigDecimal adjustDays = quotaType == QUOTA_TYPE_NORMAL
+                ? adjustByMonth.getOrDefault(ym, BigDecimal.ZERO)
+                : BigDecimal.ZERO;
             BigDecimal used = usedByMonth.getOrDefault(ym, BigDecimal.ZERO)
-                .subtract(adjustByMonth.getOrDefault(ym, BigDecimal.ZERO));
+                .subtract(adjustDays);
             if (used.compareTo(BigDecimal.ZERO) < 0) {
                 used = BigDecimal.ZERO;
             }
             BigDecimal apply = entry.getValue();
-            int holidayDays = countHolidayDays(ym);
-            int quotaDays = ym.lengthOfMonth() - 24 + holidayDays;
-            if (quotaDays < 0) {
-                quotaDays = 0;
-            }
-            BigDecimal quota = BigDecimal.valueOf(quotaDays);
+            BigDecimal quota = quotaType == QUOTA_TYPE_LEGAL_PAID_HOLIDAY
+                ? countLegalHolidayQuotaDays(ym)
+                : countNormalQuotaDays(ym);
             if (used.add(apply).compareTo(quota) > 0) {
                 BigDecimal remaining = quota.subtract(used).max(BigDecimal.ZERO).setScale(1, RoundingMode.DOWN);
                 String monthLabel = ym.toString();
-                throw new ServiceException("调休额度不足：" + monthLabel + "剩余可调休" + remaining + "天");
+                String quotaName = quotaType == QUOTA_TYPE_LEGAL_PAID_HOLIDAY ? "法定带薪假期" : "普通调休";
+                throw new ServiceException(quotaName + "额度不足：" + monthLabel + "剩余可用" + remaining + "天");
             }
         }
     }
@@ -490,10 +552,7 @@ public class DayOffRequestServiceImpl implements IDayOffRequestService
         DayOffQuotaSummary summary = new DayOffQuotaSummary();
         if (employeeId == null || yearMonth == null) {
             summary.setMonth(yearMonth != null ? yearMonth.toString() : "");
-            summary.setQuotaDays(BigDecimal.ZERO);
-            summary.setUsedDays(BigDecimal.ZERO);
-            summary.setAdjustDays(BigDecimal.ZERO);
-            summary.setRemainingDays(BigDecimal.ZERO);
+            fillZeroQuotaSummary(summary);
             return summary;
         }
 
@@ -505,10 +564,16 @@ public class DayOffRequestServiceImpl implements IDayOffRequestService
 
         List<DayOffRequest> approved = dayOffRequestMapper.selectApprovedDayOffByEmployeeAndRange(
             employeeId, startDate, endDate, null);
-        BigDecimal used = BigDecimal.ZERO;
+        BigDecimal normalUsed = BigDecimal.ZERO;
+        BigDecimal legalUsed = BigDecimal.ZERO;
         for (DayOffRequest approvedReq : approved) {
             Map<YearMonth, BigDecimal> split = splitDayOffDaysByMonth(approvedReq);
-            used = used.add(split.getOrDefault(yearMonth, BigDecimal.ZERO));
+            BigDecimal usedInMonth = split.getOrDefault(yearMonth, BigDecimal.ZERO);
+            if (normalizeQuotaType(approvedReq) == QUOTA_TYPE_LEGAL_PAID_HOLIDAY) {
+                legalUsed = legalUsed.add(usedInMonth);
+            } else {
+                normalUsed = normalUsed.add(usedInMonth);
+            }
         }
 
         List<DayOffAdjustment> adjustments = dayOffAdjustmentMapper
@@ -522,29 +587,76 @@ public class DayOffRequestServiceImpl implements IDayOffRequestService
             }
         }
 
-        BigDecimal usedAfterAdjust = used.subtract(adjusted);
-        if (usedAfterAdjust.compareTo(BigDecimal.ZERO) < 0) {
-            usedAfterAdjust = BigDecimal.ZERO;
+        BigDecimal normalUsedAfterAdjust = normalUsed.subtract(adjusted);
+        if (normalUsedAfterAdjust.compareTo(BigDecimal.ZERO) < 0) {
+            normalUsedAfterAdjust = BigDecimal.ZERO;
         }
 
-        int holidayDays = countHolidayDays(yearMonth);
-        int quotaDays = yearMonth.lengthOfMonth() - 24 + holidayDays;
-        if (quotaDays < 0) {
-            quotaDays = 0;
-        }
-
-        BigDecimal quota = BigDecimal.valueOf(quotaDays);
-        BigDecimal remaining = quota.subtract(usedAfterAdjust);
-        if (remaining.compareTo(BigDecimal.ZERO) < 0) {
-            remaining = BigDecimal.ZERO;
-        }
+        BigDecimal normalQuota = countNormalQuotaDays(yearMonth);
+        BigDecimal legalQuota = countLegalHolidayQuotaDays(yearMonth);
+        BigDecimal totalQuota = normalQuota.add(legalQuota);
+        BigDecimal totalUsed = normalUsedAfterAdjust.add(legalUsed);
+        BigDecimal normalRemaining = normalQuota.subtract(normalUsedAfterAdjust).max(BigDecimal.ZERO);
+        BigDecimal legalRemaining = legalQuota.subtract(legalUsed).max(BigDecimal.ZERO);
+        BigDecimal totalRemaining = normalRemaining.add(legalRemaining);
 
         summary.setMonth(yearMonth.toString());
-        summary.setQuotaDays(quota.setScale(1, RoundingMode.DOWN));
-        summary.setUsedDays(usedAfterAdjust.setScale(1, RoundingMode.DOWN));
-        summary.setAdjustDays(adjusted.setScale(1, RoundingMode.DOWN));
-        summary.setRemainingDays(remaining.setScale(1, RoundingMode.DOWN));
+        summary.setQuotaDays(scaleDays(totalQuota));
+        summary.setUsedDays(scaleDays(totalUsed));
+        summary.setAdjustDays(scaleDays(adjusted));
+        summary.setRemainingDays(scaleDays(totalRemaining));
+        summary.setNormalQuotaDays(scaleDays(normalQuota));
+        summary.setNormalUsedDays(scaleDays(normalUsedAfterAdjust));
+        summary.setNormalAdjustDays(scaleDays(adjusted));
+        summary.setNormalRemainingDays(scaleDays(normalRemaining));
+        summary.setLegalHolidayQuotaDays(scaleDays(legalQuota));
+        summary.setLegalHolidayUsedDays(scaleDays(legalUsed));
+        summary.setLegalHolidayRemainingDays(scaleDays(legalRemaining));
         return summary;
+    }
+
+    private void fillZeroQuotaSummary(DayOffQuotaSummary summary)
+    {
+        summary.setQuotaDays(BigDecimal.ZERO);
+        summary.setUsedDays(BigDecimal.ZERO);
+        summary.setAdjustDays(BigDecimal.ZERO);
+        summary.setRemainingDays(BigDecimal.ZERO);
+        summary.setNormalQuotaDays(BigDecimal.ZERO);
+        summary.setNormalUsedDays(BigDecimal.ZERO);
+        summary.setNormalAdjustDays(BigDecimal.ZERO);
+        summary.setNormalRemainingDays(BigDecimal.ZERO);
+        summary.setLegalHolidayQuotaDays(BigDecimal.ZERO);
+        summary.setLegalHolidayUsedDays(BigDecimal.ZERO);
+        summary.setLegalHolidayRemainingDays(BigDecimal.ZERO);
+    }
+
+    private BigDecimal scaleDays(BigDecimal value)
+    {
+        return value == null ? BigDecimal.ZERO : value.setScale(1, RoundingMode.DOWN);
+    }
+
+    private int normalizeAndSetQuotaType(DayOffRequest request)
+    {
+        int quotaType = normalizeQuotaType(request);
+        request.setQuotaType(quotaType);
+        return quotaType;
+    }
+
+    private int normalizeQuotaType(DayOffRequest request)
+    {
+        return request != null && Integer.valueOf(QUOTA_TYPE_LEGAL_PAID_HOLIDAY).equals(request.getQuotaType())
+            ? QUOTA_TYPE_LEGAL_PAID_HOLIDAY : QUOTA_TYPE_NORMAL;
+    }
+
+    private String buildDayOffRecordRemark(DayOffRequest request, String remark)
+    {
+        if (normalizeQuotaType(request) != QUOTA_TYPE_LEGAL_PAID_HOLIDAY) {
+            return remark;
+        }
+        if (remark == null || remark.isEmpty()) {
+            return "法定带薪假期";
+        }
+        return remark.replace("调休", "法定带薪假期");
     }
 
     private Map<YearMonth, BigDecimal> splitDayOffDaysByMonth(DayOffRequest request)
@@ -576,14 +688,28 @@ public class DayOffRequestServiceImpl implements IDayOffRequestService
         return byMonth;
     }
 
-    private int countHolidayDays(YearMonth ym)
+    private BigDecimal countNormalQuotaDays(YearMonth ym)
     {
+        return BigDecimal.valueOf(Math.max(ym.lengthOfMonth() - 24, 0));
+    }
+
+    private BigDecimal countLegalHolidayQuotaDays(YearMonth ym)
+    {
+        return countHolidayDays(ym).max(BigDecimal.ZERO);
+    }
+
+    private BigDecimal countHolidayDays(YearMonth ym)
+    {
+        BigDecimal companyHolidayDays = legalHolidayConfigMapper.selectCompanyHolidayDays((long) ym.getYear(), ym.getMonthValue());
+        if (companyHolidayDays != null) {
+            return companyHolidayDays;
+        }
         ZoneId zone = ZoneId.systemDefault();
         LocalDate start = ym.atDay(1);
         LocalDate end = ym.atEndOfMonth();
         Date startDate = Date.from(start.atStartOfDay(zone).toInstant());
         Date endDate = Date.from(end.atStartOfDay(zone).toInstant());
-        return legalHolidayConfigMapper.countHolidaysBetweenDates(startDate, endDate);
+        return BigDecimal.valueOf(legalHolidayConfigMapper.countHolidaysBetweenDates(startDate, endDate));
     }
 
     private static class DayOffSegment {
@@ -602,11 +728,9 @@ public class DayOffRequestServiceImpl implements IDayOffRequestService
     private void createApprovalTodos(DayOffRequest request)
     {
         List<SysUser> approvers = userService.selectUserList(new SysUser());
+        boolean routeToGeneralManager = requiresGeneralManagerApproval(request);
         for (SysUser user : approvers) {
-            boolean hasApprovalRole = user.getRoles().stream()
-                .anyMatch(role -> "admin".equals(role.getRoleKey())
-                    || "general_manager".equals(role.getRoleKey())
-                    || "admin_manager".equals(role.getRoleKey()));
+            boolean hasApprovalRole = hasRouteRole(user, routeToGeneralManager);
 
             if (hasApprovalRole) {
                 String title = String.format("%s提交了调休申请", request.getEmployeeName());
@@ -616,8 +740,61 @@ public class DayOffRequestServiceImpl implements IDayOffRequestService
                     request.getDayOffDays());
                 todoTaskService.createApprovalTodo(user.getUserId(), user.getNickName(),
                     "dayoff", request.getId(), title, content);
+                try {
+                    pushNotificationService.sendApprovalPush(user.getUserId(), request.getEmployeeName(), "dayoff");
+                } catch (Exception e) {
+                    // push failure should not block application creation
+                }
             }
         }
+    }
+
+    private boolean hasRouteRole(SysUser user, boolean routeToGeneralManager)
+    {
+        if (user == null || user.getUserId() == null) {
+            return false;
+        }
+        SysUser roleUser = user.getRoles() != null && !user.getRoles().isEmpty()
+            ? user
+            : userService.selectUserById(user.getUserId());
+        return roleUser != null && roleUser.getRoles() != null
+            && roleUser.getRoles().stream()
+                .anyMatch(role -> shouldRouteToRole(role.getRoleKey(), routeToGeneralManager));
+    }
+
+    private void fillApprovalRoute(DayOffRequest request)
+    {
+        if (request != null) {
+            request.setNeedGeneralManagerApproval(requiresGeneralManagerApproval(request));
+        }
+    }
+
+    private boolean requiresGeneralManagerApproval(DayOffRequest request)
+    {
+        if (request == null) {
+            return false;
+        }
+        boolean longDayOff = request.getDayOffDays() != null
+            && request.getDayOffDays().compareTo(new BigDecimal("3")) >= 0;
+        return longDayOff || submittedAtOrAfterDeadline(request.getCreateTime());
+    }
+
+    private boolean submittedAtOrAfterDeadline(Date submitTime)
+    {
+        if (submitTime == null) {
+            return false;
+        }
+        java.time.LocalTime submitLocalTime = submitTime.toInstant()
+            .atZone(ZoneId.systemDefault())
+            .toLocalTime();
+        return !submitLocalTime.isBefore(java.time.LocalTime.of(17, 30));
+    }
+
+    private boolean shouldRouteToRole(String roleKey, boolean routeToGeneralManager)
+    {
+        return routeToGeneralManager
+            ? "general_manager".equals(roleKey)
+            : "admin_manager".equals(roleKey);
     }
 
     /**

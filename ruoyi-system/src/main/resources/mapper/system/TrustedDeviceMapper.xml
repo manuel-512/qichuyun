@@ -1,0 +1,301 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.TrustedDeviceMapper">
+
+    <resultMap type="TrustedDevice" id="TrustedDeviceResult">
+        <result property="id" column="id" />
+        <result property="userId" column="user_id" />
+        <result property="deviceId" column="device_id" />
+        <result property="publicKey" column="public_key" />
+        <result property="publicKeyHash" column="public_key_hash" />
+        <result property="keyAlgorithm" column="key_algorithm" />
+        <result property="platform" column="platform" />
+        <result property="deviceModel" column="device_model" />
+        <result property="appVersion" column="app_version" />
+        <result property="installId" column="install_id" />
+        <result property="deviceFingerprintHash" column="device_fingerprint_hash" />
+        <result property="recoverFromDeviceId" column="recover_from_device_id" />
+        <result property="recoveryType" column="recovery_type" />
+        <result property="status" column="status" />
+        <result property="isPrimary" column="is_primary" />
+        <result property="bindTime" column="bind_time" />
+        <result property="activatedTime" column="activated_time" />
+        <result property="lastSeenTime" column="last_seen_time" />
+        <result property="lastClockTime" column="last_clock_time" />
+        <result property="bindIp" column="bind_ip" />
+        <result property="lastIp" column="last_ip" />
+        <result property="riskScore" column="risk_score" />
+        <result property="riskReason" column="risk_reason" />
+        <result property="userRecentDeviceCount" column="user_recent_device_count" />
+        <result property="fingerprintUserCount" column="fingerprint_user_count" />
+        <result property="userName" column="user_name" />
+        <result property="nickName" column="nick_name" />
+        <result property="deptName" column="dept_name" />
+        <result property="phonenumber" column="phonenumber" />
+        <result property="createTime" column="create_time" />
+        <result property="updateTime" column="update_time" />
+    </resultMap>
+
+    <sql id="selectTrustedDeviceVo">
+        select td.id, td.user_id, td.device_id, td.public_key, td.public_key_hash, td.key_algorithm,
+               td.platform, td.device_model, td.app_version, td.install_id, td.device_fingerprint_hash,
+               td.recover_from_device_id, td.recovery_type, td.status, td.is_primary,
+               td.bind_time, td.activated_time, td.last_seen_time, td.last_clock_time,
+               td.bind_ip, td.last_ip, td.risk_score, td.risk_reason, td.create_time, td.update_time,
+               (select count(1)
+                from user_trusted_device ud
+                where ud.user_id = td.user_id
+                  and ud.bind_time &gt;= DATE_SUB(SYSDATE(), INTERVAL 30 DAY)) as user_recent_device_count,
+               (case
+                    when td.device_fingerprint_hash is null or td.device_fingerprint_hash = '' then 0
+                    else (select count(distinct fd.user_id)
+                          from user_trusted_device fd
+                          where fd.device_fingerprint_hash = td.device_fingerprint_hash)
+                end) as fingerprint_user_count,
+               u.user_name, u.nick_name, u.phonenumber, d.dept_name
+        from user_trusted_device td
+        left join sys_user u on u.user_id = td.user_id
+        left join sys_dept d on d.dept_id = u.dept_id
+    </sql>
+
+    <select id="selectByDeviceId" resultMap="TrustedDeviceResult">
+        <include refid="selectTrustedDeviceVo" />
+        where td.device_id = #{deviceId}
+        limit 1
+    </select>
+
+    <select id="selectByPublicKeyHash" resultMap="TrustedDeviceResult">
+        <include refid="selectTrustedDeviceVo" />
+        where td.public_key_hash = #{publicKeyHash}
+        limit 1
+    </select>
+
+    <select id="selectByUserId" resultMap="TrustedDeviceResult">
+        <include refid="selectTrustedDeviceVo" />
+        where td.user_id = #{userId}
+        order by td.is_primary desc, td.last_seen_time desc, td.id desc
+    </select>
+
+    <select id="selectPrimaryActiveByUserId" resultMap="TrustedDeviceResult">
+        <include refid="selectTrustedDeviceVo" />
+        where td.user_id = #{userId}
+          and td.status = 'active'
+          and td.is_primary = 1
+        order by td.last_seen_time desc, td.id desc
+        limit 1
+    </select>
+
+    <select id="selectAutoRecoverCandidate" resultMap="TrustedDeviceResult">
+        <include refid="selectTrustedDeviceVo" />
+        where td.user_id = #{userId}
+          and td.status = 'active'
+          and td.is_primary = 1
+          and td.platform = #{platform}
+          and td.device_fingerprint_hash = #{deviceFingerprintHash}
+        order by
+          case when td.status = 'active' then 0 when td.is_primary = 1 then 1 else 2 end,
+          td.is_primary desc,
+          td.last_seen_time desc,
+          td.id desc
+        limit 1
+    </select>
+
+    <select id="selectHarmonyProfileRecoverCandidate" resultMap="TrustedDeviceResult">
+        <include refid="selectTrustedDeviceVo" />
+        where td.user_id = #{userId}
+          and td.status = 'active'
+          and td.is_primary = 1
+          and lower(td.platform) in ('harmony', 'harmonyos', 'ohos')
+          and td.device_model = #{deviceModel}
+        order by td.last_seen_time desc, td.id desc
+        limit 1
+    </select>
+
+    <select id="selectIosProfileRecoverCandidate" resultMap="TrustedDeviceResult">
+        <include refid="selectTrustedDeviceVo" />
+        where td.user_id = #{userId}
+          and td.status = 'active'
+          and td.is_primary = 1
+          and lower(td.platform) = 'ios'
+          and td.device_fingerprint_hash = #{deviceFingerprintHash}
+        order by td.last_seen_time desc, td.id desc
+        limit 1
+    </select>
+
+    <select id="selectOtherUserByFingerprintHash" resultMap="TrustedDeviceResult">
+        <include refid="selectTrustedDeviceVo" />
+        where td.device_fingerprint_hash = #{deviceFingerprintHash}
+          and td.user_id != #{userId}
+          and td.status in ('active', 'pending', 'review')
+        order by
+          td.is_primary desc,
+          case when td.status = 'active' then 0 when td.status = 'review' then 1 else 2 end,
+          td.last_clock_time desc,
+          td.last_seen_time desc,
+          td.id desc
+        limit 1
+    </select>
+
+    <select id="selectOtherUserPrimaryByFingerprintHash" resultMap="TrustedDeviceResult">
+        <include refid="selectTrustedDeviceVo" />
+        where td.device_fingerprint_hash = #{deviceFingerprintHash}
+          and td.user_id != #{userId}
+          and td.status = 'active'
+          and td.is_primary = 1
+        order by
+          td.last_clock_time desc,
+          td.last_seen_time desc,
+          td.id desc
+        limit 1
+    </select>
+
+    <select id="selectTrustedDeviceList" parameterType="TrustedDevice" resultMap="TrustedDeviceResult">
+        <include refid="selectTrustedDeviceVo" />
+        <where>
+            <if test="userId != null">and td.user_id = #{userId}</if>
+            <if test="userName != null and userName != ''">
+                and (u.user_name like concat('%', #{userName}, '%') or u.nick_name like concat('%', #{userName}, '%'))
+            </if>
+            <if test="deviceId != null and deviceId != ''">and td.device_id = #{deviceId}</if>
+            <if test="platform != null and platform != ''">and td.platform = #{platform}</if>
+            <if test="deviceFingerprintHash != null and deviceFingerprintHash != ''">and td.device_fingerprint_hash = #{deviceFingerprintHash}</if>
+            <if test="status != null and status != ''">and td.status = #{status}</if>
+            <if test="isPrimary != null">and td.is_primary = #{isPrimary}</if>
+        </where>
+        order by td.bind_time desc, td.id desc
+    </select>
+
+    <select id="countActiveByUserId" resultType="int">
+        select count(1)
+        from user_trusted_device
+        where user_id = #{userId}
+          and status = 'active'
+    </select>
+
+    <select id="countRecentByUserId" resultType="int">
+        select count(1)
+        from user_trusted_device
+        where user_id = #{userId}
+          and bind_time &gt;= DATE_SUB(SYSDATE(), INTERVAL #{days} DAY)
+    </select>
+
+    <select id="countDistinctUsersByFingerprintHash" resultType="int">
+        select count(distinct user_id)
+        from user_trusted_device
+        where device_fingerprint_hash = #{deviceFingerprintHash}
+    </select>
+
+    <select id="countDistinctOtherUsersByFingerprintHash" resultType="int">
+        select count(distinct user_id)
+        from user_trusted_device
+        where device_fingerprint_hash = #{deviceFingerprintHash}
+          and user_id != #{userId}
+    </select>
+
+    <select id="countDistinctOtherPrimaryUsersByFingerprintHash" resultType="int">
+        select count(distinct user_id)
+        from user_trusted_device
+        where device_fingerprint_hash = #{deviceFingerprintHash}
+          and user_id != #{userId}
+          and status = 'active'
+          and is_primary = 1
+    </select>
+
+    <insert id="insertTrustedDevice" parameterType="TrustedDevice" useGeneratedKeys="true" keyProperty="id">
+        insert into user_trusted_device
+        (user_id, device_id, public_key, public_key_hash, key_algorithm, platform, device_model, app_version,
+         install_id, device_fingerprint_hash, recover_from_device_id, recovery_type,
+         status, is_primary, bind_time, activated_time, last_seen_time, bind_ip, last_ip,
+         risk_score, risk_reason, create_time)
+        values
+        (#{userId}, #{deviceId}, #{publicKey}, #{publicKeyHash}, #{keyAlgorithm}, #{platform}, #{deviceModel}, #{appVersion},
+         #{installId}, #{deviceFingerprintHash}, #{recoverFromDeviceId}, #{recoveryType},
+         #{status}, #{isPrimary}, #{bindTime}, #{activatedTime}, #{lastSeenTime}, #{bindIp}, #{lastIp},
+         #{riskScore}, #{riskReason}, sysdate())
+    </insert>
+
+    <update id="updateTrustedDevice" parameterType="TrustedDevice">
+        update user_trusted_device
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="userId != null">user_id = #{userId},</if>
+            <if test="publicKey != null">public_key = #{publicKey},</if>
+            <if test="publicKeyHash != null">public_key_hash = #{publicKeyHash},</if>
+            <if test="keyAlgorithm != null">key_algorithm = #{keyAlgorithm},</if>
+            <if test="platform != null">platform = #{platform},</if>
+            <if test="deviceModel != null">device_model = #{deviceModel},</if>
+            <if test="appVersion != null">app_version = #{appVersion},</if>
+            <if test="installId != null">install_id = #{installId},</if>
+            <if test="deviceFingerprintHash != null">device_fingerprint_hash = #{deviceFingerprintHash},</if>
+            <if test="recoverFromDeviceId != null">recover_from_device_id = #{recoverFromDeviceId},</if>
+            <if test="recoveryType != null">recovery_type = #{recoveryType},</if>
+            <if test="status != null">status = #{status},</if>
+            <if test="isPrimary != null">is_primary = #{isPrimary},</if>
+            <if test="bindTime != null">bind_time = #{bindTime},</if>
+            <if test="activatedTime != null">activated_time = #{activatedTime},</if>
+            <if test="lastSeenTime != null">last_seen_time = #{lastSeenTime},</if>
+            <if test="lastClockTime != null">last_clock_time = #{lastClockTime},</if>
+            <if test="bindIp != null">bind_ip = #{bindIp},</if>
+            <if test="lastIp != null">last_ip = #{lastIp},</if>
+            <if test="riskScore != null">risk_score = #{riskScore},</if>
+            <if test="riskReason != null">risk_reason = #{riskReason},</if>
+            update_time = sysdate(),
+        </trim>
+        where device_id = #{deviceId}
+    </update>
+
+    <update id="updateLastSeen">
+        update user_trusted_device
+        set last_seen_time = sysdate(),
+            last_ip = #{lastIp},
+            update_time = sysdate()
+        where device_id = #{deviceId}
+    </update>
+
+    <update id="updateLastClock">
+        update user_trusted_device
+        set last_clock_time = sysdate(),
+            last_seen_time = sysdate(),
+            last_ip = #{lastIp},
+            update_time = sysdate()
+        where device_id = #{deviceId}
+    </update>
+
+    <update id="updateStatus">
+        update user_trusted_device
+        set status = #{status},
+            risk_score = #{riskScore},
+            risk_reason = #{riskReason},
+            <if test="activated">
+                activated_time = sysdate(),
+            </if>
+            update_time = sysdate()
+        where device_id = #{deviceId}
+    </update>
+
+    <delete id="unbindPrimary">
+        delete from user_trusted_device
+        where device_id = #{deviceId}
+          and is_primary = 1
+    </delete>
+
+    <delete id="deleteByDeviceId">
+        delete from user_trusted_device
+        where device_id = #{deviceId}
+    </delete>
+
+    <update id="clearPrimaryByUserId">
+        update user_trusted_device
+        set is_primary = 0,
+            update_time = sysdate()
+        where user_id = #{userId}
+    </update>
+
+    <update id="setPrimary">
+        update user_trusted_device
+        set is_primary = 1,
+            update_time = sysdate()
+        where device_id = #{deviceId}
+    </update>
+</mapper>

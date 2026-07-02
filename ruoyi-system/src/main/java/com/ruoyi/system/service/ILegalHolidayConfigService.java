@@ -2,6 +2,7 @@ package com.ruoyi.system.service;
 
 import java.util.List;
 import com.ruoyi.system.domain.LegalHolidayConfig;
+import com.ruoyi.system.domain.LegalHolidayMonthlyQuota;
 
 /**
  * 法定节假日Service接口
@@ -74,6 +75,10 @@ public interface ILegalHolidayConfigService
      * @return 加载数量
      */
     public int loadHolidaysFromYaml(int year);
+
+    public List<LegalHolidayMonthlyQuota> selectMonthlyQuotaByYear(int year);
+
+    public int updateMonthlyQuota(LegalHolidayMonthlyQuota quota);
 
     /**
      * 重置自增ID

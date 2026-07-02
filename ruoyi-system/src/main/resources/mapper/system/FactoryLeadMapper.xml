@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.FactoryLeadMapper">
+
+    <resultMap type="FactoryLead" id="FactoryLeadResult">
+        <id property="id" column="id" />
+        <result property="taskId" column="task_id" />
+        <result property="poiId" column="poi_id" />
+        <result property="companyName" column="company_name" />
+        <result property="address" column="address" />
+        <result property="tel" column="tel" />
+        <result property="poiType" column="poi_type" />
+        <result property="location" column="location" />
+        <result property="distanceMeters" column="distance_meters" />
+        <result property="keyword" column="keyword" />
+        <result property="source" column="source" />
+        <result property="followStatus" column="follow_status" />
+        <result property="aiScore" column="ai_score" />
+        <result property="aiLevel" column="ai_level" />
+        <result property="aiSummary" column="ai_summary" />
+        <result property="aiResult" column="ai_result" />
+        <result property="aiModel" column="ai_model" />
+        <result property="aiAnalyzedAt" column="ai_analyzed_at" />
+        <result property="contactPerson" column="contact_person" />
+        <result property="contactPhone" column="contact_phone" />
+        <result property="remark" column="remark" />
+        <result property="createTime" column="create_time" />
+        <result property="updateTime" column="update_time" />
+    </resultMap>
+
+    <sql id="selectFactoryLeadVo">
+        select id, task_id, poi_id, company_name, address, tel, poi_type, location, distance_meters,
+               keyword, source, follow_status, ai_score, ai_level, ai_summary, ai_result, ai_model,
+               ai_analyzed_at, contact_person, contact_phone, remark, create_time, update_time
+        from factory_lead
+    </sql>
+
+    <select id="selectFactoryLeadById" parameterType="Long" resultMap="FactoryLeadResult">
+        <include refid="selectFactoryLeadVo" />
+        where id = #{id}
+    </select>
+
+    <select id="selectFactoryLeadList" parameterType="FactoryLead" resultMap="FactoryLeadResult">
+        <include refid="selectFactoryLeadVo" />
+        <where>
+            <if test="taskId != null">and task_id = #{taskId}</if>
+            <if test="companyName != null and companyName != ''">and company_name like concat('%', #{companyName}, '%')</if>
+            <if test="followStatus != null and followStatus != ''">and follow_status = #{followStatus}</if>
+            <if test="keyword != null and keyword != ''">and keyword = #{keyword}</if>
+        </where>
+        order by distance_meters asc, id asc
+    </select>
+
+    <insert id="insertFactoryLead" parameterType="FactoryLead" useGeneratedKeys="true" keyProperty="id">
+        insert into factory_lead
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="taskId != null">task_id,</if>
+            <if test="poiId != null">poi_id,</if>
+            <if test="companyName != null">company_name,</if>
+            <if test="address != null">address,</if>
+            <if test="tel != null">tel,</if>
+            <if test="poiType != null">poi_type,</if>
+            <if test="location != null">location,</if>
+            <if test="distanceMeters != null">distance_meters,</if>
+            <if test="keyword != null">keyword,</if>
+            <if test="source != null">source,</if>
+            <if test="followStatus != null">follow_status,</if>
+            create_time
+        </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="taskId != null">#{taskId},</if>
+            <if test="poiId != null">#{poiId},</if>
+            <if test="companyName != null">#{companyName},</if>
+            <if test="address != null">#{address},</if>
+            <if test="tel != null">#{tel},</if>
+            <if test="poiType != null">#{poiType},</if>
+            <if test="location != null">#{location},</if>
+            <if test="distanceMeters != null">#{distanceMeters},</if>
+            <if test="keyword != null">#{keyword},</if>
+            <if test="source != null">#{source},</if>
+            <if test="followStatus != null">#{followStatus},</if>
+            now()
+        </trim>
+    </insert>
+
+    <update id="updateFactoryLead" parameterType="FactoryLead">
+        update factory_lead
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="companyName != null">company_name = #{companyName},</if>
+            <if test="address != null">address = #{address},</if>
+            <if test="tel != null">tel = #{tel},</if>
+            <if test="poiType != null">poi_type = #{poiType},</if>
+            <if test="location != null">location = #{location},</if>
+            <if test="distanceMeters != null">distance_meters = #{distanceMeters},</if>
+            <if test="keyword != null">keyword = #{keyword},</if>
+            <if test="followStatus != null">follow_status = #{followStatus},</if>
+            <if test="aiScore != null">ai_score = #{aiScore},</if>
+            <if test="aiLevel != null">ai_level = #{aiLevel},</if>
+            <if test="aiSummary != null">ai_summary = #{aiSummary},</if>
+            <if test="aiResult != null">ai_result = #{aiResult},</if>
+            <if test="aiModel != null">ai_model = #{aiModel},</if>
+            <if test="aiAnalyzedAt != null">ai_analyzed_at = #{aiAnalyzedAt},</if>
+            <if test="contactPerson != null">contact_person = #{contactPerson},</if>
+            <if test="contactPhone != null">contact_phone = #{contactPhone},</if>
+            <if test="remark != null">remark = #{remark},</if>
+            update_time = now()
+        </trim>
+        where id = #{id}
+    </update>
+
+    <delete id="deleteFactoryLeadByIds" parameterType="Long">
+        delete from factory_lead where id in
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+</mapper>

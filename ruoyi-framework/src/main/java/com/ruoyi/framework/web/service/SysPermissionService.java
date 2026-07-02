@@ -22,6 +22,24 @@ import com.ruoyi.system.service.ISysRoleService;
 @Component
 public class SysPermissionService
 {
+    private static final Long ADMIN_DEPT_ID = 101L;
+    private static final Long SALES_DEPT_ID = 102L;
+    private static final Long FINANCE_DEPT_ID = 103L;
+    private static final String ROLE_GENERAL_MANAGER = "general_manager";
+    private static final String ROLE_ADMIN_MANAGER = "admin_manager";
+    private static final String PERM_PARK_ENTRY_LIST = "system:parkEntry:list";
+    private static final String PERM_PARK_ENTRY_QUERY = "system:parkEntry:query";
+    private static final String PERM_PARK_ENTRY_ADD = "system:parkEntry:add";
+    private static final String PERM_PARK_ENTRY_EDIT = "system:parkEntry:edit";
+    private static final String PERM_PARK_ENTRY_EXPORT = "system:parkEntry:export";
+    private static final String PERM_PARK_ENTRY_STEP = "system:parkEntry:step";
+    private static final String PERM_EMPLOYEE_LIST = "system:employee:list";
+    private static final String PERM_EMPLOYEE_QUERY = "system:employee:query";
+    private static final String PERM_EMPLOYEE_ADD = "system:employee:add";
+    private static final String PERM_EMPLOYEE_EDIT = "system:employee:edit";
+    private static final String PERM_EMPLOYEE_REMOVE = "system:employee:remove";
+    private static final String PERM_EMPLOYEE_EXPORT = "system:employee:export";
+
     @Autowired
     private ISysRoleService roleService;
 
@@ -83,7 +101,98 @@ public class SysPermissionService
             {
                 perms.addAll(menuService.selectMenuPermsByUserId(user.getUserId()));
             }
+            perms.removeIf(perm -> perm != null && perm.startsWith("system:parkEntry:"));
+            appendParkEntryPerms(user, perms);
+            perms.removeIf(perm -> perm != null && perm.startsWith("system:employee:"));
+            appendEmployeeProfilePerms(user, perms);
         }
         return perms;
+    }
+
+    private void appendParkEntryPerms(SysUser user, Set<String> perms)
+    {
+        if (isGeneralManager(user))
+        {
+            perms.add(PERM_PARK_ENTRY_LIST);
+            perms.add(PERM_PARK_ENTRY_QUERY);
+            perms.add(PERM_PARK_ENTRY_EXPORT);
+            return;
+        }
+        if (SALES_DEPT_ID.equals(user.getDeptId()))
+        {
+            perms.add(PERM_PARK_ENTRY_LIST);
+            perms.add(PERM_PARK_ENTRY_QUERY);
+            perms.add(PERM_PARK_ENTRY_ADD);
+            perms.add(PERM_PARK_ENTRY_EDIT);
+            perms.add(PERM_PARK_ENTRY_STEP);
+            return;
+        }
+        if (FINANCE_DEPT_ID.equals(user.getDeptId()))
+        {
+            perms.add(PERM_PARK_ENTRY_LIST);
+            perms.add(PERM_PARK_ENTRY_QUERY);
+            perms.add(PERM_PARK_ENTRY_EDIT);
+            perms.add(PERM_PARK_ENTRY_STEP);
+            perms.add(PERM_PARK_ENTRY_EXPORT);
+        }
+    }
+
+    private void appendEmployeeProfilePerms(SysUser user, Set<String> perms)
+    {
+        if (!hasEmployeeProfileAccess(user))
+        {
+            return;
+        }
+        perms.add(PERM_EMPLOYEE_LIST);
+        perms.add(PERM_EMPLOYEE_QUERY);
+        perms.add(PERM_EMPLOYEE_ADD);
+        perms.add(PERM_EMPLOYEE_EDIT);
+        perms.add(PERM_EMPLOYEE_REMOVE);
+        perms.add(PERM_EMPLOYEE_EXPORT);
+    }
+
+    private boolean hasEmployeeProfileAccess(SysUser user)
+    {
+        return isGeneralManager(user) || isAdminDept(user);
+    }
+
+    private boolean isAdminDept(SysUser user)
+    {
+        if (user == null)
+        {
+            return false;
+        }
+        if (ADMIN_DEPT_ID.equals(user.getDeptId()))
+        {
+            return true;
+        }
+        if (CollectionUtils.isEmpty(user.getRoles()))
+        {
+            return false;
+        }
+        for (SysRole role : user.getRoles())
+        {
+            if (ROLE_ADMIN_MANAGER.equals(role.getRoleKey()))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean isGeneralManager(SysUser user)
+    {
+        if (user == null || CollectionUtils.isEmpty(user.getRoles()))
+        {
+            return false;
+        }
+        for (SysRole role : user.getRoles())
+        {
+            if (ROLE_GENERAL_MANAGER.equals(role.getRoleKey()))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 }

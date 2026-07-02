@@ -19,6 +19,7 @@ import com.ruoyi.common.constant.UserConstants;
 import com.ruoyi.common.core.domain.TreeSelect;
 import com.ruoyi.common.core.domain.entity.SysMenu;
 import com.ruoyi.common.core.domain.entity.SysRole;
+import com.ruoyi.common.core.domain.model.LoginUser;
 import com.ruoyi.common.utils.SecurityUtils;
 import com.ruoyi.common.utils.StringUtils;
 import com.ruoyi.system.domain.vo.MetaVo;
@@ -40,6 +41,11 @@ public class SysMenuServiceImpl implements ISysMenuService {
     public static final String PREMISSION_STRING = "perms[\"{0}\"]";
 
     public static final Long MENU_ROOT_ID = 0L;
+    private static final Long ADMIN_DEPT_ID = 101L;
+    private static final Long SALES_DEPT_ID = 102L;
+    private static final Long FINANCE_DEPT_ID = 103L;
+    private static final String ROLE_GENERAL_MANAGER = "general_manager";
+    private static final String ROLE_ADMIN_MANAGER = "admin_manager";
 
     @Autowired
     private SysMenuMapper menuMapper;
@@ -129,9 +135,112 @@ public class SysMenuServiceImpl implements ISysMenuService {
             menus = menuMapper.selectMenuTreeAll();
         } else {
             menus = menuMapper.selectMenuTreeByUserId(userId);
+            removeParkEntryRouteMenusIfDenied(menus);
+            appendParkEntryRouteMenus(menus);
+            removeEmployeeProfileRouteMenusIfDenied(menus);
+            appendEmployeeProfileRouteMenus(menus);
+            appendGpsRouteMenus(menus);
             fillMissingAncestorsForMenuTree(menus);
         }
         return getChildPerms(menus, MENU_ROOT_ID);
+    }
+
+    private void removeParkEntryRouteMenusIfDenied(List<SysMenu> menus) {
+        if (hasParkEntryRouteAccess()) {
+            return;
+        }
+        menus.removeIf(menu -> "成交档案".equals(menu.getMenuName()) || "system:parkEntry:list".equals(menu.getPerms()));
+    }
+
+    private void appendParkEntryRouteMenus(List<SysMenu> menus) {
+        if (!hasParkEntryRouteAccess()) {
+            return;
+        }
+        Set<Long> existingIds = menus.stream()
+                .filter(menu -> menu.getMenuId() != null)
+                .map(SysMenu::getMenuId)
+                .collect(Collectors.toSet());
+        for (SysMenu menu : menuMapper.selectParkEntryRouteMenus()) {
+            if (menu.getMenuId() != null && !existingIds.contains(menu.getMenuId())) {
+                menus.add(menu);
+                existingIds.add(menu.getMenuId());
+            }
+        }
+    }
+
+    private void removeEmployeeProfileRouteMenusIfDenied(List<SysMenu> menus) {
+        if (hasEmployeeProfileRouteAccess()) {
+            return;
+        }
+        menus.removeIf(menu -> "员工档案".equals(menu.getMenuName()) || "system:employee:list".equals(menu.getPerms()));
+    }
+
+    private void appendEmployeeProfileRouteMenus(List<SysMenu> menus) {
+        if (!hasEmployeeProfileRouteAccess()) {
+            return;
+        }
+        Set<Long> existingIds = menus.stream()
+                .filter(menu -> menu.getMenuId() != null)
+                .map(SysMenu::getMenuId)
+                .collect(Collectors.toSet());
+        for (SysMenu menu : menuMapper.selectEmployeeProfileRouteMenus()) {
+            if (menu.getMenuId() != null && !existingIds.contains(menu.getMenuId())) {
+                menus.add(menu);
+                existingIds.add(menu.getMenuId());
+            }
+        }
+    }
+
+    private boolean hasEmployeeProfileRouteAccess() {
+        LoginUser loginUser = SecurityUtils.getLoginUser();
+        if (loginUser == null) {
+            return false;
+        }
+        if (ADMIN_DEPT_ID.equals(loginUser.getDeptId())) {
+            return true;
+        }
+        if (loginUser.getUser() == null || loginUser.getUser().getRoles() == null) {
+            return false;
+        }
+        for (SysRole role : loginUser.getUser().getRoles()) {
+            String roleKey = role.getRoleKey();
+            if (ROLE_GENERAL_MANAGER.equals(roleKey) || ROLE_ADMIN_MANAGER.equals(roleKey)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean hasParkEntryRouteAccess() {
+        LoginUser loginUser = SecurityUtils.getLoginUser();
+        if (loginUser == null) {
+            return false;
+        }
+        if (SALES_DEPT_ID.equals(loginUser.getDeptId()) || FINANCE_DEPT_ID.equals(loginUser.getDeptId())) {
+            return true;
+        }
+        if (loginUser.getUser() == null || loginUser.getUser().getRoles() == null) {
+            return false;
+        }
+        for (SysRole role : loginUser.getUser().getRoles()) {
+            if (ROLE_GENERAL_MANAGER.equals(role.getRoleKey())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void appendGpsRouteMenus(List<SysMenu> menus) {
+        Set<Long> existingIds = menus.stream()
+                .filter(menu -> menu.getMenuId() != null)
+                .map(SysMenu::getMenuId)
+                .collect(Collectors.toSet());
+        for (SysMenu menu : menuMapper.selectGpsRouteMenus()) {
+            if (menu.getMenuId() != null && !existingIds.contains(menu.getMenuId())) {
+                menus.add(menu);
+                existingIds.add(menu.getMenuId());
+            }
+        }
     }
 
     /**

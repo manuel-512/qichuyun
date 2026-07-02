@@ -1,0 +1,442 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.ParkEntryMapper">
+
+    <resultMap type="ParkEntryOrder" id="ParkEntryOrderResult">
+        <id property="id" column="id" />
+        <result property="orderNo" column="order_no" />
+        <result property="customerId" column="customer_id" />
+        <result property="salesSpecialistId" column="sales_specialist_id" />
+        <result property="salesSpecialistName" column="sales_specialist_name" />
+        <result property="companyName" column="company_name" />
+        <result property="contactPhone" column="contact_phone" />
+        <result property="legalPerson" column="legal_person" />
+        <result property="parkName" column="park_name" />
+        <result property="factoryRoomNo" column="factory_room_no" />
+        <result property="dormitoryRoomNo" column="dormitory_room_no" />
+        <result property="area" column="area" />
+        <result property="totalHousePayment" column="total_house_payment" />
+        <result property="firstPaymentAmount" column="first_payment_amount" />
+        <result property="firstPaymentRatio" column="first_payment_ratio" />
+        <result property="loanAmount" column="loan_amount" />
+        <result property="loanDisbursementAmount" column="loan_disbursement_amount" />
+        <result property="annualInterestRate" column="annual_interest_rate" />
+        <result property="bankName" column="bank_name" />
+        <result property="powerLegalName" column="power_legal_name" />
+        <result property="powerLegalPhone" column="power_legal_phone" />
+        <result property="powerFinanceName" column="power_finance_name" />
+        <result property="powerFinancePhone" column="power_finance_phone" />
+        <result property="powerElectricName" column="power_electric_name" />
+        <result property="powerElectricPhone" column="power_electric_phone" />
+        <result property="currentStep" column="current_step" />
+        <result property="status" column="status" />
+        <result property="depositDate" column="deposit_date" />
+        <result property="accessDate" column="access_date" />
+        <result property="contractDate" column="contract_date" />
+        <result property="firstPaymentDate" column="first_payment_date" />
+        <result property="loanDate" column="loan_date" />
+        <result property="deadlineTime" column="deadline_time" />
+        <result property="processDeadlineTime" column="process_deadline_time" />
+        <result property="finishTime" column="finish_time" />
+        <result property="overdueDays" column="overdue_days" />
+        <result property="createBy" column="create_by" />
+        <result property="createTime" column="create_time" />
+        <result property="updateBy" column="update_by" />
+        <result property="updateTime" column="update_time" />
+        <result property="remark" column="remark" />
+    </resultMap>
+
+    <resultMap type="ParkEntryStep" id="ParkEntryStepResult">
+        <id property="id" column="id" />
+        <result property="orderId" column="order_id" />
+        <result property="stepCode" column="step_code" />
+        <result property="stepName" column="step_name" />
+        <result property="stepSort" column="step_sort" />
+        <result property="status" column="status" />
+        <result property="handlerId" column="handler_id" />
+        <result property="handlerName" column="handler_name" />
+        <result property="participantNames" column="participant_names" />
+        <result property="startTime" column="start_time" />
+        <result property="deadlineTime" column="deadline_time" />
+        <result property="finishTime" column="finish_time" />
+        <result property="formJson" column="form_json" />
+        <result property="auditComment" column="audit_comment" />
+        <result property="remark" column="remark" />
+        <result property="createBy" column="create_by" />
+        <result property="createTime" column="create_time" />
+        <result property="updateBy" column="update_by" />
+        <result property="updateTime" column="update_time" />
+    </resultMap>
+
+    <resultMap type="ParkEntryMaterial" id="ParkEntryMaterialResult">
+        <id property="id" column="id" />
+        <result property="orderId" column="order_id" />
+        <result property="stepCode" column="step_code" />
+        <result property="materialCode" column="material_code" />
+        <result property="materialName" column="material_name" />
+        <result property="requiredFlag" column="required_flag" />
+        <result property="fileName" column="file_name" />
+        <result property="filePath" column="file_path" />
+        <result property="fileSize" column="file_size" />
+        <result property="uploadBy" column="upload_by" />
+        <result property="uploadTime" column="upload_time" />
+        <result property="auditStatus" column="audit_status" />
+        <result property="auditBy" column="audit_by" />
+        <result property="auditTime" column="audit_time" />
+        <result property="auditComment" column="audit_comment" />
+        <result property="remark" column="remark" />
+        <result property="createBy" column="create_by" />
+        <result property="createTime" column="create_time" />
+        <result property="updateBy" column="update_by" />
+        <result property="updateTime" column="update_time" />
+    </resultMap>
+
+    <resultMap type="ParkEntryLog" id="ParkEntryLogResult">
+        <id property="id" column="id" />
+        <result property="orderId" column="order_id" />
+        <result property="stepCode" column="step_code" />
+        <result property="actionType" column="action_type" />
+        <result property="actionName" column="action_name" />
+        <result property="actionContent" column="action_content" />
+        <result property="operatorId" column="operator_id" />
+        <result property="operatorName" column="operator_name" />
+        <result property="createTime" column="create_time" />
+    </resultMap>
+
+    <resultMap type="ParkEntryRemind" id="ParkEntryRemindResult">
+        <id property="id" column="id" />
+        <result property="orderId" column="order_id" />
+        <result property="stepCode" column="step_code" />
+        <result property="remindType" column="remind_type" />
+        <result property="remindLevel" column="remind_level" />
+        <result property="remindTitle" column="remind_title" />
+        <result property="remindContent" column="remind_content" />
+        <result property="status" column="status" />
+        <result property="handlerId" column="handler_id" />
+        <result property="handlerName" column="handler_name" />
+        <result property="handleTime" column="handle_time" />
+        <result property="createTime" column="create_time" />
+    </resultMap>
+
+    <sql id="selectOrderVo">
+        select id, order_no, customer_id, sales_specialist_id, sales_specialist_name, company_name, contact_phone, legal_person,
+               park_name, factory_room_no, dormitory_room_no, area,
+               total_house_payment, first_payment_amount, first_payment_ratio,
+               loan_amount, loan_disbursement_amount, annual_interest_rate, bank_name,
+               power_legal_name, power_legal_phone, power_finance_name, power_finance_phone, power_electric_name, power_electric_phone,
+               current_step, status, deposit_date, access_date, contract_date, first_payment_date,
+               loan_date, deadline_time, process_deadline_time, finish_time, create_by, create_time, update_by, update_time,
+               remark,
+               case when status not in ('completed','terminated')
+                         and ((deadline_time is not null and deadline_time &lt; now())
+                              or (process_deadline_time is not null and process_deadline_time &lt; now()))
+                    then greatest(0,
+                                  ifnull(timestampdiff(day, deadline_time, now()), 0),
+                                  ifnull(timestampdiff(day, process_deadline_time, now()), 0))
+                    else 0 end as overdue_days
+        from park_entry_order
+    </sql>
+
+    <select id="selectOrderList" parameterType="ParkEntryOrder" resultMap="ParkEntryOrderResult">
+        <include refid="selectOrderVo" />
+        <where>
+            <if test="companyName != null and companyName != ''">and company_name like concat('%', #{companyName}, '%')</if>
+            <if test="contactPhone != null and contactPhone != ''">and contact_phone like concat('%', #{contactPhone}, '%')</if>
+            <if test="currentStep != null and currentStep != ''">and current_step = #{currentStep}</if>
+            <if test="status != null and status != ''">and status = #{status}</if>
+            <if test="visibleSalesSpecialistId != null">and sales_specialist_id = #{visibleSalesSpecialistId}</if>
+            <if test="searchKeyword != null and searchKeyword != ''">
+                and (company_name like concat('%', #{searchKeyword}, '%')
+                     or contact_phone like concat('%', #{searchKeyword}, '%')
+                     or factory_room_no like concat('%', #{searchKeyword}, '%')
+                     or dormitory_room_no like concat('%', #{searchKeyword}, '%')
+                     or order_no like concat('%', #{searchKeyword}, '%'))
+            </if>
+        </where>
+        order by update_time desc, id desc
+    </select>
+
+    <select id="selectOrderById" parameterType="Long" resultMap="ParkEntryOrderResult">
+        <include refid="selectOrderVo" />
+        where id = #{id}
+    </select>
+
+    <select id="selectStatistics" parameterType="ParkEntryOrder" resultType="java.util.HashMap">
+        select
+            count(1) as totalCount,
+            sum(case when status = 'processing' then 1 else 0 end) as processingCount,
+            sum(case when status = 'waiting_material' then 1 else 0 end) as waitingMaterialCount,
+            sum(case when status = 'completed' then 1 else 0 end) as completedCount,
+            sum(case when status not in ('completed','terminated')
+                          and ((deadline_time is not null and deadline_time &lt; now())
+                               or (process_deadline_time is not null and process_deadline_time &lt; now()))
+                     then 1 else 0 end) as overdueCount
+        from park_entry_order
+        <where>
+            <if test="visibleSalesSpecialistId != null">and sales_specialist_id = #{visibleSalesSpecialistId}</if>
+        </where>
+    </select>
+
+    <insert id="insertOrder" parameterType="ParkEntryOrder" useGeneratedKeys="true" keyProperty="id">
+        insert into park_entry_order
+        (order_no, customer_id, sales_specialist_id, sales_specialist_name, company_name, contact_phone, legal_person,
+         park_name, factory_room_no, dormitory_room_no, area, total_house_payment,
+         first_payment_amount, first_payment_ratio, loan_amount, loan_disbursement_amount, annual_interest_rate, bank_name,
+         power_legal_name, power_legal_phone, power_finance_name, power_finance_phone, power_electric_name, power_electric_phone,
+         current_step, status,
+         deposit_date, access_date, contract_date, first_payment_date, loan_date, deadline_time, process_deadline_time,
+         create_by, remark)
+        values
+        (#{orderNo}, #{customerId}, #{salesSpecialistId}, #{salesSpecialistName}, #{companyName}, #{contactPhone}, #{legalPerson},
+         #{parkName}, #{factoryRoomNo}, #{dormitoryRoomNo}, #{area}, #{totalHousePayment},
+         #{firstPaymentAmount}, #{firstPaymentRatio}, #{loanAmount}, #{loanDisbursementAmount}, #{annualInterestRate}, #{bankName},
+         #{powerLegalName}, #{powerLegalPhone}, #{powerFinanceName}, #{powerFinancePhone}, #{powerElectricName}, #{powerElectricPhone},
+         #{currentStep}, #{status},
+         #{depositDate}, #{accessDate}, #{contractDate}, #{firstPaymentDate}, #{loanDate}, #{deadlineTime}, #{processDeadlineTime},
+         #{createBy}, #{remark})
+    </insert>
+
+    <update id="updateOrder" parameterType="ParkEntryOrder">
+        update park_entry_order
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="customerId != null">customer_id = #{customerId},</if>
+            <if test="salesSpecialistId != null">sales_specialist_id = #{salesSpecialistId},</if>
+            <if test="salesSpecialistName != null">sales_specialist_name = #{salesSpecialistName},</if>
+            <if test="companyName != null">company_name = #{companyName},</if>
+            <if test="contactPhone != null">contact_phone = #{contactPhone},</if>
+            <if test="legalPerson != null">legal_person = #{legalPerson},</if>
+            <if test="parkName != null">park_name = #{parkName},</if>
+            <if test="factoryRoomNo != null">factory_room_no = #{factoryRoomNo},</if>
+            <if test="dormitoryRoomNo != null">dormitory_room_no = #{dormitoryRoomNo},</if>
+            <if test="area != null">area = #{area},</if>
+            <if test="totalHousePayment != null">total_house_payment = #{totalHousePayment},</if>
+            <if test="firstPaymentAmount != null">first_payment_amount = #{firstPaymentAmount},</if>
+            <if test="firstPaymentRatio != null">first_payment_ratio = #{firstPaymentRatio},</if>
+            <if test="loanAmount != null">loan_amount = #{loanAmount},</if>
+            <if test="loanDisbursementAmount != null">loan_disbursement_amount = #{loanDisbursementAmount},</if>
+            <if test="annualInterestRate != null">annual_interest_rate = #{annualInterestRate},</if>
+            <if test="bankName != null">bank_name = #{bankName},</if>
+            <if test="powerLegalName != null">power_legal_name = #{powerLegalName},</if>
+            <if test="powerLegalPhone != null">power_legal_phone = #{powerLegalPhone},</if>
+            <if test="powerFinanceName != null">power_finance_name = #{powerFinanceName},</if>
+            <if test="powerFinancePhone != null">power_finance_phone = #{powerFinancePhone},</if>
+            <if test="powerElectricName != null">power_electric_name = #{powerElectricName},</if>
+            <if test="powerElectricPhone != null">power_electric_phone = #{powerElectricPhone},</if>
+            <if test="currentStep != null">current_step = #{currentStep},</if>
+            <if test="status != null">status = #{status},</if>
+            <if test="depositDate != null">deposit_date = #{depositDate},</if>
+            <if test="accessDate != null">access_date = #{accessDate},</if>
+            <if test="contractDate != null">contract_date = #{contractDate},</if>
+            <if test="firstPaymentDate != null">first_payment_date = #{firstPaymentDate},</if>
+            <if test="loanDate != null">loan_date = #{loanDate},</if>
+            <if test="deadlineTime != null">deadline_time = #{deadlineTime},</if>
+            <if test="processDeadlineTime != null">process_deadline_time = #{processDeadlineTime},</if>
+            <if test="finishTime != null">finish_time = #{finishTime},</if>
+            <if test="updateBy != null">update_by = #{updateBy},</if>
+            <if test="remark != null">remark = #{remark},</if>
+            update_time = now(),
+        </trim>
+        where id = #{id}
+    </update>
+
+    <delete id="deleteOrderByIds" parameterType="Long">
+        delete from park_entry_order where id in
+        <foreach collection="array" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+
+    <delete id="deleteStepsByOrderIds" parameterType="Long">
+        delete from park_entry_step where order_id in
+        <foreach collection="array" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+
+    <delete id="deleteMaterialsByOrderIds" parameterType="Long">
+        delete from park_entry_material where order_id in
+        <foreach collection="array" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+
+    <delete id="deleteLogsByOrderIds" parameterType="Long">
+        delete from park_entry_log where order_id in
+        <foreach collection="array" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+
+    <delete id="deleteRemindsByOrderIds" parameterType="Long">
+        delete from park_entry_remind where order_id in
+        <foreach collection="array" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+
+    <select id="selectStepsByOrderId" parameterType="Long" resultMap="ParkEntryStepResult">
+        select s.*,
+               (select group_concat(distinct l.operator_name order by l.create_time separator '、')
+                from park_entry_log l
+                where l.order_id = s.order_id
+                  and l.step_code = s.step_code
+                  and l.operator_name is not null
+                  and l.operator_name != '') as participant_names
+        from park_entry_step s
+        where s.order_id = #{orderId}
+        order by s.step_sort
+    </select>
+
+    <select id="selectStep" resultMap="ParkEntryStepResult">
+        select s.*,
+               (select group_concat(distinct l.operator_name order by l.create_time separator '、')
+                from park_entry_log l
+                where l.order_id = s.order_id
+                  and l.step_code = s.step_code
+                  and l.operator_name is not null
+                  and l.operator_name != '') as participant_names
+        from park_entry_step s
+        where s.order_id = #{orderId} and s.step_code = #{stepCode} limit 1
+    </select>
+
+    <select id="selectNextStep" resultMap="ParkEntryStepResult">
+        select * from park_entry_step where order_id = #{orderId} and step_sort &gt; #{stepSort} order by step_sort limit 1
+    </select>
+
+    <select id="selectPrevStep" resultMap="ParkEntryStepResult">
+        select * from park_entry_step where order_id = #{orderId} and step_sort &lt; #{stepSort} order by step_sort desc limit 1
+    </select>
+
+    <insert id="insertStep" parameterType="ParkEntryStep" useGeneratedKeys="true" keyProperty="id">
+        insert into park_entry_step
+        (order_id, step_code, step_name, step_sort, status, handler_id, handler_name, start_time, deadline_time, create_by, remark)
+        values
+        (#{orderId}, #{stepCode}, #{stepName}, #{stepSort}, #{status}, #{handlerId}, #{handlerName}, #{startTime}, #{deadlineTime}, #{createBy}, #{remark})
+    </insert>
+
+    <update id="updateStep" parameterType="ParkEntryStep">
+        update park_entry_step
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="status != null">status = #{status},</if>
+            <if test="handlerId != null">handler_id = #{handlerId},</if>
+            <if test="handlerName != null">handler_name = #{handlerName},</if>
+            <if test="startTime != null">start_time = #{startTime},</if>
+            <if test="deadlineTime != null">deadline_time = #{deadlineTime},</if>
+            <if test="finishTime != null">finish_time = #{finishTime},</if>
+            <if test="formJson != null">form_json = #{formJson},</if>
+            <if test="auditComment != null">audit_comment = #{auditComment},</if>
+            <if test="remark != null">remark = #{remark},</if>
+            <if test="updateBy != null">update_by = #{updateBy},</if>
+            update_time = now(),
+        </trim>
+        <choose>
+            <when test="id != null">where id = #{id}</when>
+            <otherwise>where order_id = #{orderId} and step_code = #{stepCode}</otherwise>
+        </choose>
+    </update>
+
+    <select id="selectMaterialsByOrderId" parameterType="Long" resultMap="ParkEntryMaterialResult">
+        select * from park_entry_material where order_id = #{orderId} order by step_code, id
+    </select>
+
+    <select id="selectMaterialsByOrderAndStep" resultMap="ParkEntryMaterialResult">
+        select * from park_entry_material where order_id = #{orderId} and step_code = #{stepCode} order by id
+    </select>
+
+    <select id="selectMaterialById" parameterType="Long" resultMap="ParkEntryMaterialResult">
+        select * from park_entry_material where id = #{id}
+    </select>
+
+    <insert id="insertMaterial" parameterType="ParkEntryMaterial" useGeneratedKeys="true" keyProperty="id">
+        insert into park_entry_material
+        (order_id, step_code, material_code, material_name, required_flag, audit_status, create_by, remark)
+        values
+        (#{orderId}, #{stepCode}, #{materialCode}, #{materialName}, #{requiredFlag}, #{auditStatus}, #{createBy}, #{remark})
+    </insert>
+
+    <update id="updateMaterial" parameterType="ParkEntryMaterial">
+        update park_entry_material
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="fileName != null">file_name = #{fileName},</if>
+            <if test="filePath != null">file_path = #{filePath},</if>
+            <if test="fileSize != null">file_size = #{fileSize},</if>
+            <if test="uploadBy != null">upload_by = #{uploadBy},</if>
+            <if test="uploadTime != null">upload_time = #{uploadTime},</if>
+            <if test="auditStatus != null">audit_status = #{auditStatus},</if>
+            <if test="auditBy != null">audit_by = #{auditBy},</if>
+            <if test="auditTime != null">audit_time = #{auditTime},</if>
+            <if test="auditComment != null">audit_comment = #{auditComment},</if>
+            <if test="remark != null">remark = #{remark},</if>
+            <if test="updateBy != null">update_by = #{updateBy},</if>
+            update_time = now(),
+        </trim>
+        where id = #{id}
+    </update>
+
+    <select id="selectLogsByOrderId" parameterType="Long" resultMap="ParkEntryLogResult">
+        select * from park_entry_log where order_id = #{orderId} order by create_time desc, id desc
+    </select>
+
+    <insert id="insertLog" parameterType="ParkEntryLog" useGeneratedKeys="true" keyProperty="id">
+        insert into park_entry_log
+        (order_id, step_code, action_type, action_name, action_content, operator_id, operator_name)
+        values
+        (#{orderId}, #{stepCode}, #{actionType}, #{actionName}, #{actionContent}, #{operatorId}, #{operatorName})
+    </insert>
+
+    <select id="selectRemindsByOrderId" parameterType="Long" resultMap="ParkEntryRemindResult">
+        select * from park_entry_remind where order_id = #{orderId} order by create_time desc, id desc
+    </select>
+
+    <select id="selectDeadlineReminderCandidates" resultMap="ParkEntryOrderResult">
+        select o.id,
+               o.order_no,
+               o.customer_id,
+               o.sales_specialist_id,
+               o.sales_specialist_name,
+               o.company_name,
+               o.current_step,
+               o.status,
+               o.deadline_time,
+               o.process_deadline_time,
+               o.create_by,
+               o.create_time,
+               o.update_by,
+               o.update_time
+        from park_entry_order o
+        join park_entry_step s on s.order_id = o.id and s.step_code = o.current_step
+        where o.status not in ('completed', 'terminated')
+          and s.status = 'processing'
+          and s.deadline_time is not null
+          and s.deadline_time &gt; now()
+          and s.deadline_time &lt;= date_add(now(), interval 2 hour)
+        order by s.deadline_time asc, o.id asc
+    </select>
+
+    <select id="selectRemindByOrderStepType" resultMap="ParkEntryRemindResult">
+        select * from park_entry_remind
+        where order_id = #{orderId}
+          and step_code = #{stepCode}
+          and remind_type = #{remindType}
+        order by id desc
+        limit 1
+    </select>
+
+    <insert id="insertRemind" parameterType="ParkEntryRemind" useGeneratedKeys="true" keyProperty="id">
+        insert into park_entry_remind
+        (order_id, step_code, remind_type, remind_level, remind_title, remind_content, status, handler_id, handler_name)
+        values
+        (#{orderId}, #{stepCode}, #{remindType}, #{remindLevel}, #{remindTitle}, #{remindContent}, #{status}, #{handlerId}, #{handlerName})
+    </insert>
+
+    <update id="updateRemindStatus" parameterType="ParkEntryRemind">
+        update park_entry_remind
+        set status = #{status},
+            handler_id = #{handlerId},
+            handler_name = #{handlerName},
+            handle_time = #{handleTime}
+        where id = #{id}
+    </update>
+</mapper>

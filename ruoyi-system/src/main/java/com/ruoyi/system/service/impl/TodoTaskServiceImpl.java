@@ -87,6 +87,22 @@ public class TodoTaskServiceImpl implements ITodoTaskService
     }
 
     @Override
+    public void markAllAsRead(Long userId, String businessType)
+    {
+        todoTaskMapper.markAllAsReadByUserIdAndBusinessType(userId, businessType);
+    }
+
+    @Override
+    public int completeUserTodo(Long userId, String businessType, Long businessId)
+    {
+        if (userId == null || businessType == null || businessId == null)
+        {
+            return 0;
+        }
+        return todoTaskMapper.completeByUserIdAndBusiness(userId, businessType, businessId);
+    }
+
+    @Override
     public void createOrUpdateTodo(Long userId, String userName, String businessType, Long businessId, String title, String content)
     {
         TodoTask existingTodo = todoTaskMapper.selectByUserIdAndBusiness(userId, businessType, businessId);

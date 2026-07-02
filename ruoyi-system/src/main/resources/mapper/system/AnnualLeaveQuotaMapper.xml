@@ -27,7 +27,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <update id="updateQuota" parameterType="AnnualLeaveQuota">
         update annual_leave_quota
-        set total_days = #{totalDays},
+        set employee_name = #{employeeName},
+            total_days = #{totalDays},
             used_days = #{usedDays},
             remaining_days = #{remainingDays}
         where id = #{id}

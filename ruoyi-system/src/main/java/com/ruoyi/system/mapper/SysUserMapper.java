@@ -50,6 +50,14 @@ public interface SysUserMapper
     public SysUser selectUserByPhonenumber(String phonenumber);
 
     /**
+     * 通过手机号码统计用户数量
+     *
+     * @param phonenumber 手机号码
+     * @return 用户数量
+     */
+    public int countUserByPhonenumber(String phonenumber);
+
+    /**
      * 统计未删除用户中真实姓名精确匹配的数量（登录消歧）
      */
     public int countUserByRealName(@Param("realName") String realName);
@@ -66,6 +74,14 @@ public interface SysUserMapper
      * @return 用户对象信息
      */
     public SysUser selectUserById(Long userId);
+
+    /**
+     * 根据角色标识查询启用用户ID
+     *
+     * @param roleKeys 角色标识
+     * @return 用户ID列表
+     */
+    public List<Long> selectUserIdsByRoleKeys(@Param("roleKeys") List<String> roleKeys);
 
     /**
      * 新增用户信息

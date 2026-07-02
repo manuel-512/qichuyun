@@ -43,6 +43,7 @@
     <update id="updateSalesTarget" parameterType="com.ruoyi.system.domain.SalesTarget">
         UPDATE sales_target
         <set>
+            <if test="userName != null">user_name = #{userName},</if>
             <if test="q1AreaTarget != null">q1_area_target = #{q1AreaTarget},</if>
             <if test="q2AreaTarget != null">q2_area_target = #{q2AreaTarget},</if>
             <if test="q3AreaTarget != null">q3_area_target = #{q3AreaTarget},</if>

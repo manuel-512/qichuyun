@@ -65,6 +65,12 @@ public class CustomerFollowRecord extends BaseEntity
     /** 意向度（临时字段，用于编辑时同步更新到客户信息表，不存储到跟进记录表） */
     private String intention;
 
+    /** Agent待办ID（临时字段，用于完成待办闭环，不存储到数据库） */
+    private Long agentTodoId;
+
+    /** Agent采纳日志ID（临时字段，用于后续审计关联，不存储到数据库） */
+    private Long agentActionLogId;
+
     public void setId(Long id)
     {
         this.id = id;
@@ -195,6 +201,26 @@ public class CustomerFollowRecord extends BaseEntity
         return intention;
     }
 
+    public void setAgentTodoId(Long agentTodoId)
+    {
+        this.agentTodoId = agentTodoId;
+    }
+
+    public Long getAgentTodoId()
+    {
+        return agentTodoId;
+    }
+
+    public void setAgentActionLogId(Long agentActionLogId)
+    {
+        this.agentActionLogId = agentActionLogId;
+    }
+
+    public Long getAgentActionLogId()
+    {
+        return agentActionLogId;
+    }
+
     @Override
     public String toString() {
         return new ToStringBuilder(this,ToStringStyle.MULTI_LINE_STYLE)
@@ -209,6 +235,8 @@ public class CustomerFollowRecord extends BaseEntity
             .append("followBy", getFollowBy())
             .append("followerSnapshot", getFollowerSnapshot())
             .append("followTime", getFollowTime())
+            .append("agentTodoId", getAgentTodoId())
+            .append("agentActionLogId", getAgentActionLogId())
             .toString();
     }
 }

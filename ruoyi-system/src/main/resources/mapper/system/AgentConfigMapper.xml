@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.AgentConfigMapper">
+
+    <resultMap type="AgentConfig" id="AgentConfigResult">
+        <result property="id" column="id" />
+        <result property="configKey" column="config_key" />
+        <result property="configValue" column="config_value" />
+        <result property="configName" column="config_name" />
+        <result property="configGroup" column="config_group" />
+        <result property="enabled" column="enabled" />
+        <result property="createBy" column="create_by" />
+        <result property="createTime" column="create_time" />
+        <result property="updateBy" column="update_by" />
+        <result property="updateTime" column="update_time" />
+        <result property="remark" column="remark" />
+    </resultMap>
+
+    <select id="selectAgentConfigByKey" parameterType="String" resultMap="AgentConfigResult">
+        select id, config_key, config_value, config_name, config_group, enabled, remark, create_time, update_time
+        from agent_config
+        where config_key = #{configKey}
+        limit 1
+    </select>
+
+    <select id="selectAgentConfigList" parameterType="AgentConfig" resultMap="AgentConfigResult">
+        select id, config_key, config_value, config_name, config_group, enabled, remark, create_time, update_time
+        from agent_config
+        <where>
+            <if test="configKey != null and configKey != ''">
+                AND config_key = #{configKey}
+            </if>
+            <if test="configGroup != null and configGroup != ''">
+                AND config_group = #{configGroup}
+            </if>
+            <if test="enabled != null">
+                AND enabled = #{enabled}
+            </if>
+        </where>
+        order by id
+    </select>
+
+</mapper>

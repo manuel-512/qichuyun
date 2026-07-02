@@ -10,6 +10,8 @@ public interface AudioAnalysisMapper {
 
     public AudioAnalysisRecord selectAudioAnalysisRecordById(Long id);
 
+    public AudioAnalysisRecord selectAudioAnalysisRecordByFollowId(Long followId);
+
     public List<AudioAnalysisRecord> selectAudioAnalysisRecordList(AudioAnalysisRecord audioAnalysisRecord);
 
     public int insertAudioAnalysisRecord(AudioAnalysisRecord audioAnalysisRecord);

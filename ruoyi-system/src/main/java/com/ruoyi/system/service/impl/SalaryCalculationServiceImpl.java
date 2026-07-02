@@ -3,9 +3,7 @@ package com.ruoyi.system.service.impl;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
-import java.time.YearMonth;
 import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
 import java.util.*;
 import org.kie.api.KieBase;
 import org.kie.api.runtime.KieSession;
@@ -14,16 +12,15 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.ruoyi.common.core.domain.entity.SysRole;
 import com.ruoyi.common.core.domain.entity.SysUser;
-import com.ruoyi.common.utils.DateUtils;
 import com.ruoyi.common.utils.SecurityUtils;
 import com.ruoyi.system.domain.AttendanceRecord;
 import com.ruoyi.system.domain.salary.SalaryCalculation;
 import com.ruoyi.system.domain.salary.SalaryCalculationFact;
-import com.ruoyi.system.mapper.AttendanceImportLogMapper;
-import com.ruoyi.system.mapper.AttendanceRecordMapper;
 import com.ruoyi.system.mapper.SalaryCalculationMapper;
 import com.ruoyi.system.mapper.SysUserMapper;
+import com.ruoyi.system.service.IAttendanceStatisticsService;
 import com.ruoyi.system.service.ISalaryCalculationService;
 
 /**
@@ -35,7 +32,7 @@ import com.ruoyi.system.service.ISalaryCalculationService;
 public class SalaryCalculationServiceImpl implements ISalaryCalculationService
 {
     private static final Logger log = LoggerFactory.getLogger(SalaryCalculationServiceImpl.class);
-    private static final String IMPORT_REMARK_MARKER = "[ATTENDANCE_EXCEL_IMPORT]";
+    private static final Set<String> EXCLUDED_SALARY_ROLE_KEYS = Set.of("admin", "general_manager");
 
     /** 默认底薪（后续由salary_config表配置） */
     private static final BigDecimal DEFAULT_BASE_SALARY = new BigDecimal("6600");
@@ -47,10 +44,7 @@ public class SalaryCalculationServiceImpl implements ISalaryCalculationService
     private SalaryCalculationMapper salaryCalculationMapper;
 
     @Autowired
-    private AttendanceRecordMapper attendanceRecordMapper;
-
-    @Autowired
-    private AttendanceImportLogMapper attendanceImportLogMapper;
+    private IAttendanceStatisticsService attendanceStatisticsService;
 
     @Autowired
     private SysUserMapper sysUserMapper;
@@ -67,6 +61,10 @@ public class SalaryCalculationServiceImpl implements ISalaryCalculationService
     @Override
     public List<SalaryCalculation> selectSalaryCalculationList(SalaryCalculation query)
     {
+        if (query != null && query.getMonth() != null && !query.getMonth().trim().isEmpty())
+        {
+            syncCalculationsByMonth(query.getMonth());
+        }
         return salaryCalculationMapper.selectSalaryCalculationList(query);
     }
 
@@ -80,49 +78,21 @@ public class SalaryCalculationServiceImpl implements ISalaryCalculationService
         {
             throw new RuntimeException("员工不存在: " + employeeId);
         }
+        if (isExcludedSalaryUser(user))
+        {
+            throw new RuntimeException("超级管理员和总经理不参与工资计算");
+        }
 
-        // 2. 查询该月考勤记录
-        AttendanceRecord query = new AttendanceRecord();
-        query.setEmployeeId(employeeId);
-        YearMonth ym = YearMonth.parse(month, DateTimeFormatter.ofPattern("yyyy-MM"));
-        query.setBeginClockTime(ym.atDay(1).toString());
-        query.setEndClockTime(ym.atEndOfMonth().toString());
-        List<AttendanceRecord> records = attendanceRecordMapper.selectAttendanceRecordList(query);
-
+        // 2. 查询该员工当月已有工资设置，保留底薪、应出勤、加班等人工维护字段
         SalaryCalculation existingCalc = salaryCalculationMapper.selectByEmployeeAndMonth(buildEmployeeMonthQuery(employeeId, month));
-        boolean hasImportedMonth = attendanceImportLogMapper.countByImportMonth(month) > 0;
-        boolean useImportedSummary = shouldUseImportedSummary(existingCalc, hasImportedMonth);
 
-        // 3. 统计考勤数据（无打卡明细时回退到已导入的月度汇总）
-        BigDecimal actualDays;
-        int lateCount;
-        int earlyLeaveCount;
-        int missedPunchCount;
-        int absentDays;
-        if (useImportedSummary && existingCalc != null && existingCalc.getActualDays() != null)
-        {
-            actualDays = existingCalc.getActualDays();
-            lateCount = existingCalc.getLateCount();
-            earlyLeaveCount = existingCalc.getEarlyLeaveCount();
-            missedPunchCount = existingCalc.getMissedPunchCount();
-            absentDays = existingCalc.getAbsentDays();
-        }
-        else if ((records == null || records.isEmpty()) && existingCalc != null && existingCalc.getActualDays() != null)
-        {
-            actualDays = existingCalc.getActualDays();
-            lateCount = existingCalc.getLateCount();
-            earlyLeaveCount = existingCalc.getEarlyLeaveCount();
-            missedPunchCount = existingCalc.getMissedPunchCount();
-            absentDays = existingCalc.getAbsentDays();
-        }
-        else
-        {
-            actualDays = countActualDays(records);
-            lateCount = countByStatus(records, 1L);
-            earlyLeaveCount = countByStatus(records, 2L);
-            missedPunchCount = countMissedPunch(records);
-            absentDays = countByStatus(records, 4L);
-        }
+        // 3. 工资考勤数据统一取自考勤统计月报，不再读取工资模块的考勤导入汇总
+        Map<String, Object> monthlyReportRow = attendanceStatisticsService.getMonthlyReportRow(employeeId, month);
+        BigDecimal actualDays = resolveSalaryAttendanceDays(monthlyReportRow);
+        int lateCount = toInt(monthlyReportRow.get("lateCount"));
+        int earlyLeaveCount = toInt(monthlyReportRow.get("earlyLeaveCount"));
+        int missedPunchCount = toInt(monthlyReportRow.get("missedPunchCount"));
+        int absentDays = toInt(monthlyReportRow.get("absentDays"));
 
         BigDecimal baseSalary = (existingCalc != null && existingCalc.getBaseSalary() != null
                 && existingCalc.getBaseSalary().compareTo(BigDecimal.ZERO) > 0)
@@ -184,6 +154,11 @@ public class SalaryCalculationServiceImpl implements ISalaryCalculationService
         {
             try
             {
+                SysUser fullUser = sysUserMapper.selectUserById(user.getUserId());
+                if (isExcludedSalaryUser(fullUser))
+                {
+                    continue;
+                }
                 calculateSalary(user.getUserId(), month);
                 count++;
             }
@@ -206,6 +181,54 @@ public class SalaryCalculationServiceImpl implements ISalaryCalculationService
             throw new RuntimeException("工资记录不存在: " + id);
         }
         return calculateSalary(existing.getEmployeeId(), existing.getMonth());
+    }
+
+    @Override
+    @Transactional
+    public SalaryCalculation recalculateExistingSalary(Long employeeId, String month)
+    {
+        SalaryCalculation existing = salaryCalculationMapper.selectByEmployeeAndMonth(buildEmployeeMonthQuery(employeeId, month));
+        if (existing == null)
+        {
+            return null;
+        }
+        return calculateSalary(employeeId, month);
+    }
+
+    @Override
+    @Transactional
+    public int syncCalculationsByMonth(String month)
+    {
+        if (month == null || month.trim().isEmpty())
+        {
+            return 0;
+        }
+        SysUser userQuery = new SysUser();
+        userQuery.setStatus("0");
+        List<SysUser> users = sysUserMapper.selectUserList(userQuery);
+        int count = 0;
+        for (SysUser user : users)
+        {
+            if (user == null || user.getUserId() == null)
+            {
+                continue;
+            }
+            try
+            {
+                SysUser fullUser = sysUserMapper.selectUserById(user.getUserId());
+                if (isExcludedSalaryUser(fullUser))
+                {
+                    continue;
+                }
+                calculateSalary(user.getUserId(), month);
+                count++;
+            }
+            catch (Exception e)
+            {
+                log.warn("同步员工[{}] {} 工资失败: {}", user.getNickName(), month, e.getMessage());
+            }
+        }
+        return count;
     }
 
     @Override
@@ -446,17 +469,74 @@ public class SalaryCalculationServiceImpl implements ISalaryCalculationService
         return query;
     }
 
-    private boolean shouldUseImportedSummary(SalaryCalculation existingCalc, boolean hasImportedMonth)
+    private boolean isExcludedSalaryUser(SysUser user)
     {
-        if (existingCalc == null)
+        if (user == null)
         {
             return false;
         }
-        String remark = existingCalc.getRemark();
-        if (remark != null && remark.contains(IMPORT_REMARK_MARKER))
+        List<SysRole> roles = user.getRoles();
+        if (roles == null || roles.isEmpty())
         {
-            return true;
+            return false;
         }
-        return hasImportedMonth;
+        return roles.stream()
+                .map(SysRole::getRoleKey)
+                .filter(Objects::nonNull)
+                .anyMatch(EXCLUDED_SALARY_ROLE_KEYS::contains);
+    }
+
+    private BigDecimal resolveSalaryAttendanceDays(Map<String, Object> monthlyReportRow)
+    {
+        BigDecimal deemedDays = toBigDecimal(monthlyReportRow.get("deemedDays"));
+        if (deemedDays.compareTo(BigDecimal.ZERO) > 0)
+        {
+            return deemedDays;
+        }
+        return toBigDecimal(monthlyReportRow.get("actualDays"));
+    }
+
+    private BigDecimal toBigDecimal(Object value)
+    {
+        if (value == null)
+        {
+            return BigDecimal.ZERO;
+        }
+        if (value instanceof BigDecimal)
+        {
+            return (BigDecimal) value;
+        }
+        if (value instanceof Number)
+        {
+            return BigDecimal.valueOf(((Number) value).doubleValue()).setScale(1, RoundingMode.HALF_UP);
+        }
+        try
+        {
+            return new BigDecimal(String.valueOf(value)).setScale(1, RoundingMode.HALF_UP);
+        }
+        catch (Exception e)
+        {
+            return BigDecimal.ZERO;
+        }
+    }
+
+    private int toInt(Object value)
+    {
+        if (value == null)
+        {
+            return 0;
+        }
+        if (value instanceof Number)
+        {
+            return ((Number) value).intValue();
+        }
+        try
+        {
+            return Integer.parseInt(String.valueOf(value));
+        }
+        catch (Exception e)
+        {
+            return 0;
+        }
     }
 }

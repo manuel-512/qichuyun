@@ -5,6 +5,7 @@ import java.util.stream.Collectors;
 import java.time.LocalTime;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
+import com.ruoyi.common.utils.AttendanceUtils;
 import com.ruoyi.common.utils.DateUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -14,7 +15,7 @@ import com.ruoyi.system.service.IGpsTrackService;
 import com.ruoyi.system.service.IAttendanceConfigService;
 
 /**
- * GPS轨迹Service业务层处�?
+ * GPS轨迹Service业务层处理
  *
  * @author 伊甸
  * @date 2026-02-27
@@ -53,10 +54,10 @@ public class GpsTrackServiceImpl implements IGpsTrackService
         LocalTime afternoonStart = parseConfigTime("pm_start_time", "13:30:00");
         return list.stream().filter(track -> {
             if (track.getRecordTime() == null) return false;
-            LocalTime time = track.getRecordTime().toInstant()
-                .atZone(java.time.ZoneId.systemDefault()).toLocalTime();
-            return (time.isAfter(workStart) && time.isBefore(morningEnd)) ||
-                   (time.isAfter(afternoonStart) && time.isBefore(workEnd));
+            LocalTime time = AttendanceUtils.toMinute(track.getRecordTime().toInstant()
+                .atZone(java.time.ZoneId.systemDefault()).toLocalTime());
+            return (!time.isBefore(workStart) && !time.isAfter(morningEnd)) ||
+                   (!time.isBefore(afternoonStart) && !time.isAfter(workEnd));
         }).collect(Collectors.toList());
     }
 

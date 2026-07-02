@@ -39,6 +39,12 @@
         where id = #{id}
     </select>
 
+    <select id="selectAudioAnalysisRecordByFollowId" parameterType="Long" resultMap="AudioAnalysisRecordResult">
+        <include refid="selectAudioAnalysisRecordVo"/>
+        where synced_follow_id = #{followId}
+        limit 1
+    </select>
+
     <insert id="insertAudioAnalysisRecord" parameterType="AudioAnalysisRecord" useGeneratedKeys="true" keyProperty="id">
         insert into audio_analysis_record
         <trim prefix="(" suffix=")" suffixOverrides=",">

@@ -6,6 +6,7 @@ import org.springframework.stereotype.Service;
 import com.ruoyi.system.domain.salary.SalaryCalculation;
 import com.ruoyi.system.domain.salary.SalaryStatisticsVo;
 import com.ruoyi.system.mapper.SalaryCalculationMapper;
+import com.ruoyi.system.service.ISalaryCalculationService;
 import com.ruoyi.system.service.ISalaryReportService;
 
 /**
@@ -19,6 +20,9 @@ public class SalaryReportServiceImpl implements ISalaryReportService
     @Autowired
     private SalaryCalculationMapper salaryCalculationMapper;
 
+    @Autowired
+    private ISalaryCalculationService salaryCalculationService;
+
     @Override
     public List<SalaryCalculation> personalReport(Long employeeId)
     {
@@ -28,6 +32,7 @@ public class SalaryReportServiceImpl implements ISalaryReportService
     @Override
     public List<SalaryCalculation> deptReport(String deptName, String month)
     {
+        salaryCalculationService.syncCalculationsByMonth(month);
         SalaryCalculation query = new SalaryCalculation();
         query.setDeptName(deptName);
         query.setMonth(month);
@@ -38,6 +43,7 @@ public class SalaryReportServiceImpl implements ISalaryReportService
     @Override
     public List<SalaryCalculation> companyReport(String month)
     {
+        salaryCalculationService.syncCalculationsByMonth(month);
         SalaryCalculation query = new SalaryCalculation();
         query.setMonth(month);
         query.setStatus("0");
@@ -47,12 +53,14 @@ public class SalaryReportServiceImpl implements ISalaryReportService
     @Override
     public SalaryStatisticsVo companyStatistics(String month)
     {
+        salaryCalculationService.syncCalculationsByMonth(month);
         return salaryCalculationMapper.selectCompanyStatistics(month);
     }
 
     @Override
     public List<SalaryStatisticsVo> deptStatistics(String month)
     {
+        salaryCalculationService.syncCalculationsByMonth(month);
         return salaryCalculationMapper.selectDeptStatistics(month);
     }
 }

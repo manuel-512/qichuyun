@@ -25,6 +25,22 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         </where>
     </select>
 
+    <select id="selectActiveByDeviceToken" parameterType="String" resultMap="UserDeviceResult">
+        SELECT * FROM user_device
+        WHERE device_token = #{deviceToken}
+          AND is_active = 1
+        ORDER BY last_login_time DESC, id DESC
+        LIMIT 1
+    </select>
+
+    <select id="selectLatestActiveByUserId" parameterType="Long" resultMap="UserDeviceResult">
+        SELECT * FROM user_device
+        WHERE user_id = #{userId}
+          AND is_active = 1
+        ORDER BY last_login_time DESC, id DESC
+        LIMIT 1
+    </select>
+
     <insert id="insertOrUpdateUserDevice" parameterType="com.ruoyi.system.domain.UserDevice">
         INSERT INTO user_device (user_id, device_token, device_type, device_model, app_version, is_active, last_login_time)
         VALUES (#{userId}, #{deviceToken}, #{deviceType}, #{deviceModel}, #{appVersion}, #{isActive}, #{lastLoginTime})

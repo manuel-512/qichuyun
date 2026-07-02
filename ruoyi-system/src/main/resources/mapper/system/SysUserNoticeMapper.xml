@@ -19,10 +19,36 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         values (#{userId}, #{title}, #{content}, #{type}, #{status}, #{createTime})
     </insert>
 
+    <sql id="excludeAdminManagerGeneralApprovalNotice">
+        and not (
+            exists (
+                select 1
+                from sys_user_role ur
+                inner join sys_role r on r.role_id = ur.role_id
+                where ur.user_id = #{userId}
+                  and r.role_key = 'admin_manager'
+            )
+            and not exists (
+                select 1
+                from sys_user_role ur
+                inner join sys_role r on r.role_id = ur.role_id
+                where ur.user_id = #{userId}
+                  and r.role_key in ('admin', 'general_manager')
+            )
+            and (
+                title like '%待总经理审批%'
+                or content like '%待总经理审批%'
+                or title like '%等待总经理审批%'
+                or content like '%等待总经理审批%'
+            )
+        )
+    </sql>
+
     <select id="selectUserNoticeList" parameterType="SysUserNotice" resultMap="SysUserNoticeResult">
         select notice_id, user_id, title, content, type, status, create_time
         from sys_user_notice
         where user_id = #{userId}
+        <include refid="excludeAdminManagerGeneralApprovalNotice"/>
         <if test="type != null and type != ''">
             and type = #{type}
         </if>
@@ -48,6 +74,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <select id="selectUnreadCount" resultType="int">
         select count(1) from sys_user_notice
         where user_id = #{userId} and status = '0'
+        <include refid="excludeAdminManagerGeneralApprovalNotice"/>
     </select>
 
     <delete id="deleteByUserAndIds">

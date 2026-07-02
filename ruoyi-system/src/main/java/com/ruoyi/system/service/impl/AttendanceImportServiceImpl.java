@@ -360,7 +360,8 @@ public class AttendanceImportServiceImpl implements IAttendanceImportService
 
         if (number != null && isZero(number))
         {
-            if (hasFill && fillColor == IndexedColors.ROSE.getIndex()) return ParsedCell.of(5L, 1);
+            if (hasFill && fillColor == IndexedColors.YELLOW.getIndex()) return ParsedCell.of(5L, 1);
+            if (hasFill && fillColor == IndexedColors.LIGHT_BLUE.getIndex()) return ParsedCell.of(3L, 1);
             return ParsedCell.of(4L, 1);
         }
 
@@ -368,10 +369,11 @@ public class AttendanceImportServiceImpl implements IAttendanceImportService
         {
             int recordCount = isOne(number) ? 2 : 1;
             if (!hasFill) return ParsedCell.of(6L, recordCount);
-            if (fillColor == IndexedColors.LIGHT_ORANGE.getIndex()) return ParsedCell.of(0L, recordCount);
+            if (fillColor == IndexedColors.LIGHT_ORANGE.getIndex()) return ParsedCell.of(6L, recordCount);
             if (fillColor == IndexedColors.CORAL.getIndex()) return ParsedCell.of(1L, recordCount);
-            if (fillColor == IndexedColors.YELLOW.getIndex()) return ParsedCell.of(3L, recordCount);
-            if (fillColor == IndexedColors.ROSE.getIndex()) return ParsedCell.of(5L, 1);
+            if (fillColor == IndexedColors.LIGHT_BLUE.getIndex()) return ParsedCell.of(3L, recordCount);
+            if (fillColor == IndexedColors.ROSE.getIndex()) return ParsedCell.of(0L, recordCount);
+            if (fillColor == IndexedColors.YELLOW.getIndex()) return ParsedCell.of(5L, 1);
             return ParsedCell.of(0L, recordCount);
         }
 

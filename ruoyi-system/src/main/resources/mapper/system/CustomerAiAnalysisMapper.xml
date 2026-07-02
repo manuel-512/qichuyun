@@ -68,4 +68,68 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         select distinct customer_id from customer_ai_analysis
     </select>
 
+    <select id="selectScheduledRefreshCustomerIds" resultType="Long">
+        select ci.id
+        from customer_info ci
+        left join customer_ai_analysis ca on ca.customer_id = ci.id
+        where (ci.is_in_pool = 0 or ci.is_in_pool is null)
+          and (ci.customer_status is null or ci.customer_status != 4)
+          and (
+            ca.id is null
+            or ca.analyzed_at is null
+            or (ci.update_time is not null and ci.update_time &gt; ca.analyzed_at)
+            or exists (
+                select 1
+                from customer_follow_record fr
+                where fr.customer_id = ci.id
+                  and coalesce(fr.follow_time, fr.update_time, fr.create_time) &gt; ca.analyzed_at
+                limit 1
+            )
+            or exists (
+                select 1
+                from audio_analysis_record ar
+                where ar.customer_id = ci.id
+                  and ar.status = 'completed'
+                  and ar.ai_analysis is not null
+                  and ar.ai_analysis != ''
+                  and ar.create_time &gt; ca.analyzed_at
+                limit 1
+            )
+            or (
+                ca.ai_level in ('A', 'B')
+                and ca.analyzed_at &lt; date_sub(now(), interval #{highPriorityDays} day)
+            )
+            or (
+                coalesce(ci.last_follow_time, ci.update_time, ci.create_time) &gt;= date_sub(now(), interval 30 day)
+                and ca.analyzed_at &lt; date_sub(now(), interval #{activeDays} day)
+            )
+            or (
+                coalesce(ci.last_follow_time, ci.update_time, ci.create_time) &gt;= date_sub(now(), interval 90 day)
+                and ca.analyzed_at &lt; date_sub(now(), interval #{normalDays} day)
+            )
+            or (
+                coalesce(ci.last_follow_time, ci.update_time, ci.create_time) &lt; date_sub(now(), interval 90 day)
+                and ca.analyzed_at &lt; date_sub(now(), interval #{silentDays} day)
+            )
+          )
+        order by
+          case
+            when ca.id is null or ca.analyzed_at is null then 0
+            when (ci.update_time is not null and ci.update_time &gt; ca.analyzed_at) then 1
+            when exists (
+                select 1
+                from customer_follow_record fr
+                where fr.customer_id = ci.id
+                  and coalesce(fr.follow_time, fr.update_time, fr.create_time) &gt; ca.analyzed_at
+                limit 1
+            ) then 2
+            when ca.ai_level in ('A', 'B') then 3
+            when coalesce(ci.last_follow_time, ci.update_time, ci.create_time) &gt;= date_sub(now(), interval 30 day) then 4
+            else 5
+          end,
+          coalesce(ci.last_follow_time, ci.update_time, ci.create_time) desc,
+          ci.id asc
+        limit #{limit}
+    </select>
+
 </mapper>

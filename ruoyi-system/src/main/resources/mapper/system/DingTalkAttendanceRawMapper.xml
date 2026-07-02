@@ -1,0 +1,152 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.DingTalkAttendanceRawMapper">
+
+    <resultMap type="DingTalkAttendanceRaw" id="DingTalkAttendanceRawResult">
+        <id property="id" column="id" />
+        <result property="recordKey" column="record_key" />
+        <result property="userId" column="user_id" />
+        <result property="corpId" column="corp_id" />
+        <result property="dingUserId" column="ding_userid" />
+        <result property="checkType" column="check_type" />
+        <result property="sourceType" column="source_type" />
+        <result property="timeResult" column="time_result" />
+        <result property="locationResult" column="location_result" />
+        <result property="approveId" column="approve_id" />
+        <result property="procInstId" column="proc_inst_id" />
+        <result property="userCheckTime" column="user_check_time" />
+        <result property="baseCheckTime" column="base_check_time" />
+        <result property="workDate" column="work_date" />
+        <result property="gpsLat" column="gps_lat" />
+        <result property="gpsLng" column="gps_lng" />
+        <result property="address" column="address" />
+        <result property="deviceId" column="device_id" />
+        <result property="syncLogId" column="sync_log_id" />
+        <result property="localRecordId" column="local_record_id" />
+        <result property="interpretStatus" column="interpret_status" />
+        <result property="interpretError" column="interpret_error" />
+        <result property="interpretedTime" column="interpreted_time" />
+        <result property="rawPayload" column="raw_payload" />
+        <result property="createTime" column="create_time" />
+        <result property="updateTime" column="update_time" />
+    </resultMap>
+
+    <sql id="selectAttendanceRawVo">
+        select id, record_key, user_id, corp_id, ding_userid, check_type, source_type,
+               time_result, location_result, approve_id, proc_inst_id, user_check_time,
+               base_check_time, work_date, gps_lat, gps_lng, address, device_id,
+               sync_log_id, local_record_id, interpret_status, interpret_error,
+               interpreted_time, raw_payload, create_time, update_time
+        from dingtalk_attendance_raw
+    </sql>
+
+    <select id="selectById" parameterType="Long" resultMap="DingTalkAttendanceRawResult">
+        <include refid="selectAttendanceRawVo" />
+        where id = #{id}
+    </select>
+
+    <select id="selectByRecordKey" parameterType="String" resultMap="DingTalkAttendanceRawResult">
+        <include refid="selectAttendanceRawVo" />
+        where record_key = #{recordKey}
+        limit 1
+    </select>
+
+    <select id="selectList" parameterType="DingTalkAttendanceRaw" resultMap="DingTalkAttendanceRawResult">
+        <include refid="selectAttendanceRawVo" />
+        <where>
+            <if test="userId != null">and user_id = #{userId}</if>
+            <if test="corpId != null and corpId != ''">and corp_id = #{corpId}</if>
+            <if test="dingUserId != null and dingUserId != ''">and ding_userid = #{dingUserId}</if>
+            <if test="checkType != null and checkType != ''">and check_type = #{checkType}</if>
+            <if test="timeResult != null and timeResult != ''">and time_result = #{timeResult}</if>
+            <if test="locationResult != null and locationResult != ''">and location_result = #{locationResult}</if>
+            <if test="interpretStatus != null and interpretStatus != ''">and interpret_status = #{interpretStatus}</if>
+            <if test="beginWorkDate != null and beginWorkDate != '' and endWorkDate != null and endWorkDate != ''">
+                and work_date between #{beginWorkDate} and #{endWorkDate}
+            </if>
+        </where>
+        order by user_check_time desc, id desc
+    </select>
+
+    <insert id="insert" parameterType="DingTalkAttendanceRaw" useGeneratedKeys="true" keyProperty="id">
+        insert into dingtalk_attendance_raw (
+            record_key, user_id, corp_id, ding_userid, check_type, source_type,
+            time_result, location_result, approve_id, proc_inst_id, user_check_time,
+            base_check_time, work_date, gps_lat, gps_lng, address, device_id,
+            sync_log_id, raw_payload, create_time
+        ) values (
+            #{recordKey}, #{userId}, #{corpId}, #{dingUserId}, #{checkType}, #{sourceType},
+            #{timeResult}, #{locationResult}, #{approveId}, #{procInstId}, #{userCheckTime},
+            #{baseCheckTime}, #{workDate}, #{gpsLat}, #{gpsLng}, #{address}, #{deviceId},
+            #{syncLogId}, #{rawPayload}, sysdate()
+        )
+    </insert>
+
+    <update id="update" parameterType="DingTalkAttendanceRaw">
+        update dingtalk_attendance_raw
+        <set>
+            <if test="userId != null">user_id = #{userId},</if>
+            <if test="checkType != null">check_type = #{checkType},</if>
+            <if test="sourceType != null">source_type = #{sourceType},</if>
+            <if test="timeResult != null">time_result = #{timeResult},</if>
+            <if test="locationResult != null">location_result = #{locationResult},</if>
+            <if test="approveId != null">approve_id = #{approveId},</if>
+            <if test="procInstId != null">proc_inst_id = #{procInstId},</if>
+            <if test="userCheckTime != null">user_check_time = #{userCheckTime},</if>
+            <if test="baseCheckTime != null">base_check_time = #{baseCheckTime},</if>
+            <if test="workDate != null">work_date = #{workDate},</if>
+            <if test="gpsLat != null">gps_lat = #{gpsLat},</if>
+            <if test="gpsLng != null">gps_lng = #{gpsLng},</if>
+            <if test="address != null">address = #{address},</if>
+            <if test="deviceId != null">device_id = #{deviceId},</if>
+            <if test="syncLogId != null">sync_log_id = #{syncLogId},</if>
+            <if test="rawPayload != null">raw_payload = #{rawPayload},</if>
+            update_time = sysdate()
+        </set>
+        where id = #{id}
+    </update>
+
+    <insert id="upsert" parameterType="DingTalkAttendanceRaw">
+        insert into dingtalk_attendance_raw (
+            record_key, user_id, corp_id, ding_userid, check_type, source_type,
+            time_result, location_result, approve_id, proc_inst_id, user_check_time,
+            base_check_time, work_date, gps_lat, gps_lng, address, device_id,
+            sync_log_id, raw_payload, create_time
+        ) values (
+            #{recordKey}, #{userId}, #{corpId}, #{dingUserId}, #{checkType}, #{sourceType},
+            #{timeResult}, #{locationResult}, #{approveId}, #{procInstId}, #{userCheckTime},
+            #{baseCheckTime}, #{workDate}, #{gpsLat}, #{gpsLng}, #{address}, #{deviceId},
+            #{syncLogId}, #{rawPayload}, sysdate()
+        )
+        on duplicate key update
+            user_id = values(user_id),
+            check_type = values(check_type),
+            source_type = values(source_type),
+            time_result = values(time_result),
+            location_result = values(location_result),
+            approve_id = values(approve_id),
+            proc_inst_id = values(proc_inst_id),
+            user_check_time = values(user_check_time),
+            base_check_time = values(base_check_time),
+            work_date = values(work_date),
+            gps_lat = values(gps_lat),
+            gps_lng = values(gps_lng),
+            address = values(address),
+            device_id = values(device_id),
+            sync_log_id = values(sync_log_id),
+            raw_payload = values(raw_payload),
+            update_time = sysdate()
+    </insert>
+
+    <update id="updateInterpretResult" parameterType="DingTalkAttendanceRaw">
+        update dingtalk_attendance_raw
+        set local_record_id = #{localRecordId},
+            interpret_status = #{interpretStatus},
+            interpret_error = #{interpretError},
+            interpreted_time = sysdate(),
+            update_time = sysdate()
+        where id = #{id}
+    </update>
+</mapper>

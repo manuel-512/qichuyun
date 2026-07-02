@@ -1,0 +1,176 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.AttendanceTrackSessionMapper">
+
+    <resultMap type="AttendanceTrackSession" id="AttendanceTrackSessionResult">
+        <result property="id" column="id" />
+        <result property="employeeId" column="employee_id" />
+        <result property="employeeName" column="employee_name" />
+        <result property="deptId" column="dept_id" />
+        <result property="deptName" column="dept_name" />
+        <result property="trackDate" column="track_date" />
+        <result property="status" column="status" />
+        <result property="source" column="source" />
+        <result property="startTime" column="start_time" />
+        <result property="endTime" column="end_time" />
+        <result property="lastHeartbeatTime" column="last_heartbeat_time" />
+        <result property="expectedEndTime" column="expected_end_time" />
+        <result property="heartbeatTimeoutSeconds" column="heartbeat_timeout_seconds" />
+        <result property="pointCount" column="point_count" />
+        <result property="startReason" column="start_reason" />
+        <result property="closeReason" column="close_reason" />
+        <result property="interruptReason" column="interrupt_reason" />
+        <result property="processStatus" column="process_status" />
+        <result property="processBy" column="process_by" />
+        <result property="processTime" column="process_time" />
+        <result property="processRemark" column="process_remark" />
+        <result property="remark" column="remark" />
+        <result property="createTime" column="create_time" />
+        <result property="updateTime" column="update_time" />
+    </resultMap>
+
+    <sql id="selectAttendanceTrackSessionVo">
+        select id, employee_id, employee_name, dept_id, dept_name, track_date, status, source,
+               start_time, end_time, last_heartbeat_time, expected_end_time, heartbeat_timeout_seconds,
+               point_count, start_reason, close_reason, interrupt_reason, process_status, process_by,
+               process_time, process_remark, remark, create_time, update_time
+        from attendance_track_session
+    </sql>
+
+    <select id="selectAttendanceTrackSessionById" parameterType="Long" resultMap="AttendanceTrackSessionResult">
+        <include refid="selectAttendanceTrackSessionVo" />
+        where id = #{id}
+    </select>
+
+    <select id="selectOpenSessionByEmployeeAndDate" resultMap="AttendanceTrackSessionResult">
+        <include refid="selectAttendanceTrackSessionVo" />
+        where employee_id = #{employeeId}
+          and track_date = #{trackDate}
+          and status in ('tracking', 'paused', 'interrupted')
+        order by id desc
+        limit 1
+    </select>
+
+    <select id="selectAttendanceTrackSessionList" parameterType="AttendanceTrackSession" resultMap="AttendanceTrackSessionResult">
+        <include refid="selectAttendanceTrackSessionVo" />
+        <where>
+            <if test="employeeId != null">and employee_id = #{employeeId}</if>
+            <if test="employeeName != null and employeeName != ''">and employee_name like concat('%', #{employeeName}, '%')</if>
+            <if test="deptId != null">and dept_id = #{deptId}</if>
+            <if test="status != null and status != ''">and status = #{status}</if>
+            <if test="source != null and source != ''">and source = #{source}</if>
+            <if test="processStatus != null and processStatus != ''">and process_status = #{processStatus}</if>
+            <if test="beginTrackDate != null and beginTrackDate != '' and endTrackDate != null and endTrackDate != ''">
+                and track_date between #{beginTrackDate} and #{endTrackDate}
+            </if>
+        </where>
+        order by track_date desc, id desc
+    </select>
+
+    <insert id="insertAttendanceTrackSession" parameterType="AttendanceTrackSession" useGeneratedKeys="true" keyProperty="id">
+        insert into attendance_track_session
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="employeeId != null">employee_id,</if>
+            <if test="employeeName != null">employee_name,</if>
+            <if test="deptId != null">dept_id,</if>
+            <if test="deptName != null">dept_name,</if>
+            <if test="trackDate != null">track_date,</if>
+            <if test="status != null">status,</if>
+            <if test="source != null">source,</if>
+            <if test="startTime != null">start_time,</if>
+            <if test="endTime != null">end_time,</if>
+            <if test="lastHeartbeatTime != null">last_heartbeat_time,</if>
+            <if test="expectedEndTime != null">expected_end_time,</if>
+            <if test="heartbeatTimeoutSeconds != null">heartbeat_timeout_seconds,</if>
+            <if test="pointCount != null">point_count,</if>
+            <if test="startReason != null">start_reason,</if>
+            <if test="closeReason != null">close_reason,</if>
+            <if test="interruptReason != null">interrupt_reason,</if>
+            <if test="processStatus != null">process_status,</if>
+            <if test="remark != null">remark,</if>
+            create_time,
+        </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="employeeId != null">#{employeeId},</if>
+            <if test="employeeName != null">#{employeeName},</if>
+            <if test="deptId != null">#{deptId},</if>
+            <if test="deptName != null">#{deptName},</if>
+            <if test="trackDate != null">#{trackDate},</if>
+            <if test="status != null">#{status},</if>
+            <if test="source != null">#{source},</if>
+            <if test="startTime != null">#{startTime},</if>
+            <if test="endTime != null">#{endTime},</if>
+            <if test="lastHeartbeatTime != null">#{lastHeartbeatTime},</if>
+            <if test="expectedEndTime != null">#{expectedEndTime},</if>
+            <if test="heartbeatTimeoutSeconds != null">#{heartbeatTimeoutSeconds},</if>
+            <if test="pointCount != null">#{pointCount},</if>
+            <if test="startReason != null">#{startReason},</if>
+            <if test="closeReason != null">#{closeReason},</if>
+            <if test="interruptReason != null">#{interruptReason},</if>
+            <if test="processStatus != null">#{processStatus},</if>
+            <if test="remark != null">#{remark},</if>
+            sysdate(),
+        </trim>
+    </insert>
+
+    <update id="updateAttendanceTrackSession" parameterType="AttendanceTrackSession">
+        update attendance_track_session
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="status != null">status = #{status},</if>
+            <if test="endTime != null">end_time = #{endTime},</if>
+            <if test="lastHeartbeatTime != null">last_heartbeat_time = #{lastHeartbeatTime},</if>
+            <if test="expectedEndTime != null">expected_end_time = #{expectedEndTime},</if>
+            <if test="pointCount != null">point_count = #{pointCount},</if>
+            <if test="closeReason != null">close_reason = #{closeReason},</if>
+            <if test="interruptReason != null">interrupt_reason = #{interruptReason},</if>
+            <if test="processStatus != null">process_status = #{processStatus},</if>
+            <if test="processBy != null">process_by = #{processBy},</if>
+            <if test="processTime != null">process_time = #{processTime},</if>
+            <if test="processRemark != null">process_remark = #{processRemark},</if>
+            <if test="remark != null">remark = #{remark},</if>
+            update_time = sysdate(),
+        </trim>
+        where id = #{id}
+    </update>
+
+    <update id="updateHeartbeat">
+        update attendance_track_session
+        set status = #{status},
+            last_heartbeat_time = sysdate(),
+            point_count = ifnull(point_count, 0) + 1,
+            update_time = sysdate()
+        where id = #{id}
+    </update>
+
+    <update id="closeSession">
+        update attendance_track_session
+        set status = #{status},
+            end_time = sysdate(),
+            close_reason = #{closeReason},
+            update_time = sysdate()
+        where id = #{id}
+    </update>
+
+    <update id="markInterruptedSessions">
+        update attendance_track_session
+        set status = 'interrupted',
+            interrupt_reason = #{interruptReason},
+            process_status = 'pending',
+            update_time = sysdate()
+        where status in ('tracking', 'paused')
+          and last_heartbeat_time is not null
+          and timestampdiff(second, last_heartbeat_time, sysdate()) &gt; #{timeoutSeconds}
+    </update>
+
+    <update id="updateProcessStatus">
+        update attendance_track_session
+        set process_status = #{processStatus},
+            process_by = #{processBy},
+            process_time = sysdate(),
+            process_remark = #{processRemark},
+            update_time = sysdate()
+        where id = #{id}
+    </update>
+</mapper>

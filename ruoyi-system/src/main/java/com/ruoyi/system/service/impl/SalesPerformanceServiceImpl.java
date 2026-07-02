@@ -48,19 +48,27 @@ public class SalesPerformanceServiceImpl implements ISalesPerformanceService {
     private boolean canViewAllMarketingTargets() {
         return SecurityUtils.isAdmin()
             || SecurityUtils.hasRole(Constants.SUPER_ADMIN)
-            || SecurityUtils.hasRole("sales_manager")
             || SecurityUtils.hasRole("general_manager");
     }
 
     private boolean isMarketingDeptMember(SysUser user) {
-        return user != null && user.getDeptId() != null && MARKETING_DEPT_ID.equals(user.getDeptId());
+        return user != null
+            && user.getDeptId() != null
+            && MARKETING_DEPT_ID.equals(user.getDeptId())
+            && "0".equals(user.getStatus());
+    }
+
+    private List<SysUser> activeMarketingDeptUsers() {
+        SysUser userQuery = new SysUser();
+        userQuery.setDeptId(MARKETING_DEPT_ID);
+        userQuery.setStatus("0");
+        return userMapper.selectUserList(userQuery);
     }
 
     private Set<Long> marketingDeptUserIds() {
-        SysUser userQuery = new SysUser();
-        userQuery.setDeptId(MARKETING_DEPT_ID);
-        List<SysUser> users = userMapper.selectUserList(userQuery);
-        return users.stream().map(SysUser::getUserId).collect(Collectors.toCollection(HashSet::new));
+        return activeMarketingDeptUsers().stream()
+            .map(SysUser::getUserId)
+            .collect(Collectors.toCollection(HashSet::new));
     }
 
     private boolean isMarketingDeptUserId(Long userId) {
@@ -172,8 +180,11 @@ public class SalesPerformanceServiceImpl implements ISalesPerformanceService {
             return targets;
         }
         Set<Long> allowed = marketingDeptUserIds();
+        Map<Long, String> displayNames = activeMarketingDeptUsers().stream()
+            .collect(Collectors.toMap(SysUser::getUserId, SysUser::getNickName, (left, right) -> left));
         return targets.stream()
             .filter(t -> t.getUserId() != null && allowed.contains(t.getUserId()))
+            .peek(t -> t.setUserName(displayNames.getOrDefault(t.getUserId(), t.getUserName())))
             .collect(Collectors.toList());
     }
 
@@ -181,7 +192,7 @@ public class SalesPerformanceServiceImpl implements ISalesPerformanceService {
         Map<String, Object> data = new HashMap<>();
         data.put("targetId", target.getTargetId());
         data.put("userId", target.getUserId());
-        data.put("userName", target.getUserName());
+        data.put("userName", getCurrentUserName(target));
 
         if ("area".equals(targetType)) {
             data.put("q1Target", safeDecimal(target.getQ1AreaTarget()));
@@ -241,7 +252,7 @@ public class SalesPerformanceServiceImpl implements ISalesPerformanceService {
         BigDecimal annualTarget = safeDecimal(target.getAnnualAreaTarget());
 
         row.put("userId", userId);
-        row.put("userName", target.getUserName());
+        row.put("userName", getCurrentUserName(target));
         row.put("quarterlyTarget", quarterlyTarget);
         row.put("quarterlyActual", quarterlyActual);
         row.put("quarterlyCompletion", calcRate(quarterlyActual, quarterlyTarget));
@@ -301,6 +312,36 @@ public class SalesPerformanceServiceImpl implements ISalesPerformanceService {
         }
     }
 
+    private String getCurrentUserName(SalesTarget target) {
+        if (target == null || target.getUserId() == null) {
+            return target == null ? "" : target.getUserName();
+        }
+        SysUser user = userMapper.selectUserById(target.getUserId());
+        if (user != null && user.getNickName() != null && !user.getNickName().isEmpty()) {
+            return user.getNickName();
+        }
+        return target.getUserName();
+    }
+
+    private SysUser requireActiveMarketingUser(Long userId) {
+        SysUser user = userMapper.selectUserById(userId);
+        if (!isMarketingDeptMember(user)) {
+            throw new ServiceException("销售目标只能关联启用状态的招商部人员");
+        }
+        return user;
+    }
+
+    private SalesTarget findTargetByUserYear(Long userId, Integer year) {
+        if (userId == null || year == null) {
+            return null;
+        }
+        SalesTarget query = new SalesTarget();
+        query.setUserId(userId);
+        query.setYear(year);
+        List<SalesTarget> existing = targetMapper.selectSalesTargetList(query);
+        return existing.isEmpty() ? null : existing.get(0);
+    }
+
     @Override
     public int saveSalesTarget(SalesTarget salesTarget) {
         SysUser currentUser = SecurityUtils.getLoginUser().getUser();
@@ -321,9 +362,8 @@ public class SalesPerformanceServiceImpl implements ISalesPerformanceService {
                 }
             }
         } else {
-            if (salesTarget.getUserId() == null || !isMarketingDeptUserId(salesTarget.getUserId())) {
-                throw new ServiceException("销售目标只能关联招商部人员");
-            }
+            SysUser targetUser = requireActiveMarketingUser(salesTarget.getUserId());
+            salesTarget.setUserName(targetUser.getNickName());
             if (salesTarget.getTargetId() != null) {
                 SalesTarget existing = targetMapper.selectSalesTargetById(salesTarget.getTargetId());
                 if (existing == null || !isMarketingDeptUserId(existing.getUserId())) {
@@ -333,6 +373,11 @@ public class SalesPerformanceServiceImpl implements ISalesPerformanceService {
         }
 
         if (salesTarget.getTargetId() != null) {
+            return targetMapper.updateSalesTarget(salesTarget);
+        }
+        SalesTarget existing = findTargetByUserYear(salesTarget.getUserId(), salesTarget.getYear());
+        if (existing != null) {
+            salesTarget.setTargetId(existing.getTargetId());
             return targetMapper.updateSalesTarget(salesTarget);
         }
         return targetMapper.insertSalesTarget(salesTarget);
@@ -365,9 +410,7 @@ public class SalesPerformanceServiceImpl implements ISalesPerformanceService {
 
     @Override
     public void initSalesTargetsForDept(Integer year) {
-        SysUser userQuery = new SysUser();
-        userQuery.setDeptId(MARKETING_DEPT_ID);
-        List<SysUser> users = userMapper.selectUserList(userQuery);
+        List<SysUser> users = activeMarketingDeptUsers();
 
         for (SysUser user : users) {
             SalesTarget q = new SalesTarget();
@@ -375,7 +418,13 @@ public class SalesPerformanceServiceImpl implements ISalesPerformanceService {
             q.setYear(year);
             List<SalesTarget> existing = targetMapper.selectSalesTargetList(q);
 
-            if (existing.isEmpty()) {
+            if (!existing.isEmpty()) {
+                SalesTarget current = existing.get(0);
+                if (user.getNickName() != null && !user.getNickName().equals(current.getUserName())) {
+                    current.setUserName(user.getNickName());
+                    targetMapper.updateSalesTarget(current);
+                }
+            } else {
                 SalesTarget target = new SalesTarget();
                 target.setUserId(user.getUserId());
                 target.setUserName(user.getNickName());
@@ -407,9 +456,7 @@ public class SalesPerformanceServiceImpl implements ISalesPerformanceService {
 
         List<SysUser> users;
         if (global) {
-            SysUser userQuery = new SysUser();
-            userQuery.setDeptId(MARKETING_DEPT_ID);
-            users = userMapper.selectUserList(userQuery);
+            users = activeMarketingDeptUsers();
         } else {
             users = Collections.singletonList(currentUser);
         }

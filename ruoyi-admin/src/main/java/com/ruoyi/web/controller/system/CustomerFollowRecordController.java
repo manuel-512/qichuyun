@@ -63,8 +63,8 @@ public class CustomerFollowRecordController extends BaseController
     @PostMapping("/export")
     public void export(HttpServletResponse response, CustomerFollowRecord customerFollowRecord)
     {
-        List<CustomerFollowRecord> list = customerFollowRecordService.selectCustomerFollowRecordList(customerFollowRecord);
-        ExcelUtil<CustomerFollowRecord> util = new ExcelUtil<CustomerFollowRecord>(CustomerFollowRecord.class);
+        List<FollowRecordListDTO> list = customerFollowRecordService.selectLatestFollowRecordList(customerFollowRecord);
+        ExcelUtil<FollowRecordListDTO> util = new ExcelUtil<>(FollowRecordListDTO.class);
         util.exportExcel(response, list, "客户跟进记录数据");
     }
 

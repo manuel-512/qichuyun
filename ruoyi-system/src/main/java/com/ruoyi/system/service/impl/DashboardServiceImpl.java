@@ -11,17 +11,20 @@ import org.springframework.stereotype.Service;
 import com.ruoyi.common.utils.SecurityUtils;
 import com.ruoyi.common.core.domain.entity.SysUser;
 import com.ruoyi.system.mapper.DashboardMapper;
+import com.ruoyi.system.service.ICustomerReminderService;
 import com.ruoyi.system.service.IDashboardService;
+import com.ruoyi.system.service.IParkEntryService;
 import com.ruoyi.system.service.ITodoTaskService;
 import com.ruoyi.system.domain.TodoTask;
+import com.ruoyi.system.service.helper.CustomerVisibilityHelper;
 
 /**
  * 仪表盘 Service 实现
  *
  * 权限矩阵（与补卡/调休/请假审批体系对齐）：
- * - 有审批权限(1,2,3,4): 全局视角，全公司待审批 + 全部客户统计
- * - 部门主管(5,7): 个人视角（无审批权），客户统计为部门级
- * - 普通员工(6,8,9): 个人视角，仅看自己申请 + 个人统计
+ * - 有审批权限(1,2,3): 全局视角，全公司待审批 + 全部客户统计
+ * - 部门主管(5,7): 个人视角（无审批权），客户统计与客户列表权限保持一致
+ * - 其他角色: 个人视角，仅看自己申请 + 个人统计
  */
 @Service
 public class DashboardServiceImpl implements IDashboardService
@@ -33,10 +36,17 @@ public class DashboardServiceImpl implements IDashboardService
     @Autowired
     private ITodoTaskService todoTaskService;
 
-    /** 拥有全公司审批权限的角色（超管+总经理+行政部主管+行政部员工） */
-    private static final Set<Long> APPROVAL_ROLE_IDS = Set.of(1L, 2L, 3L, 4L);
-    /** 部门主管角色（有部门级客户统计视角，但无审批权） */
-    private static final Set<Long> DEPT_MANAGER_ROLE_IDS = Set.of(5L, 7L);
+    @Autowired
+    private ICustomerReminderService customerReminderService;
+
+    @Autowired
+    private IParkEntryService parkEntryService;
+
+    @Autowired
+    private CustomerVisibilityHelper customerVisibilityHelper;
+
+    /** 拥有全公司审批权限的角色（超管+总经理+行政部主管） */
+    private static final Set<Long> APPROVAL_ROLE_IDS = Set.of(1L, 2L, 3L);
 
     @Override
     public Map<String, Object> getDashboardData()
@@ -54,23 +64,14 @@ public class DashboardServiceImpl implements IDashboardService
 
         // 审批权限判定（与补卡/调休/请假审批体系对齐）
         boolean hasApprovalAuth = roleIds.stream().anyMatch(APPROVAL_ROLE_IDS::contains);
-        boolean isDeptManager = roleIds.stream().anyMatch(DEPT_MANAGER_ROLE_IDS::contains);
-
-        log.info("hasApprovalAuth: {}, isDeptManager: {}", hasApprovalAuth, isDeptManager);
+        log.info("hasApprovalAuth: {}", hasApprovalAuth);
 
         // roleLevel 传给前端，控制"待审批/待处理"标签、"审批处理"快捷入口等UI展示
         String roleLevel = hasApprovalAuth ? "global" : "personal";
         log.info("roleLevel: {}", roleLevel);
 
-        // 客户统计范围（与审批权限解耦）：审批角色看全公司，部门主管看本部门，其他看个人
-        String customerScope;
-        if (hasApprovalAuth) {
-            customerScope = "global";
-        } else if (isDeptManager) {
-            customerScope = "dept";
-        } else {
-            customerScope = "personal";
-        }
+        // 客户统计范围与客户列表权限保持一致：超管/总经理/行政主管看全量，其余仅看本人客户。
+        String customerScope = customerVisibilityHelper.hasGlobalCustomerDataScope() ? "global" : "personal";
 
         Map<String, Object> result = new HashMap<>();
         result.put("roleLevel", roleLevel);
@@ -137,9 +138,9 @@ public class DashboardServiceImpl implements IDashboardService
         int pendingCount;
         if ("global".equals(roleLevel)) {
             // 审批人角色：仅统计待审批数量（status = 0）
-            pendingCount = dashboardMapper.selectPendingCountAll(userId);
+            pendingCount = dashboardMapper.selectPendingCountAll(userId, shouldHideGeneralManagerApproval());
         } else {
-            // 普通员工/部门主管：只统计自己的未读通知
+            // 非全局审批角色：只统计自己的未读通知
             pendingCount = dashboardMapper.selectMyNotifyCount(userId);
         }
         stats.put("pendingCount", pendingCount);
@@ -160,7 +161,7 @@ public class DashboardServiceImpl implements IDashboardService
         if ("global".equals(roleLevel)) {
             log.info("用户是审批人，查询待审批列表");
             // 审批人：显示待审批列表（status = 0）
-            List<Map<String, Object>> pendingList = dashboardMapper.selectPendingListAll(userId);
+            List<Map<String, Object>> pendingList = dashboardMapper.selectPendingListAll(userId, shouldHideGeneralManagerApproval());
             log.info("待审批列表查询结果: {} 条", pendingList.size());
             for (Map<String, Object> item : pendingList) {
                 item.put("source", "pending");
@@ -174,8 +175,8 @@ public class DashboardServiceImpl implements IDashboardService
                 allItems.add(item);
             }
         } else {
-            log.info("用户是普通员工，查询审批结果通知");
-            // 普通员工：显示审批结果通知（status = 1,2）
+            log.info("用户是非全局审批角色，查询审批结果通知");
+            // 非全局审批角色：显示审批结果通知（status = 1,2）
             List<Map<String, Object>> notifyList = dashboardMapper.selectMyNotifyList(userId);
             log.info("审批结果通知查询结果: {} 条", notifyList.size());
             for (Map<String, Object> item : notifyList) {
@@ -201,6 +202,8 @@ public class DashboardServiceImpl implements IDashboardService
             }
         }
 
+        addBusinessTodoItems(allItems, userId);
+
         log.info("allItems 数量: {}", allItems.size());
         
         // 按类型分组统计
@@ -222,7 +225,9 @@ public class DashboardServiceImpl implements IDashboardService
 
             // 计算未读数（待审批默认未读，审批结果按实际状态）
             long unreadCount;
-            if ("global".equals(roleLevel)) {
+            if ("global".equals(roleLevel)
+                    && !customerReminderService.isCustomerReminderType(type)
+                    && !parkEntryService.isParkEntryReminderType(type)) {
                 unreadCount = items.size(); // 待审批全部视为未读
             } else {
                 unreadCount = items.stream().filter(item -> {
@@ -256,7 +261,7 @@ public class DashboardServiceImpl implements IDashboardService
                     default:       groupTitle = "待审批事项"; break;
                 }
             } else {
-                // 普通员工视角
+                // 非全局审批角色视角
                 switch (type) {
                     case "leave":  groupTitle = "请假申请审批通知"; break;
                     case "makeup": groupTitle = "补卡申请审批通知"; break;
@@ -265,9 +270,21 @@ public class DashboardServiceImpl implements IDashboardService
                 }
             }
 
+            if (customerReminderService.isCustomerReminderType(type) || parkEntryService.isParkEntryReminderType(type)) {
+                Object latestTitle = latest.get("title");
+                groupTitle = latestTitle == null
+                        ? (parkEntryService.isParkEntryReminderType(type) ? "成交档案提醒" : "客户提醒")
+                        : latestTitle.toString();
+            }
+
             grouped.put("title", groupTitle);
             grouped.put("id", latest.get("id"));
+            grouped.put("businessId", latest.get("businessId"));
+            grouped.put("customerId", latest.get("customerId"));
+            grouped.put("parkEntryOrderId", latest.get("parkEntryOrderId"));
+            grouped.put("todoId", latest.get("todoId"));
             grouped.put("detail", latest.get("detail"));
+            grouped.put("content", latest.get("content"));
             grouped.put("time", latest.get("time"));
             grouped.put("items", items);
 
@@ -285,6 +302,42 @@ public class DashboardServiceImpl implements IDashboardService
         return result;
     }
 
+    private void addBusinessTodoItems(List<Map<String, Object>> allItems, Long userId)
+    {
+        TodoTask query = new TodoTask();
+        query.setUserId(userId);
+        query.setStatus(0);
+        List<TodoTask> todos = todoTaskService.selectTodoTaskList(query);
+        if (todos == null || todos.isEmpty()) {
+            return;
+        }
+        for (TodoTask todo : todos) {
+            boolean customerReminder = customerReminderService.isCustomerReminderType(todo.getBusinessType());
+            boolean parkEntryReminder = parkEntryService.isParkEntryReminderType(todo.getBusinessType());
+            if (!customerReminder && !parkEntryReminder) {
+                continue;
+            }
+            Map<String, Object> item = new HashMap<>();
+            item.put("source", customerReminder ? "customer" : "parkEntry");
+            item.put("type", todo.getBusinessType());
+            item.put("id", todo.getBusinessId());
+            item.put("todoId", todo.getId());
+            item.put("businessId", todo.getBusinessId());
+            if (customerReminder) {
+                item.put("customerId", todo.getBusinessId());
+            }
+            if (parkEntryReminder) {
+                item.put("parkEntryOrderId", todo.getBusinessId());
+            }
+            item.put("title", todo.getTitle());
+            item.put("detail", todo.getContent());
+            item.put("content", todo.getContent());
+            item.put("time", todo.getLastRemindTime() != null ? todo.getLastRemindTime() : todo.getCreateTime());
+            item.put("isRead", todo.getIsRead());
+            allItems.add(item);
+        }
+    }
+
     @Override
     public int getPendingCount()
     {
@@ -296,7 +349,7 @@ public class DashboardServiceImpl implements IDashboardService
         boolean hasApprovalAuth = roleIds.stream().anyMatch(APPROVAL_ROLE_IDS::contains);
         
         if (hasApprovalAuth) {
-            return dashboardMapper.selectPendingCountAll(userId);
+            return dashboardMapper.selectPendingCountAll(userId, shouldHideGeneralManagerApproval(user));
         }
         return 0;
     }
@@ -324,7 +377,7 @@ public class DashboardServiceImpl implements IDashboardService
         
         if (hasApprovalAuth) {
             // 审批人：查询待审批数量
-            List<Map<String, Object>> pendingList = dashboardMapper.selectPendingListAll(userId);
+            List<Map<String, Object>> pendingList = dashboardMapper.selectPendingListAll(userId, shouldHideGeneralManagerApproval(user));
             for (Map<String, Object> item : pendingList) {
                 String type = (String) item.get("type");
                 if (type != null && pending.containsKey(type)) {
@@ -334,7 +387,7 @@ public class DashboardServiceImpl implements IDashboardService
             result.put("pending", pending);
             result.put("approved", 0);
         } else {
-            // 普通员工：查询审批结果未读数量
+            // 非全局审批角色：查询审批结果未读数量
             List<Map<String, Object>> notifyList = dashboardMapper.selectMyNotifyList(userId);
             for (Map<String, Object> item : notifyList) {
                 Object isRead = item.get("isRead");
@@ -366,6 +419,10 @@ public class DashboardServiceImpl implements IDashboardService
             case "dayoff":
                 dashboardMapper.markDayoffRead(id, userId);
                 break;
+            default:
+                if (customerReminderService.isCustomerReminderType(type) || parkEntryService.isParkEntryReminderType(type)) {
+                    todoTaskService.markAsRead(userId, type, id);
+                }
         }
     }
 
@@ -383,6 +440,28 @@ public class DashboardServiceImpl implements IDashboardService
             case "dayoff":
                 dashboardMapper.markAllDayoffRead(userId);
                 break;
+            default:
+                if (customerReminderService.isCustomerReminderType(type) || parkEntryService.isParkEntryReminderType(type)) {
+                    todoTaskService.markAllAsRead(userId, type);
+                }
         }
+    }
+
+    private boolean shouldHideGeneralManagerApproval()
+    {
+        return shouldHideGeneralManagerApproval(SecurityUtils.getLoginUser().getUser());
+    }
+
+    private boolean shouldHideGeneralManagerApproval(SysUser user)
+    {
+        return hasRole(user, "admin_manager")
+            && !hasRole(user, "admin")
+            && !hasRole(user, "general_manager");
+    }
+
+    private boolean hasRole(SysUser user, String roleKey)
+    {
+        return user != null && user.getRoles() != null
+            && user.getRoles().stream().anyMatch(role -> roleKey.equals(role.getRoleKey()));
     }
 }

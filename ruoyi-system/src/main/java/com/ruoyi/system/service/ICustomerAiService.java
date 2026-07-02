@@ -49,9 +49,19 @@ public interface ICustomerAiService
     public List<CustomerAiLevelHistory> getLevelHistory(Long customerId);
 
     /**
-     * 定时任务：更新所有客户的等级天数
+     * 定时任务兼容入口：每周刷新客户AI等级分析
      */
     public void updateAllLevelDays();
+
+    /**
+     * 定时任务兼容入口：实际执行每周客户AI等级刷新
+     */
+    public void refreshDailyAnalyses();
+
+    /**
+     * Scheduled task: refresh customer AI level analysis at most once every 7 days.
+     */
+    public void refreshWeeklyLevelAnalyses();
 
     /**
      * AI分析通话内容

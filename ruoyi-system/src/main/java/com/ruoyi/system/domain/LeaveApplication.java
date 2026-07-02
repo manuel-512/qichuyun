@@ -55,6 +55,14 @@ public class LeaveApplication extends BaseEntity
     @Excel(name = "请假天数")
     private BigDecimal leaveDays;
 
+    /** 开始时段（1上午/2下午/3全天） */
+    @Excel(name = "开始时段", readConverterExp = "1=上午/2=下午/3=全天")
+    private Integer startPeriod;
+
+    /** 结束时段（1上午/2下午/3全天） */
+    @Excel(name = "结束时段", readConverterExp = "1=上午/2=下午/3=全天")
+    private Integer endPeriod;
+
     /** 是否带薪(0=否,1=是) */
     @Excel(name = "是否带薪", readConverterExp = "0=否,1=是")
     private Long isPaid;
@@ -86,8 +94,8 @@ public class LeaveApplication extends BaseEntity
     /** 拒绝原因 */
     private String rejectReason;
 
-    /** 审批级别（0待部门主管审批/1待总经理审批/2审批完成） */
-    @Excel(name = "审批级别", readConverterExp = "0=待部门主管审批/1待总经理审批/2审批完成")
+    /** 审批阶段（0待审批/2审批完成） */
+    @Excel(name = "审批阶段", readConverterExp = "0=待审批/2=审批完成")
     private Integer approvalLevel;
 
     /** 审批意见 */
@@ -187,6 +195,26 @@ public class LeaveApplication extends BaseEntity
     public BigDecimal getLeaveDays()
     {
         return leaveDays;
+    }
+
+    public void setStartPeriod(Integer startPeriod)
+    {
+        this.startPeriod = startPeriod;
+    }
+
+    public Integer getStartPeriod()
+    {
+        return startPeriod;
+    }
+
+    public void setEndPeriod(Integer endPeriod)
+    {
+        this.endPeriod = endPeriod;
+    }
+
+    public Integer getEndPeriod()
+    {
+        return endPeriod;
     }
 
     public void setIsPaid(Long isPaid)
@@ -321,6 +349,8 @@ public class LeaveApplication extends BaseEntity
             .append("startTime", getStartTime())
             .append("endTime", getEndTime())
             .append("leaveDays", getLeaveDays())
+            .append("startPeriod", getStartPeriod())
+            .append("endPeriod", getEndPeriod())
             .append("reason", getReason())
             .append("attachmentUrl", getAttachmentUrl())
             .append("applyTime", getApplyTime())

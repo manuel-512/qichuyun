@@ -66,6 +66,9 @@ public class TokenService
     @Autowired
     private RedisCache redisCache;
 
+    @Autowired
+    private TrustedDeviceLoginGuard trustedDeviceLoginGuard;
+
     /**
      * 获取用户身份信息
      * 
@@ -177,6 +180,11 @@ public class TokenService
      */
     public Map<String, Object> refreshTokenPair(String refreshToken)
     {
+        return refreshTokenPair(refreshToken, false, null);
+    }
+
+    public Map<String, Object> refreshTokenPair(String refreshToken, Boolean appClient, String trustedDeviceId)
+    {
         if (StringUtils.isEmpty(refreshToken))
         {
             throw new ServiceException("刷新令牌不能为空");
@@ -187,6 +195,7 @@ public class TokenService
         {
             throw new ServiceException("登录状态已失效，请重新登录");
         }
+        trustedDeviceLoginGuard.checkAppRefreshDevice(loginUser.getUserId(), appClient, trustedDeviceId);
 
         String oldAccessToken = loginUser.getToken();
         String newAccessToken = IdUtils.fastUUID();
@@ -211,6 +220,8 @@ public class TokenService
         tokenResult.put(Constants.TOKEN, createToken(claims));
         tokenResult.put(Constants.REFRESH_TOKEN, newRefreshToken);
         tokenResult.put(Constants.REMEMBER_ME, Boolean.TRUE.equals(loginUser.getRememberMe()));
+        tokenResult.put("trustedPrimaryBindRequired",
+                trustedDeviceLoginGuard.requiresPrimaryBindAfterLogin(loginUser.getUserId(), appClient));
         return tokenResult;
     }
 

@@ -18,14 +18,17 @@ import com.ruoyi.common.utils.StringUtils;
 import com.ruoyi.common.utils.poi.ExcelUtil;
 import com.ruoyi.system.domain.DayOffRequest;
 import com.ruoyi.system.domain.vo.DayOffQuotaSummary;
+import com.ruoyi.common.core.domain.entity.SysUser;
+import com.ruoyi.system.service.IAttendanceParticipantService;
 import com.ruoyi.system.service.IDayOffRequestService;
+import com.ruoyi.system.service.ISysUserService;
 
 /**
  * 调休申请Controller
  *
  * 权限矩阵：
  * - 所有角色均可查看（管理角色看全部，其他角色只看自己）
- * - 安排/审批/删除：超级管理员(1)、总经理(2)、行政部主管(3)、行政部员工(4)
+ * - 安排/审批/删除：超级管理员(1)、总经理(2)、行政部主管(3)
  *
  * @author 伊甸
  * @date 2026-02-27
@@ -37,11 +40,20 @@ public class DayOffRequestController extends BaseController
     @Autowired
     private IDayOffRequestService dayOffRequestService;
 
+    @Autowired
+    private ISysUserService userService;
+
+    @Autowired
+    private IAttendanceParticipantService attendanceParticipantService;
+
     /** 管理角色（可查看全部、安排/审批/删除） */
-    private static final Set<Long> ADMIN_ROLE_IDS = Set.of(1L, 2L, 3L, 4L);
+    private static final Set<Long> ADMIN_ROLE_IDS = Set.of(1L, 2L, 3L);
 
     /** 总经理角色（>=3天调休审批） */
     private static final Set<Long> GM_ROLE_IDS = Set.of(1L, 2L);
+
+    /** 行政部角色（<3天调休审批） */
+    private static final Set<Long> ADMIN_DEPT_ROLE_IDS = Set.of(1L, 3L);
 
     private Set<Long> getCurrentRoleIds()
     {
@@ -52,6 +64,25 @@ public class DayOffRequestController extends BaseController
     private boolean isAdmin(Set<Long> roleIds)
     {
         return roleIds.stream().anyMatch(ADMIN_ROLE_IDS::contains);
+    }
+
+    private AjaxResult validateApprovalPermission(Long id, Set<Long> roleIds)
+    {
+        DayOffRequest dayOff = dayOffRequestService.selectDayOffRequestById(id);
+        if (dayOff == null || dayOff.getDayOffDays() == null)
+        {
+            return null;
+        }
+        boolean requiresGeneralManager = Boolean.TRUE.equals(dayOff.getNeedGeneralManagerApproval());
+        if (requiresGeneralManager && roleIds.stream().noneMatch(GM_ROLE_IDS::contains))
+        {
+            return error("该调休申请需要总经理审批");
+        }
+        if (!requiresGeneralManager && roleIds.stream().noneMatch(ADMIN_DEPT_ROLE_IDS::contains))
+        {
+            return error("该调休申请需要行政部审批");
+        }
+        return null;
     }
 
     /** 查询调休申请列表（非管理角色只能看自己的） */
@@ -93,10 +124,19 @@ public class DayOffRequestController extends BaseController
         return success(dayOffRequestService.selectDayOffRequestById(id));
     }
 
+    @GetMapping("/employees")
+    public AjaxResult getEmployeeList()
+    {
+        SysUser query = new SysUser();
+        List<SysUser> list = userService.selectUserList(query);
+        return success(attendanceParticipantService.filterAttendanceParticipants(list));
+    }
+
     /** 获取当前用户调休额度（月度汇总） */
     @PreAuthorize("@ss.hasPermi('system:dayoff:list')")
     @GetMapping("/quota")
-    public AjaxResult getQuota(@RequestParam(value = "month", required = false) String month)
+    public AjaxResult getQuota(@RequestParam(value = "month", required = false) String month,
+                               @RequestParam(value = "employeeId", required = false) Long employeeId)
     {
         YearMonth yearMonth = YearMonth.now();
         if (StringUtils.isNotEmpty(month)) {
@@ -106,7 +146,17 @@ public class DayOffRequestController extends BaseController
                 return AjaxResult.error("月份格式错误，示例：2026-04");
             }
         }
-        DayOffQuotaSummary summary = dayOffRequestService.getMonthlyQuotaSummary(SecurityUtils.getUserId(), yearMonth);
+        Long targetEmployeeId = SecurityUtils.getUserId();
+        if (employeeId != null)
+        {
+            Set<Long> roleIds = getCurrentRoleIds();
+            if (!isAdmin(roleIds) && !employeeId.equals(targetEmployeeId))
+            {
+                return error("您没有权限查看该员工调休额度");
+            }
+            targetEmployeeId = employeeId;
+        }
+        DayOffQuotaSummary summary = dayOffRequestService.getMonthlyQuotaSummary(targetEmployeeId, yearMonth);
         return success(summary);
     }
 
@@ -156,13 +206,10 @@ public class DayOffRequestController extends BaseController
         {
             return error("您没有权限审批调休申请");
         }
-        // 根据天数判断审批权限
-        DayOffRequest dayOff = dayOffRequestService.selectDayOffRequestById(id);
-        if (dayOff != null && dayOff.getDayOffDays() != null
-            && dayOff.getDayOffDays().doubleValue() >= 3.0
-            && roleIds.stream().noneMatch(GM_ROLE_IDS::contains))
+        AjaxResult permissionError = validateApprovalPermission(id, roleIds);
+        if (permissionError != null)
         {
-            return error("调休>=3天需要总经理审批");
+            return permissionError;
         }
         String remark = request != null ? request.getApproveRemark() : null;
         return toAjax(dayOffRequestService.approve(id, remark));
@@ -178,6 +225,11 @@ public class DayOffRequestController extends BaseController
         if (!isAdmin(roleIds))
         {
             return error("您没有权限审批调休申请");
+        }
+        AjaxResult permissionError = validateApprovalPermission(id, roleIds);
+        if (permissionError != null)
+        {
+            return permissionError;
         }
         String remark = request != null ? request.getApproveRemark() : null;
         return toAjax(dayOffRequestService.reject(id, remark));

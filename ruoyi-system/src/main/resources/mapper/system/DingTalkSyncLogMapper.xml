@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.DingTalkSyncLogMapper">
+
+    <resultMap type="DingTalkSyncLog" id="DingTalkSyncLogResult">
+        <id property="id" column="id" />
+        <result property="syncType" column="sync_type" />
+        <result property="status" column="status" />
+        <result property="windowStart" column="window_start" />
+        <result property="windowEnd" column="window_end" />
+        <result property="totalCount" column="total_count" />
+        <result property="successCount" column="success_count" />
+        <result property="failCount" column="fail_count" />
+        <result property="requestPayload" column="request_payload" />
+        <result property="responsePayload" column="response_payload" />
+        <result property="errorMessage" column="error_message" />
+        <result property="createBy" column="create_by" />
+        <result property="createTime" column="create_time" />
+        <result property="updateTime" column="update_time" />
+    </resultMap>
+
+    <sql id="selectSyncLogVo">
+        select id, sync_type, status, window_start, window_end, total_count, success_count,
+               fail_count, request_payload, response_payload, error_message, create_by,
+               create_time, update_time
+        from dingtalk_sync_log
+    </sql>
+
+    <select id="selectById" parameterType="Long" resultMap="DingTalkSyncLogResult">
+        <include refid="selectSyncLogVo" />
+        where id = #{id}
+    </select>
+
+    <select id="selectList" parameterType="DingTalkSyncLog" resultMap="DingTalkSyncLogResult">
+        <include refid="selectSyncLogVo" />
+        <where>
+            <if test="syncType != null and syncType != ''">and sync_type = #{syncType}</if>
+            <if test="status != null and status != ''">and status = #{status}</if>
+            <if test="beginCreateTime != null and beginCreateTime != '' and endCreateTime != null and endCreateTime != ''">
+                and create_time between #{beginCreateTime} and #{endCreateTime}
+            </if>
+        </where>
+        order by create_time desc, id desc
+    </select>
+
+    <insert id="insert" parameterType="DingTalkSyncLog" useGeneratedKeys="true" keyProperty="id">
+        insert into dingtalk_sync_log (
+            sync_type, status, window_start, window_end, total_count, success_count,
+            fail_count, request_payload, response_payload, error_message, create_by, create_time
+        ) values (
+            #{syncType}, #{status}, #{windowStart}, #{windowEnd}, #{totalCount}, #{successCount},
+            #{failCount}, #{requestPayload}, #{responsePayload}, #{errorMessage}, #{createBy}, sysdate()
+        )
+    </insert>
+
+    <update id="update" parameterType="DingTalkSyncLog">
+        update dingtalk_sync_log
+        <set>
+            <if test="status != null">status = #{status},</if>
+            <if test="totalCount != null">total_count = #{totalCount},</if>
+            <if test="successCount != null">success_count = #{successCount},</if>
+            <if test="failCount != null">fail_count = #{failCount},</if>
+            <if test="responsePayload != null">response_payload = #{responsePayload},</if>
+            <if test="errorMessage != null">error_message = #{errorMessage},</if>
+            update_time = sysdate()
+        </set>
+        where id = #{id}
+    </update>
+</mapper>

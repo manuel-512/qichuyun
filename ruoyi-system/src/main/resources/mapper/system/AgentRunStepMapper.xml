@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.AgentRunStepMapper">
+
+    <resultMap id="AgentRunStepResult" type="com.ruoyi.system.domain.agent.AgentRunStep">
+        <id property="id" column="id" />
+        <result property="runId" column="run_id" />
+        <result property="runNo" column="run_no" />
+        <result property="agentType" column="agent_type" />
+        <result property="scenario" column="scenario" />
+        <result property="stepNo" column="step_no" />
+        <result property="streamSeq" column="stream_seq" />
+        <result property="eventName" column="event_name" />
+        <result property="eventType" column="event_type" />
+        <result property="stepTitle" column="step_title" />
+        <result property="stepContent" column="step_content" />
+        <result property="deltaContent" column="delta_content" />
+        <result property="toolName" column="tool_name" />
+        <result property="stepStatus" column="step_status" />
+        <result property="payloadJson" column="payload_json" />
+        <result property="userId" column="user_id" />
+        <result property="userName" column="user_name" />
+        <result property="createBy" column="create_by" />
+        <result property="createTime" column="create_time" />
+        <result property="remark" column="remark" />
+    </resultMap>
+
+    <insert id="insertAgentRunStep" parameterType="com.ruoyi.system.domain.agent.AgentRunStep" useGeneratedKeys="true" keyProperty="id">
+        insert into agent_run_step
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="runId != null">run_id,</if>
+            <if test="runNo != null">run_no,</if>
+            <if test="agentType != null">agent_type,</if>
+            <if test="scenario != null">scenario,</if>
+            <if test="stepNo != null">step_no,</if>
+            <if test="streamSeq != null">stream_seq,</if>
+            <if test="eventName != null">event_name,</if>
+            <if test="eventType != null">event_type,</if>
+            <if test="stepTitle != null">step_title,</if>
+            <if test="stepContent != null">step_content,</if>
+            <if test="deltaContent != null">delta_content,</if>
+            <if test="toolName != null">tool_name,</if>
+            <if test="stepStatus != null">step_status,</if>
+            <if test="payloadJson != null">payload_json,</if>
+            <if test="userId != null">user_id,</if>
+            <if test="userName != null">user_name,</if>
+            <if test="createBy != null">create_by,</if>
+            <if test="remark != null">remark,</if>
+        </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="runId != null">#{runId},</if>
+            <if test="runNo != null">#{runNo},</if>
+            <if test="agentType != null">#{agentType},</if>
+            <if test="scenario != null">#{scenario},</if>
+            <if test="stepNo != null">#{stepNo},</if>
+            <if test="streamSeq != null">#{streamSeq},</if>
+            <if test="eventName != null">#{eventName},</if>
+            <if test="eventType != null">#{eventType},</if>
+            <if test="stepTitle != null">#{stepTitle},</if>
+            <if test="stepContent != null">#{stepContent},</if>
+            <if test="deltaContent != null">#{deltaContent},</if>
+            <if test="toolName != null">#{toolName},</if>
+            <if test="stepStatus != null">#{stepStatus},</if>
+            <if test="payloadJson != null">#{payloadJson},</if>
+            <if test="userId != null">#{userId},</if>
+            <if test="userName != null">#{userName},</if>
+            <if test="createBy != null">#{createBy},</if>
+            <if test="remark != null">#{remark},</if>
+        </trim>
+    </insert>
+
+    <select id="selectByRunId" resultMap="AgentRunStepResult">
+        select id, run_id, run_no, agent_type, scenario, step_no, stream_seq, event_name, event_type,
+               step_title, step_content, delta_content, tool_name, step_status, payload_json,
+               user_id, user_name, create_by, create_time, remark
+        from agent_run_step
+        where run_id = #{runId}
+        order by step_no asc, id asc
+        limit #{limit}
+    </select>
+</mapper>

@@ -7,12 +7,14 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
@@ -29,6 +31,8 @@ import com.ruoyi.system.domain.CustomerAiProgress;
 import com.ruoyi.system.domain.CustomerFollowAiAnalysis;
 import com.ruoyi.system.domain.CustomerFollowRecord;
 import com.ruoyi.system.domain.CustomerInfo;
+import com.ruoyi.system.domain.AudioAnalysisRecord;
+import com.ruoyi.system.mapper.AudioAnalysisMapper;
 import com.ruoyi.system.mapper.CustomerAiAnalysisMapper;
 import com.ruoyi.system.mapper.CustomerAiLevelHistoryMapper;
 import com.ruoyi.system.mapper.CustomerFollowAiAnalysisMapper;
@@ -36,6 +40,7 @@ import com.ruoyi.system.mapper.CustomerFollowRecordMapper;
 import com.ruoyi.system.mapper.CustomerInfoMapper;
 import com.ruoyi.system.service.ICustomerAiService;
 import com.ruoyi.system.service.helper.CustomerAiProgressTracker;
+import com.ruoyi.system.utils.FollowAiAnalysisCopyUtils;
 
 /**
  * 客户AI智能分析Service实现
@@ -48,6 +53,13 @@ import com.ruoyi.system.service.helper.CustomerAiProgressTracker;
 public class CustomerAiServiceImpl implements ICustomerAiService
 {
     private static final Logger log = LoggerFactory.getLogger(CustomerAiServiceImpl.class);
+    private static final int SCHEDULED_LEVEL_ANALYSIS_LIMIT = 200;
+    private static final int HIGH_PRIORITY_ANALYSIS_INTERVAL_DAYS = 7;
+    private static final int ACTIVE_ANALYSIS_INTERVAL_DAYS = 14;
+    private static final int NORMAL_ANALYSIS_INTERVAL_DAYS = 30;
+    private static final int SILENT_ANALYSIS_INTERVAL_DAYS = 90;
+
+    private final ConcurrentHashMap<Long, Object> analysisLocks = new ConcurrentHashMap<>();
 
     /**
      * LLM错误类型分类
@@ -175,6 +187,9 @@ public class CustomerAiServiceImpl implements ICustomerAiService
     private CustomerFollowAiAnalysisMapper followAiAnalysisMapper;
 
     @Autowired
+    private AudioAnalysisMapper audioAnalysisMapper;
+
+    @Autowired
     private AiLlmConfig aiLlmConfig;
 
     @Autowired
@@ -198,22 +213,75 @@ public class CustomerAiServiceImpl implements ICustomerAiService
         {
             // 检查是否过期（有新跟进未分析）
             markStaleIfNeeded(cached, customerId);
+            normalizeCurrentLevelDays(cached, customerId);
             return cached;
         }
         // 2. 无缓存，触发分析
-        return doAnalyze(customerId);
+        return analyzeWithCustomerLock(customerId, false);
     }
 
     @Override
     public CustomerAiAnalysis reAnalyze(Long customerId)
     {
-        return doAnalyze(customerId);
+        return analyzeWithCustomerLock(customerId, true);
     }
 
     @Override
     public CustomerAiProgress getAnalysisProgress(Long customerId)
     {
         return customerAiProgressTracker.get(customerId);
+    }
+
+    private CustomerAiAnalysis analyzeWithCustomerLock(Long customerId, boolean force)
+    {
+        Object lock = analysisLocks.computeIfAbsent(customerId, key -> new Object());
+        long requestedAt = System.currentTimeMillis();
+        boolean waitForCurrentRun = isAnalysisRunning(customerAiProgressTracker.get(customerId));
+        synchronized (lock)
+        {
+            CustomerAiAnalysis latest = aiAnalysisMapper.selectByCustomerId(customerId);
+            if (latest != null && (!force || waitForCurrentRun || isAnalysisUpdatedAfter(latest, requestedAt)))
+            {
+                markStaleIfNeeded(latest, customerId);
+                normalizeCurrentLevelDays(latest, customerId);
+                return latest;
+            }
+            if (waitForCurrentRun)
+            {
+                CustomerAiProgress progress = customerAiProgressTracker.get(customerId);
+                if ("failed".equals(progress.getStatus()))
+                {
+                    throw new ServiceException(progress.getMessage() != null ? progress.getMessage() : "AI等级分析失败，请稍后重试");
+                }
+            }
+
+            try
+            {
+                return doAnalyze(customerId);
+            }
+            catch (Exception e)
+            {
+                customerAiProgressTracker.fail(customerId, "AI等级分析失败，请稍后重试");
+                log.error("AI等级分析执行失败: customerId={}, force={}", customerId, force, e);
+                if (e instanceof ServiceException)
+                {
+                    throw (ServiceException) e;
+                }
+                throw new ServiceException("AI等级分析失败，请稍后重试");
+            }
+        }
+    }
+
+    private boolean isAnalysisRunning(CustomerAiProgress progress)
+    {
+        return progress != null && "running".equals(progress.getStatus());
+    }
+
+    private boolean isAnalysisUpdatedAfter(CustomerAiAnalysis analysis, long timestamp)
+    {
+        return analysis != null
+            && analysis.getAnalyzedAt() != null
+            && analysis.getAnalyzedAt().getTime() >= timestamp;
     }
 
     /**
@@ -271,18 +339,7 @@ public class CustomerAiServiceImpl implements ICustomerAiService
 
         // 6. 计算当前等级持续天数
         CustomerAiAnalysis existing = aiAnalysisMapper.selectByCustomerId(customerId);
-        if (existing != null && existing.getAiLevel() != null && existing.getAiLevel().equals(result.getAiLevel()) && existing.getAnalyzedAt() != null)
-        {
-            // 等级未变化，累加天数
-            long diffMillis = result.getAnalyzedAt().getTime() - existing.getAnalyzedAt().getTime();
-            int additionalDays = (int) (diffMillis / (1000 * 60 * 60 * 24));
-            result.setCurrentLevelDays((existing.getCurrentLevelDays() != null ? existing.getCurrentLevelDays() : 0) + additionalDays);
-        }
-        else
-        {
-            // 等级变化或首次分析，重置为0
-            result.setCurrentLevelDays(0);
-        }
+        result.setCurrentLevelDays(calculateCurrentLevelDays(customerId, result.getAiLevel(), result.getAnalyzedAt()));
 
         // 7. 计算等级变化因子（对比上一次历史记录）
         computeLevelFactors(result, customerId);
@@ -339,7 +396,7 @@ public class CustomerAiServiceImpl implements ICustomerAiService
         {
             try
             {
-                String response = callLlmApi(userPrompt);
+                String response = callLlmApi(userPrompt, "level_analysis");
                 customerAiProgressTracker.update(customer.getId(), "result", 82, "大模型已返回结果，正在解析评分与建议...");
                 log.info("LLM响应成功(第{}次): 响应长度={}字符", attempt, response != null ? response.length() : 0);
 
@@ -466,7 +523,7 @@ public class CustomerAiServiceImpl implements ICustomerAiService
     /**
      * 调用LLM API（增强版：详细错误分类）
      */
-    private String callLlmApi(String userPrompt) throws LlmException
+    private String callLlmApi(String userPrompt, String scenario) throws LlmException
     {
         JSONObject requestBody = new JSONObject();
         requestBody.put("model", aiLlmConfig.getModel());
@@ -486,6 +543,7 @@ public class CustomerAiServiceImpl implements ICustomerAiService
         messages.add(userMsg);
 
         requestBody.put("messages", messages);
+        applyThinkingOptions(requestBody, scenario, userPrompt);
 
         // 支持JSON模式的供应商
         if ("tongyi".equals(aiLlmConfig.getProvider()) || "openai".equals(aiLlmConfig.getProvider())
@@ -592,6 +650,23 @@ public class CustomerAiServiceImpl implements ICustomerAiService
         }
 
         return content;
+    }
+
+    private void applyThinkingOptions(JSONObject requestBody, String scenario, String sourceText)
+    {
+        if (requestBody == null || aiLlmConfig == null || !aiLlmConfig.supportsThinking())
+        {
+            return;
+        }
+        boolean enabled = aiLlmConfig.shouldUseThinking(scenario, null, sourceText);
+        JSONObject thinking = new JSONObject();
+        thinking.put("type", enabled ? "enabled" : "disabled");
+        requestBody.put("thinking", thinking);
+        if (enabled)
+        {
+            requestBody.remove("temperature");
+            requestBody.put("reasoning_effort", aiLlmConfig.resolveReasoningEffort(scenario, null, null, sourceText));
+        }
     }
 
     /**
@@ -738,7 +813,7 @@ public class CustomerAiServiceImpl implements ICustomerAiService
 
         try
         {
-            String response = callLlmApi(prompt);
+            String response = callLlmApi(prompt, "follow_analysis");
 
             String cleaned = response.trim();
             if (cleaned.startsWith("```json")) cleaned = cleaned.substring(7);
@@ -948,6 +1023,11 @@ public class CustomerAiServiceImpl implements ICustomerAiService
     @Override
     public List<JSONObject> analyzeFollowRecords(Long customerId)
     {
+        return analyzeFollowRecords(customerId, false);
+    }
+
+    private List<JSONObject> analyzeFollowRecords(Long customerId, boolean force)
+    {
         CustomerInfo customer = customerInfoMapper.selectCustomerInfoById(customerId);
         if (customer == null) throw new ServiceException("客户不存在");
 
@@ -970,10 +1050,15 @@ public class CustomerAiServiceImpl implements ICustomerAiService
         List<JSONObject> results = new ArrayList<>();
         for (CustomerFollowRecord f : follows)
         {
-            CustomerFollowAiAnalysis analysis = analysisMap.get(f.getId());
+            CustomerFollowAiAnalysis analysis = copyAudioAnalysisIfSyncedFromCall(f.getId());
+            if (analysis == null)
+            {
+                analysis = analysisMap.get(f.getId());
+            }
 
-            // 如果没有LLM分析结果，调用LLM分析
-            if (analysis == null || !Boolean.TRUE.equals(analysis.getFromLlm()))
+            // 日常刷新时强制重算普通跟进记录；同步自通话的记录优先复用通话AI分析。
+            if (analysis == null || (force && audioAnalysisMapper.selectAudioAnalysisRecordByFollowId(f.getId()) == null)
+                    || !Boolean.TRUE.equals(analysis.getFromLlm()))
             {
                 analysis = analyzeFollowByLlm(f, customer);
             }
@@ -991,23 +1076,47 @@ public class CustomerAiServiceImpl implements ICustomerAiService
         return results;
     }
 
+    private CustomerFollowAiAnalysis copyAudioAnalysisIfSyncedFromCall(Long followId)
+    {
+        AudioAnalysisRecord audioRecord = audioAnalysisMapper.selectAudioAnalysisRecordByFollowId(followId);
+        if (audioRecord == null)
+        {
+            return null;
+        }
+        CustomerFollowAiAnalysis analysis = FollowAiAnalysisCopyUtils.fromAudioAnalysis(followId, audioRecord.getAiAnalysis());
+        if (analysis == null)
+        {
+            return null;
+        }
+        CustomerFollowAiAnalysis existing = followAiAnalysisMapper.selectByFollowId(followId);
+        if (existing != null)
+        {
+            followAiAnalysisMapper.updateByFollowId(analysis);
+        }
+        else
+        {
+            followAiAnalysisMapper.insertAnalysis(analysis);
+        }
+        return analysis;
+    }
+
     private CustomerFollowAiAnalysis analyzeFollowByLlm(CustomerFollowRecord follow, CustomerInfo customer)
     {
         if (aiLlmConfig == null || !aiLlmConfig.isAvailable())
         {
-            return analyzeFollowByRules(follow, customer);
+            return saveFollowAnalysis(analyzeFollowByRules(follow, customer));
         }
 
         try
         {
             String prompt = buildFollowPrompt(follow, customer);
-            String response = callLlmApi(prompt);
+            String response = callLlmApi(prompt, "follow_analysis");
             return parseFollowLlmResponse(response, follow.getId());
         }
         catch (Exception e)
         {
             log.error("LLM分析跟进记录失败: followId={}, {}", follow.getId(), e.getMessage());
-            return analyzeFollowByRules(follow, customer);
+            return saveFollowAnalysis(analyzeFollowByRules(follow, customer));
         }
     }
 
@@ -1080,6 +1189,24 @@ public class CustomerAiServiceImpl implements ICustomerAiService
         return analysis;
     }
 
+    private CustomerFollowAiAnalysis saveFollowAnalysis(CustomerFollowAiAnalysis analysis)
+    {
+        if (analysis == null || analysis.getFollowId() == null)
+        {
+            return analysis;
+        }
+        CustomerFollowAiAnalysis existing = followAiAnalysisMapper.selectByFollowId(analysis.getFollowId());
+        if (existing != null)
+        {
+            followAiAnalysisMapper.updateByFollowId(analysis);
+        }
+        else
+        {
+            followAiAnalysisMapper.insertAnalysis(analysis);
+        }
+        return analysis;
+    }
+
     private String getFollowTypeName(Integer type)
     {
         if (type == null) return "未知";
@@ -1142,46 +1269,129 @@ public class CustomerAiServiceImpl implements ICustomerAiService
     @Override
     public void updateAllLevelDays()
     {
-        List<Long> customerIds = aiAnalysisMapper.selectAllCustomerIds();
-        log.info("开始更新客户等级天数，共{}个客户", customerIds.size());
+        refreshWeeklyLevelAnalyses();
+    }
 
-        int updated = 0;
+    @Override
+    public void refreshDailyAnalyses()
+    {
+        refreshWeeklyLevelAnalyses();
+    }
+
+    @Override
+    public void refreshWeeklyLevelAnalyses()
+    {
+        List<Long> customerIds = aiAnalysisMapper.selectScheduledRefreshCustomerIds(
+                SCHEDULED_LEVEL_ANALYSIS_LIMIT,
+                HIGH_PRIORITY_ANALYSIS_INTERVAL_DAYS,
+                ACTIVE_ANALYSIS_INTERVAL_DAYS,
+                NORMAL_ANALYSIS_INTERVAL_DAYS,
+                SILENT_ANALYSIS_INTERVAL_DAYS);
+        if (customerIds == null || customerIds.isEmpty())
+        {
+            log.info("Scheduled customer AI level refresh completed: no due customers");
+            return;
+        }
+        log.info("Starting scheduled customer AI level refresh: dueCustomers={}, batchLimit={}, intervals={}/{}/{}/{} days",
+                customerIds.size(), SCHEDULED_LEVEL_ANALYSIS_LIMIT,
+                HIGH_PRIORITY_ANALYSIS_INTERVAL_DAYS, ACTIVE_ANALYSIS_INTERVAL_DAYS,
+                NORMAL_ANALYSIS_INTERVAL_DAYS, SILENT_ANALYSIS_INTERVAL_DAYS);
+
+        int customerUpdated = 0;
+        int failed = 0;
         for (Long customerId : customerIds)
         {
+            if (customerId == null)
+            {
+                continue;
+            }
             try
             {
-                CustomerAiLevelHistory latest = levelHistoryMapper.selectLatestByCustomerId(customerId);
-                if (latest == null) continue;
+                reAnalyze(customerId);
+                customerUpdated++;
+            }
+            catch (Exception e)
+            {
+                failed++;
+                log.error("Scheduled customer AI level refresh failed: customerId={}, error={}", customerId, e.getMessage(), e);
+            }
+        }
 
-                // 检查是否今天的记录
-                CustomerAiLevelHistory today = levelHistoryMapper.selectTodayByCustomerId(customerId);
-                if (today != null) continue; // 今天已有记录，跳过
+        log.info("Scheduled customer AI level refresh completed: analyzed={}, failed={}, dueCustomers={}, batchLimit={}",
+                customerUpdated, failed, customerIds.size(), SCHEDULED_LEVEL_ANALYSIS_LIMIT);
+    }
 
-                // 创建今天的记录，天数+1
-                CustomerAiLevelHistory newRecord = new CustomerAiLevelHistory();
-                newRecord.setCustomerId(customerId);
-                newRecord.setAiLevel(latest.getAiLevel());
-                newRecord.setDaysInLevel(latest.getDaysInLevel() + 1);
-                newRecord.setAiScore(latest.getAiScore());
-                newRecord.setFreqScore(latest.getFreqScore());
-                newRecord.setDiversityScore(latest.getDiversityScore());
-                newRecord.setDataScore(latest.getDataScore());
-                newRecord.setRecencyScore(latest.getRecencyScore());
-                newRecord.setStatusScore(latest.getStatusScore());
-                newRecord.setOutputScore(latest.getOutputScore());
-                newRecord.setFromLlm(latest.getFromLlm());
-                newRecord.setAnalyzedAt(new Date());
+    private int refreshAudioAnalyses(Long customerId)
+    {
+        AudioAnalysisRecord query = new AudioAnalysisRecord();
+        query.setCustomerId(customerId);
+        List<AudioAnalysisRecord> records = audioAnalysisMapper.selectAudioAnalysisRecordList(query);
+        if (records == null || records.isEmpty())
+        {
+            return 0;
+        }
 
-                levelHistoryMapper.insertHistory(newRecord);
+        int updated = 0;
+        for (AudioAnalysisRecord record : records)
+        {
+            if (record == null || record.getId() == null)
+            {
+                continue;
+            }
+            String content = firstNotBlank(record.getTranscriptText(), record.getSummary());
+            if (isBlank(content))
+            {
+                continue;
+            }
+            try
+            {
+                JSONObject analysis = analyzeCallContent(customerId, content);
+                if (analysis == null || analysis.isEmpty())
+                {
+                    continue;
+                }
+                AudioAnalysisRecord update = new AudioAnalysisRecord();
+                update.setId(record.getId());
+                update.setAiAnalysis(analysis.toJSONString());
+                update.setStatus("completed");
+                update.setProgress(100);
+                audioAnalysisMapper.updateAudioAnalysisRecord(update);
+                if (Boolean.TRUE.equals(record.getSyncedToFollow()) && record.getSyncedFollowId() != null)
+                {
+                    AudioAnalysisRecord refreshed = audioAnalysisMapper.selectAudioAnalysisRecordById(record.getId());
+                    copyAudioAiAnalysisToFollow(refreshed != null ? refreshed : update, record.getSyncedFollowId());
+                }
                 updated++;
             }
             catch (Exception e)
             {
-                log.error("更新客户{}等级天数失败: {}", customerId, e.getMessage());
+                log.warn("每日通话AI分析刷新失败: audioId={}, customerId={}, error={}",
+                        record.getId(), customerId, e.getMessage());
             }
         }
+        return updated;
+    }
 
-        log.info("等级天数更新完成，成功更新{}个客户", updated);
+    private void copyAudioAiAnalysisToFollow(AudioAnalysisRecord record, Long followId)
+    {
+        if (record == null || followId == null)
+        {
+            return;
+        }
+        CustomerFollowAiAnalysis analysis = FollowAiAnalysisCopyUtils.fromAudioAnalysis(followId, record.getAiAnalysis());
+        if (analysis == null)
+        {
+            return;
+        }
+        CustomerFollowAiAnalysis existing = followAiAnalysisMapper.selectByFollowId(followId);
+        if (existing != null)
+        {
+            followAiAnalysisMapper.updateByFollowId(analysis);
+        }
+        else
+        {
+            followAiAnalysisMapper.insertAnalysis(analysis);
+        }
     }
 
 
@@ -1207,67 +1417,118 @@ public class CustomerAiServiceImpl implements ICustomerAiService
 
         if (todayRecord != null)
         {
-            // 今天已有记录，检查是否需要更新
-            boolean levelChanged = !todayRecord.getAiLevel().equals(result.getAiLevel());
-            boolean sourceChanged = !Boolean.TRUE.equals(todayRecord.getFromLlm()) && Boolean.TRUE.equals(result.getFromLlm());
+            todayRecord.setAiLevel(result.getAiLevel());
+            todayRecord.setDaysInLevel(result.getCurrentLevelDays());
+            todayRecord.setAiScore(result.getAiScore());
+            todayRecord.setFromLlm(result.getFromLlm());
+            todayRecord.setAnalyzedAt(result.getAnalyzedAt() != null ? result.getAnalyzedAt() : new Date());
 
-            if (levelChanged || sourceChanged)
-            {
-                // 等级变化或数据源变化（规则引擎->LLM），更新记录
-                todayRecord.setAiLevel(result.getAiLevel());
-                todayRecord.setAiScore(result.getAiScore());
-                todayRecord.setFromLlm(result.getFromLlm());
-                todayRecord.setAnalyzedAt(new Date());
+            // 更新维度分数
+            updateDimensionScores(todayRecord, result);
 
-                // 更新维度分数
-                updateDimensionScores(todayRecord, result);
-
-                levelHistoryMapper.updateHistory(todayRecord);
-                log.info("更新今日等级记录: customerId={}, 等级={}, 数据源={}",
-                        result.getCustomerId(), result.getAiLevel(), result.getFromLlm() ? "LLM" : "规则引擎");
-            }
-            else
-            {
-                log.debug("今日等级未变化，跳过记录: customerId={}, level={}",
-                        result.getCustomerId(), result.getAiLevel());
-            }
+            levelHistoryMapper.updateHistory(todayRecord);
+            log.info("更新今日等级记录: customerId={}, 等级={}, daysInLevel={}, 数据源={}",
+                    result.getCustomerId(), result.getAiLevel(), result.getCurrentLevelDays(),
+                    Boolean.TRUE.equals(result.getFromLlm()) ? "LLM" : "规则引擎");
             return;
         }
 
         // 2. 今天无记录，检查最新记录
         CustomerAiLevelHistory prevHistory = levelHistoryMapper.selectLatestByCustomerId(result.getCustomerId());
 
-        // 3. 计算在上一个等级停留的天数
-        int daysInLevel = 0;
-        if (prevHistory != null && prevHistory.getAnalyzedAt() != null)
-        {
-            long diffMillis = new Date().getTime() - prevHistory.getAnalyzedAt().getTime();
-            daysInLevel = (int) (diffMillis / (1000 * 60 * 60 * 24));
-        }
-
-        // 4. 只在等级变化或首次分析时插入新记录
-        if (prevHistory == null || !prevHistory.getAiLevel().equals(result.getAiLevel()))
+        // 3. 今天无快照时插入本次分析快照；即使等级未变，也要刷新当前等级天数与轨迹日期
+        if (prevHistory == null || !isSameDay(prevHistory.getAnalyzedAt(), result.getAnalyzedAt()))
         {
             CustomerAiLevelHistory history = new CustomerAiLevelHistory();
             history.setCustomerId(result.getCustomerId());
             history.setAiLevel(result.getAiLevel());
-            history.setDaysInLevel(daysInLevel);
+            history.setDaysInLevel(result.getCurrentLevelDays());
             history.setAiScore(result.getAiScore());
             history.setFromLlm(result.getFromLlm());
-            history.setAnalyzedAt(new Date());
+            history.setAnalyzedAt(result.getAnalyzedAt() != null ? result.getAnalyzedAt() : new Date());
 
             // 设置维度分数
             updateDimensionScores(history, result);
 
             levelHistoryMapper.insertHistory(history);
             log.info("插入新等级记录: customerId={}, level={}, daysInLevel={}",
-                    result.getCustomerId(), result.getAiLevel(), daysInLevel);
+                    result.getCustomerId(), result.getAiLevel(), result.getCurrentLevelDays());
         }
         else
         {
-            log.debug("等级未变化，跳过插入: customerId={}, level={}",
+            log.debug("今日等级记录已存在，跳过插入: customerId={}, level={}",
                     result.getCustomerId(), result.getAiLevel());
         }
+    }
+
+    /**
+     * 按等级变化轨迹的同一口径计算当前等级持续天数。
+     * 本次分析会作为今天的最新快照参与计算，避免重复分析时与轨迹分段显示不一致。
+     */
+    private int calculateCurrentLevelDays(Long customerId, String aiLevel, Date analyzedAt)
+    {
+        if (aiLevel == null)
+        {
+            return 0;
+        }
+
+        Date currentDate = analyzedAt != null ? analyzedAt : new Date();
+        Date startDate = currentDate;
+        List<CustomerAiLevelHistory> histories = levelHistoryMapper.selectByCustomerId(customerId);
+        if (histories != null)
+        {
+            for (CustomerAiLevelHistory history : histories)
+            {
+                if (history == null || history.getAnalyzedAt() == null || isSameDay(history.getAnalyzedAt(), currentDate))
+                {
+                    continue;
+                }
+                if (!aiLevel.equals(history.getAiLevel()))
+                {
+                    break;
+                }
+                startDate = history.getAnalyzedAt();
+            }
+        }
+
+        return daysBetweenInclusive(startDate, currentDate);
+    }
+
+    /**
+     * 读取缓存时按等级变化轨迹的最新分段修正当前等级天数，避免缓存字段与轨迹展示不一致。
+     */
+    private void normalizeCurrentLevelDays(CustomerAiAnalysis analysis, Long customerId)
+    {
+        if (analysis == null || analysis.getAiLevel() == null || customerId == null)
+        {
+            return;
+        }
+        CustomerAiLevelHistory latest = levelHistoryMapper.selectLatestByCustomerId(customerId);
+        if (latest == null || latest.getAnalyzedAt() == null || !analysis.getAiLevel().equals(latest.getAiLevel()))
+        {
+            return;
+        }
+        analysis.setCurrentLevelDays(calculateCurrentLevelDays(customerId, analysis.getAiLevel(), latest.getAnalyzedAt()));
+    }
+
+    private int daysBetweenInclusive(Date startDate, Date endDate)
+    {
+        if (startDate == null || endDate == null)
+        {
+            return 0;
+        }
+        long startDay = DateUtils.truncate(startDate, Calendar.DATE).getTime() / (1000 * 60 * 60 * 24);
+        long endDay = DateUtils.truncate(endDate, Calendar.DATE).getTime() / (1000 * 60 * 60 * 24);
+        return (int) Math.max(1, endDay - startDay + 1);
+    }
+
+    private boolean isSameDay(Date first, Date second)
+    {
+        if (first == null || second == null)
+        {
+            return false;
+        }
+        return DateUtils.isSameDay(first, second);
     }
 
     /**
@@ -1738,6 +1999,24 @@ public class CustomerAiServiceImpl implements ICustomerAiService
         return s != null && !s.trim().isEmpty();
     }
 
+    private boolean isBlank(String s)
+    {
+        return s == null || s.trim().isEmpty();
+    }
+
+    private String firstNotBlank(String first, String second)
+    {
+        if (notEmpty(first))
+        {
+            return first;
+        }
+        if (notEmpty(second))
+        {
+            return second;
+        }
+        return null;
+    }
+
     private String safe(String s)
     {
         return s == null ? "" : s.trim();
@@ -1833,6 +2112,7 @@ public class CustomerAiServiceImpl implements ICustomerAiService
             message.put("content", prompt);
             messages.add(message);
             requestBody.put("messages", messages);
+            applyThinkingOptions(requestBody, "call_analysis", prompt);
 
             HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(aiLlmConfig.getApiUrl()))

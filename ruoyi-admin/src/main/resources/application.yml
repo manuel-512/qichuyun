@@ -27,6 +27,11 @@ push:
   masterSecret: ${PUSH_MASTER_SECRET:}
   enabled: ${PUSH_ENABLED:true}
 
+# AI厂房获客配置
+factory-leads:
+  # 后端调用高德Web服务的Key，建议使用Web服务类型Key，不要使用前端JS Key。
+  amap-key: ${AMAP_WEB_KEY:${AMAP_KEY:}}
+
 # 开发环境配置
 server:
   # 服务器的HTTP端口，默认为8080
@@ -77,6 +82,7 @@ spring:
     basename: i18n/messages
   profiles:
     active: druid
+    include: wechat
   # 文件上传
   servlet:
     multipart:
@@ -172,7 +178,7 @@ xss:
   # 匹配链接
   urlPatterns: /system/*,/monitor/*,/tool/*
 
-# ==================== 企宣部 AI 智能线索 配置 ====================
+# ==================== 客户AI大模型配置 ====================
 
 # AI 大模型配置（支持通义千问/DeepSeek/OpenAI等兼容接口）
 ai:
@@ -186,7 +192,7 @@ ai:
     # API密钥（请替换为真实密钥）
     api-key: ${AI_DEEPSEEK_API_KEY:}
     # 模型名称
-    model: deepseek-chat
+    model: deepseek-v4-flash
     # 请求超时（秒）
     timeout: 30
     # 最大重试次数
@@ -195,48 +201,17 @@ ai:
     max-tokens: 1024
     # 温度参数（0-1，越低越确定性）
     temperature: 0.2
-
-# 多平台接入配置
-platform:
-  # 演示模式（true=使用RealisticDataGenerator生成多样化演示数据，false=调用真实平台API）
-  demo-mode: true
-  # 微信公众号配置
-  wechat-mp:
-    enabled: false
-    app-id: ${WECHAT_MP_APP_ID:your-wechat-mp-app-id}
-    app-secret: ${WECHAT_MP_APP_SECRET:your-wechat-mp-app-secret}
-  # 微信视频号配置（复用公众号凭证或独立配置）
-  wechat-video:
-    enabled: false
-    app-id: ${WECHAT_VIDEO_APP_ID:your-wechat-video-app-id}
-    app-secret: ${WECHAT_VIDEO_APP_SECRET:your-wechat-video-app-secret}
-  # 抖音配置
-  douyin:
-    enabled: false
-    client-key: ${DOUYIN_CLIENT_KEY:your-douyin-client-key}
-    client-secret: ${DOUYIN_CLIENT_SECRET:your-douyin-client-secret}
-
-# 企宣部-抖音运营配置（OAuth + 数据分析）
-publicity:
-  douyin:
-    enabled: true
-    client-key: ${DOUYIN_CLIENT_KEY:}
-    client-secret: ${DOUYIN_CLIENT_SECRET:}
-    # 回调地址需在抖音开放平台后台配置
-    redirect-uri: ${DOUYIN_REDIRECT_URI:}
-    # 授权scope（按需调整）
-    scope: ${DOUYIN_SCOPE:user_info,video.list,video.data}
-    auth-url: ${DOUYIN_AUTH_URL:https://open.douyin.com/platform/oauth/connect/}
-    token-url: ${DOUYIN_TOKEN_URL:https://open.douyin.com/oauth/access_token/}
-    refresh-url: ${DOUYIN_REFRESH_URL:https://open.douyin.com/oauth/refresh_token/}
-    user-info-url: ${DOUYIN_USERINFO_URL:https://open.douyin.com/oauth/userinfo/}
-    video-list-url: ${DOUYIN_VIDEO_LIST_URL:https://open.douyin.com/video/list/}
-    video-data-url: ${DOUYIN_VIDEO_DATA_URL:https://open.douyin.com/video/data/}
-    video-comment-list-url: ${DOUYIN_VIDEO_COMMENT_LIST_URL:https://open.douyin.com/video/comment/list/}
-    item-comment-list-url: ${DOUYIN_ITEM_COMMENT_LIST_URL:https://open.douyin.com/item/comment/list/}
-    comment-api-type: ${DOUYIN_COMMENT_API_TYPE:video}
-    success-redirect: ${DOUYIN_AUTH_SUCCESS_REDIRECT:}
-    ai-enabled: ${DOUYIN_AI_ENABLED:false}
+    # DeepSeek V4 Thinking 策略：disabled / enabled / auto / low / medium / high / max
+    thinking:
+      enabled: true
+      default-mode: auto
+      default-effort: medium
+      level-analysis: auto
+      follow-analysis: auto
+      call-summary: disabled
+      call-analysis: auto
+      sales-agent: auto
+      follow-draft: auto
 
 # 腾讯云呼叫中心配置
 tencent:
@@ -263,6 +238,23 @@ tencent:
   asr:
     secret-id: ${TENCENT_COS_SECRET_ID:}
     secret-key: ${TENCENT_COS_SECRET_KEY:}
+    region: ap-guangzhou
+    endpoint: asr.tencentcloudapi.com
+    # 默认沿用原普通话中文通用模型，保证历史上传逻辑不变
+    engine-model-type: 16k_zh
+    # 上传时可通过 asrLanguage 选择：mandarin/dialect/cantonese/english，或直接传腾讯云 EngineModelType
+    models:
+      mandarin: 16k_zh
+      dialect: 16k_zh_dialect
+      cantonese: 16k_ca
+      english: 16k_en
+    channel-num: 1
+    res-text-format: 0
+    source-type: 0
+    speaker-diarization: true
+    speaker-number: 2
+    polling-interval-ms: 2000
+    max-polling-count: 60
 
 # 阿里云智能语音配置
 aliyun:
@@ -290,6 +282,15 @@ aliyun:
   ai:
     apiKey: ${AI_TONGYI_API_KEY:}
     model: qwen-turbo
+  # 短信服务配置
+  sms:
+    enabled: ${ALIYUN_SMS_ENABLED:true}
+    access-key-id: ${ALIYUN_SMS_ACCESS_KEY_ID:}
+    access-key-secret: ${ALIYUN_SMS_ACCESS_KEY_SECRET:}
+    sign-name: ${ALIYUN_SMS_SIGN_NAME:}
+    templates:
+      login: ${ALIYUN_SMS_TEMPLATE_LOGIN:}
+      register: ${ALIYUN_SMS_TEMPLATE_REGISTER:}
 
 # 企业信息查询配置（天眼查/爱企查）
 enterprise:

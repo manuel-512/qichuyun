@@ -12,6 +12,7 @@ import com.ruoyi.common.constant.CacheConstants;
 import com.ruoyi.common.constant.Constants;
 import com.ruoyi.common.constant.UserConstants;
 import com.ruoyi.common.core.domain.model.LoginUser;
+import com.ruoyi.common.core.domain.model.TrustedDeviceCandidateBody;
 import com.ruoyi.common.core.redis.RedisCache;
 import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.common.exception.user.BlackListException;
@@ -28,6 +29,7 @@ import com.ruoyi.framework.manager.factory.AsyncFactory;
 import com.ruoyi.framework.security.context.AuthenticationContextHolder;
 import com.ruoyi.system.service.ISysConfigService;
 import com.ruoyi.system.service.ISysUserService;
+import com.ruoyi.system.domain.TrustedDevice;
 
 /**
  * 登录校验方法
@@ -52,6 +54,9 @@ public class SysLoginService
     @Autowired
     private ISysConfigService configService;
 
+    @Autowired
+    private TrustedDeviceLoginGuard trustedDeviceLoginGuard;
+
     /**
      * 登录验证
      * 
@@ -63,6 +68,18 @@ public class SysLoginService
      * @return 结果
      */
     public Map<String, Object> login(String username, String password, String code, String uuid, Boolean rememberMe)
+    {
+        return login(username, password, code, uuid, rememberMe, false, null);
+    }
+
+    public Map<String, Object> login(String username, String password, String code, String uuid, Boolean rememberMe,
+                                     Boolean appClient, String trustedDeviceId)
+    {
+        return login(username, password, code, uuid, rememberMe, appClient, trustedDeviceId, null);
+    }
+
+    public Map<String, Object> login(String username, String password, String code, String uuid, Boolean rememberMe,
+                                     Boolean appClient, String trustedDeviceId, TrustedDeviceCandidateBody candidate)
     {
         // 验证码校验
         validateCaptcha(username, code, uuid);
@@ -96,9 +113,34 @@ public class SysLoginService
         }
         AsyncManager.me().execute(AsyncFactory.recordLogininfor(username, Constants.LOGIN_SUCCESS, MessageUtils.message("user.login.success")));
         LoginUser loginUser = (LoginUser) authentication.getPrincipal();
+        TrustedDevice loginDevice = trustedDeviceLoginGuard.checkAppLoginDevice(loginUser.getUserId(), appClient, trustedDeviceId, candidate);
         recordLoginInfo(loginUser.getUserId());
         // 生成token
-        return tokenService.createToken(loginUser, Boolean.TRUE.equals(rememberMe));
+        Map<String, Object> tokenResult = tokenService.createToken(loginUser, Boolean.TRUE.equals(rememberMe));
+        appendTrustedDeviceResult(tokenResult, loginDevice);
+        appendTrustedPrimaryBindResult(tokenResult, loginUser.getUserId(), appClient);
+        return tokenResult;
+    }
+
+    public void appendTrustedDeviceResult(Map<String, Object> result, TrustedDevice device)
+    {
+        if (result == null || device == null || StringUtils.isEmpty(device.getDeviceId()))
+        {
+            return;
+        }
+        result.put("trustedDeviceId", device.getDeviceId());
+        result.put("trustedDeviceStatus", device.getStatus());
+        result.put("trustedDeviceRecovered", device.getRecoverFromDeviceId() != null);
+    }
+
+    public void appendTrustedPrimaryBindResult(Map<String, Object> result, Long userId, Boolean appClient)
+    {
+        if (result == null)
+        {
+            return;
+        }
+        result.put("trustedPrimaryBindRequired",
+            trustedDeviceLoginGuard.requiresPrimaryBindAfterLogin(userId, appClient));
     }
 
     /**

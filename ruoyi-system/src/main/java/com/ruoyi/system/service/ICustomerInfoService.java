@@ -16,8 +16,10 @@ public interface ICustomerInfoService {
     public int insertCustomerInfo(CustomerInfo customerInfo);
     public int updateCustomerInfo(CustomerInfo customerInfo);
     public int deleteCustomerInfoByIds(Long[] ids);
+    public int clearAllCustomersForTest();
     public String importCustomerData(List<CustomerExportDTO> customerList);
-    public Map<String, Object> getCustomerStatistics();
+    public Map<String, Object> getCustomerStatistics(CustomerInfo customerInfo);
+    public Map<String, Object> getCustomerPortraitStatistics(CustomerInfo customerInfo);
     public int claimCustomer(Long customerId, Long userId, String userName);
     public int releaseCustomerToPool(Long customerId);
     public int transferCustomer(Long customerId, Long targetUserId, String targetUserName);

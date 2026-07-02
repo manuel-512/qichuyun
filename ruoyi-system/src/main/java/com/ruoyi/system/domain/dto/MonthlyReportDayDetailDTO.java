@@ -1,6 +1,7 @@
 package com.ruoyi.system.domain.dto;
 
 import java.util.List;
+import com.ruoyi.system.domain.AttendanceLocationRisk;
 
 /**
  * 月报单日详情
@@ -13,6 +14,7 @@ public class MonthlyReportDayDetailDTO
     private String date;
     private List<MonthlyReportDaySegmentDTO> segments;
     private List<MonthlyReportAuditDTO> audits;
+    private List<AttendanceLocationRisk> locationRisks;
 
     public Long getEmployeeId()
     {
@@ -72,5 +74,15 @@ public class MonthlyReportDayDetailDTO
     public void setAudits(List<MonthlyReportAuditDTO> audits)
     {
         this.audits = audits;
+    }
+
+    public List<AttendanceLocationRisk> getLocationRisks()
+    {
+        return locationRisks;
+    }
+
+    public void setLocationRisks(List<AttendanceLocationRisk> locationRisks)
+    {
+        this.locationRisks = locationRisks;
     }
 }

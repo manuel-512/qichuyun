@@ -14,6 +14,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="dayOffEndDate" column="day_off_end_date" />
         <result property="dayOffDays" column="day_off_days" />
         <result property="dayOffType" column="day_off_type" />
+        <result property="quotaType" column="quota_type" />
         <result property="reason" column="reason" />
         <result property="status" column="status" />
         <result property="applyType" column="apply_type" />
@@ -32,7 +33,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <sql id="selectDayOffRequestVo">
         select id, employee_id, employee_name, dept_id, dept_name, day_off_date,
-               day_off_end_date, day_off_days, day_off_type, reason, status, apply_type, approver_id, approver_name,
+               day_off_end_date, day_off_days, day_off_type, quota_type, reason, status, apply_type, approver_id, approver_name,
                approve_time, approve_remark, start_period, end_period, create_by, create_time, update_by,
                update_time, remark
         from day_off_request
@@ -46,11 +47,19 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <select id="selectDayOffRequestList" parameterType="DayOffRequest" resultMap="DayOffRequestResult">
         <include refid="selectDayOffRequestVo"/>
         <where>
+            and not exists (
+                select 1
+                from sys_user_role dur
+                inner join sys_role dr on dr.role_id = dur.role_id
+                where dur.user_id = day_off_request.employee_id
+                  and dr.role_key = 'general_manager'
+            )
             <if test="employeeId != null"> and employee_id = #{employeeId}</if>
             <if test="employeeName != null and employeeName != ''"> and employee_name like concat('%', #{employeeName}, '%')</if>
             <if test="deptId != null"> and dept_id = #{deptId}</if>
             <if test="dayOffDate != null"> and day_off_date = #{dayOffDate}</if>
             <if test="dayOffType != null"> and day_off_type = #{dayOffType}</if>
+            <if test="quotaType != null"> and quota_type = #{quotaType}</if>
             <if test="status != null"> and status = #{status}</if>
             <if test="applyType != null"> and apply_type = #{applyType}</if>
             <if test="params.beginDayOffDate != null and params.beginDayOffDate != '' and params.endDayOffDate != null and params.endDayOffDate != ''">
@@ -71,6 +80,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="dayOffEndDate != null">day_off_end_date,</if>
             <if test="dayOffDays != null">day_off_days,</if>
             <if test="dayOffType != null">day_off_type,</if>
+            <if test="quotaType != null">quota_type,</if>
             <if test="reason != null">reason,</if>
             <if test="status != null">status,</if>
             <if test="applyType != null">apply_type,</if>
@@ -81,6 +91,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="startPeriod != null">start_period,</if>
             <if test="endPeriod != null">end_period,</if>
             <if test="createBy != null">create_by,</if>
+            <if test="createTime != null">create_time,</if>
             <if test="remark != null">remark,</if>
         </trim>
         <trim prefix="values (" suffix=")" suffixOverrides=",">
@@ -92,6 +103,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="dayOffEndDate != null">#{dayOffEndDate},</if>
             <if test="dayOffDays != null">#{dayOffDays},</if>
             <if test="dayOffType != null">#{dayOffType},</if>
+            <if test="quotaType != null">#{quotaType},</if>
             <if test="reason != null">#{reason},</if>
             <if test="status != null">#{status},</if>
             <if test="applyType != null">#{applyType},</if>
@@ -102,6 +114,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="startPeriod != null">#{startPeriod},</if>
             <if test="endPeriod != null">#{endPeriod},</if>
             <if test="createBy != null">#{createBy},</if>
+            <if test="createTime != null">#{createTime},</if>
             <if test="remark != null">#{remark},</if>
         </trim>
     </insert>
@@ -115,6 +128,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="approveTime != null">approve_time = #{approveTime},</if>
             <if test="approveRemark != null">approve_remark = #{approveRemark},</if>
             <if test="dayOffType != null">day_off_type = #{dayOffType},</if>
+            <if test="quotaType != null">quota_type = #{quotaType},</if>
             <if test="dayOffDate != null">day_off_date = #{dayOffDate},</if>
             <if test="dayOffEndDate != null">day_off_end_date = #{dayOffEndDate},</if>
             <if test="dayOffDays != null">day_off_days = #{dayOffDays},</if>

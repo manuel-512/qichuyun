@@ -25,7 +25,8 @@ public interface DashboardMapper
     Double selectSalary(@Param("employeeId") Long employeeId, @Param("month") String month);
 
     /** 统计待审批数量 - 全部（排除自己） */
-    int selectPendingCountAll(@Param("excludeUserId") Long excludeUserId);
+    int selectPendingCountAll(@Param("excludeUserId") Long excludeUserId,
+                              @Param("hideGeneralManagerApproval") boolean hideGeneralManagerApproval);
 
     /** 统计待审批数量 - 按部门（排除自己） */
     int selectPendingCountByDept(@Param("deptId") Long deptId, @Param("excludeUserId") Long excludeUserId);
@@ -34,7 +35,8 @@ public interface DashboardMapper
     int selectMyNotifyCount(@Param("employeeId") Long employeeId);
 
     /** 查询待审批列表 - 全部（排除自己） */
-    List<Map<String, Object>> selectPendingListAll(@Param("excludeUserId") Long excludeUserId);
+    List<Map<String, Object>> selectPendingListAll(@Param("excludeUserId") Long excludeUserId,
+                                                   @Param("hideGeneralManagerApproval") boolean hideGeneralManagerApproval);
 
     /** 查询待审批列表 - 按部门（排除自己） */
     List<Map<String, Object>> selectPendingListByDept(@Param("deptId") Long deptId, @Param("excludeUserId") Long excludeUserId);
